@@ -74,6 +74,10 @@ def main() -> int:
         "areas": areas,
     }
     OUT.write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    # The public card checks the summary against this fingerprint before showing a number.
+    manifest["summary"] = {"path": "data/network/summary_1b.json", "sha256": hashlib.sha256(OUT.read_bytes()).hexdigest(),
+                           "publication_status": "AGGREGATE_PUBLISHABLE"}
+    MANIFEST.write_bytes((json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     for a in areas:
         s = a["by_threshold"]["500"]
         print(a["area"]["code"], a["area"]["name"], a["fitness"]["verdict"], f"500 m gap {s['gap']}/{s['within_by_straight_line']}",

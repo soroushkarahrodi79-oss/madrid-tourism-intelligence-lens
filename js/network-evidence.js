@@ -321,6 +321,102 @@ export function compareAggregates(aggregates, thresholdM) {
   });
 }
 
+// ---------------------------------------------------------------- public (aggregate) release
+export const AGGREGATE_DOSSIER_SCHEMA = "network-evidence-aggregate-dossier/1";
+// Presentation classes for the thematic map: fixed round breaks on the gap share
+// of straight-line-inside portals. The exact value is always shown next to it.
+export const GAP_SHARE_BREAKS = Object.freeze([20, 30]);
+
+export function gapShareClass(sharePct) {
+  if (sharePct === null || sharePct === undefined || !Number.isFinite(sharePct)) return null;
+  return sharePct < GAP_SHARE_BREAKS[0] ? "LOW" : sharePct < GAP_SHARE_BREAKS[1] ? "MID" : "HIGH";
+}
+
+// Fail closed on a summary the public card could misread.
+export function validateSummary(summary) {
+  if (!isObject(summary) || summary.schema !== "network-evidence-summary/1") fail("unsupported summary schema");
+  if (!Array.isArray(summary.areas) || !summary.areas.length) fail("summary has no areas");
+  const text = JSON.stringify(summary);
+  for (const forbidden of ['"portals"', '"lat"', '"lon"', '"cod_ndp"']) if (text.includes(forbidden)) fail(`summary carries per-record field ${forbidden}`);
+  for (const area of summary.areas) {
+    for (const t of THRESHOLDS_M) {
+      const s = area.by_threshold && area.by_threshold[String(t)];
+      if (!isObject(s)) fail(`${area.area && area.area.id}: missing ${t} m`);
+      if (s.in_both + s.gap + s.outside !== s.origins_evaluable || s.origins_evaluable + s.origins_not_evaluable !== s.origins_total) {
+        fail(`${area.area.id} at ${t} m does not partition its origins`);
+      }
+      if (s.robust.GAP + s.sensitive.GAP !== s.gap) fail(`${area.area.id} at ${t} m: robust + sensitive != gap`);
+    }
+  }
+  compareAggregates(summary.areas, MUNICIPAL_THRESHOLD_M);
+  return summary;
+}
+
+export function buildAggregateDossier({ summary, summarySha256, areaId, thresholdM, exportedAt, url = null, deploymentCommit = null, language = "es" }) {
+  validateSummary(summary);
+  if (!/^[0-9a-f]{64}$/.test(summarySha256 || "")) fail("summary SHA-256 required");
+  if (typeof exportedAt !== "string" || !exportedAt) fail("exportedAt required");
+  const area = summary.areas.find((a) => a.area.id === areaId);
+  if (!area) fail(`area ${areaId} not in the summary`);
+  const rows = compareAggregates(summary.areas, thresholdM);
+  const dossier = {
+    schema: AGGREGATE_DOSSIER_SCHEMA,
+    model_version: MODEL_VERSION,
+    language,
+    exported_at: exportedAt,
+    url,
+    question: {
+      id: "NETWORK_PROXIMITY_GAP_AGGREGATE",
+      text_es: `En este barrio, ¿cuántos portales están a ${thresholdM} m o menos de una IDB en línea recta, pero no por la red peatonal modelizada?`,
+      text_en: `In this barrio, how many portals are within ${thresholdM} m of an IDB by straight line but not by the modelled walking network?`,
+    },
+    area: area.area,
+    threshold_m: thresholdM,
+    result: rows.find((r) => r.area.id === areaId),
+    comparison: { threshold_m: thresholdM, rows },
+    fitness: area.fitness,
+    representation: area.representation || null,
+    osm_state_date: area.osm_state_date,
+    reproduction: area.osm_reproduction || null,
+    municipal_indicator_note: thresholdM === MUNICIPAL_THRESHOLD_M
+      ? "500 m equals the threshold of municipal indicator I.Gn.2.1.2 for public-use sports facilities; this result is not that indicator (portals, not residents; IDB only; network measure added)."
+      : `${thresholdM} m is a sensitivity threshold, not a municipal standard.`,
+    limits: [
+      "Counts address portals, not residents; a gap is not a share of people without access.",
+      "Network distances are modelled on OpenStreetMap; they are not travel times and not verified routes.",
+      "IDB locations are published representative coordinates, not verified entrances.",
+      "Robust means stable across model variants, not empirically exact; no field verification was made.",
+      "Five barrios chosen as contrasts by a pre-registered rule; not a sample of Madrid.",
+      "045 Lista maps pavements as separate ways (different representation); compare with care.",
+      "Fase 1B method deviation: robustness uses one fixed common variant set in every barrio (docs/NETWORK_EVIDENCE_V1.md §12.1).",
+    ],
+    attribution: summary.attribution,
+    verification: {
+      verification_schema_version: 1,
+      commit: /^[0-9a-f]{40}$/.test(deploymentCommit || "") ? deploymentCommit : null,
+      artifacts: [{ path: "data/network/summary_1b.json", sha256: summarySha256 }],
+      code: ["js/network-evidence.js", "scripts/build_network_evidence_summary.py"],
+      reader: "js/network-evidence.js#compareAggregates",
+    },
+  };
+  return deepFreeze(JSON.parse(JSON.stringify(dossier)));
+}
+
+export function verifyAggregateDossier(dossier, summary, summarySha256) {
+  const problems = [];
+  if (!isObject(dossier) || dossier.schema !== AGGREGATE_DOSSIER_SCHEMA) return { ok: false, problems: ["unsupported dossier schema"] };
+  if (dossier.verification.artifacts[0].sha256 !== summarySha256) problems.push("summary fingerprint differs");
+  try { validateSummary(summary); } catch (error) { problems.push(error.message); }
+  if (!problems.length) {
+    const rows = compareAggregates(summary.areas, dossier.threshold_m);
+    if (JSON.stringify(rows) !== JSON.stringify(dossier.comparison.rows)) problems.push("comparison rows differ");
+    const mine = rows.find((r) => r.area.id === dossier.area.id);
+    if (JSON.stringify(mine) !== JSON.stringify(dossier.result)) problems.push("result differs");
+  }
+  return { ok: problems.length === 0, problems };
+}
+
 export function dossierFileName(dossier) {
+  if (dossier.schema === AGGREGATE_DOSSIER_SCHEMA) return `network-evidence-aggregate-${dossier.area.code}-${dossier.threshold_m}m.json`;
   return `network-evidence-${dossier.area.code}-${dossier.category.id.toLowerCase()}-${dossier.threshold_m}m.json`;
 }

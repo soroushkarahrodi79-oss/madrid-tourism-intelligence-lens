@@ -3,7 +3,8 @@
 // ?networkEvidence=1). Every number it shows comes from js/network-evidence.js
 // reading the artifact; this file only renders and wires controls.
 import {
-  aggregateFromArtifact, buildNetworkDossier, compareAggregates, describePortal, dossierFileName, MUNICIPAL_THRESHOLD_M, portalsInClass,
+  aggregateFromArtifact, buildAggregateDossier, buildNetworkDossier, compareAggregates, describePortal, dossierFileName, gapShareClass,
+  MUNICIPAL_THRESHOLD_M, portalsInClass, validateSummary,
   summarize, THRESHOLDS_M, validateArtifact,
 } from "./network-evidence.js";
 
@@ -11,6 +12,10 @@ const MANIFEST_URL = "data/network/manifest.json";
 // Publishable aggregate statistics (no per-record values); used when the local
 // per-portal artifact is absent, which is always the case outside a local build.
 const SUMMARY_URL = "data/network/summary_1b.json";
+// Official barrio geometry already committed and used by Lens.
+const GEOGRAPHY_URL = "data/geography/madrid_admin.geojson";
+// Thematic fill for the gap share (sequential, no good/bad colour convention).
+const AREA_FILL = Object.freeze({ LOW: "#f1dcae", MID: "#dea24a", HIGH: "#9b5b14" });
 // Short on-map credit (OSMF attribution guideline: "OpenStreetMap" linked to the
 // copyright page, near the map). The full credit, incl. the municipal CC BY 4.0
 // sources, sits in the card and in every export.
@@ -20,6 +25,26 @@ const COPY = {
   es: {
     railLabel: "Evidencia de red · brecha de proximidad (piloto)",
     railNote: "experimental · solo local",
+    railNotePublic: "5 barrios de contraste · cifras agregadas",
+    publicIntro: "Discrepancia modelizada entre la proximidad en línea recta y por red peatonal (OpenStreetMap) a instalaciones deportivas básicas, en 5 barrios de contraste. Cuenta portales, no residentes: no es un porcentaje de personas sin acceso ni un déficit físico demostrado.",
+    notEvaluated: "no evaluado (sin datos de red)",
+    notEvaluatedLegend: "Barrio no evaluado: sin cálculo, no significa «sin brecha»",
+    areaTooltip: (r, t, p) => `${r.area.name} (${r.area.code}): ${r.gap} de ${r.within_by_straight_line} portales dentro en recta no lo están por red a ${t} m (${p} %)`,
+    mapLegend: "Leyenda del mapa",
+    legendLow: "Brecha < 20 % de los portales dentro en recta",
+    legendMid: "Brecha 20–30 %",
+    legendHigh: "Brecha ≥ 30 %",
+    legendNote: "Clases redondas fijas para lectura visual; el valor exacto y su denominador están en la tarjeta. Contorno discontinuo: red con aceras mapeadas (†). No es un ranking de accesibilidad.",
+    publicLimits: [
+      "Unidad: portal oficial (callejero 213605), no residentes. Destinos: IDB (registro 200215) en su coordenada publicada, no en su entrada real.",
+      "Red: OpenStreetMap a 2026-11-16, ejes de calle y vías peatonales; distancia modelizada, no tiempo de viaje ni ruta verificada.",
+      "«Robusta» = estable entre variantes del modelo; no es exactitud empírica. No hubo trabajo de campo.",
+      "Revisión visual en ortofoto PNOA de una muestra de 29 casos: no valida accesos, puertas ni horarios.",
+      "Los indicios de barrera no se publican: la intersección con vías, vallas o ferrocarril no demuestra causa.",
+      "5 barrios elegidos por contraste con una regla prerregistrada; no representan Madrid.",
+      "Desviación de método en 1B: robustez con un conjunto común de variantes en todos los barrios.",
+      "500 m coincide con el umbral del indicador municipal I.Gn.2.1.2, pero esto no es ese indicador.",
+    ],
     title: "Brecha de proximidad",
     close: "Cerrar evidencia de red",
     area: "Ámbito",
@@ -102,6 +127,26 @@ const COPY = {
   en: {
     railLabel: "Network evidence · proximity gap (pilot)",
     railNote: "experimental · local only",
+    railNotePublic: "5 contrast barrios · aggregate figures",
+    publicIntro: "Modelled discrepancy between straight-line and walking-network (OpenStreetMap) proximity to basic sports facilities, in 5 contrast barrios. It counts portals, not residents: it is not a share of people without access nor a proven physical deficit.",
+    notEvaluated: "not evaluated (no network data)",
+    notEvaluatedLegend: "Barrio not evaluated: no computation, it does not mean \"no gap\"",
+    areaTooltip: (r, t, p) => `${r.area.name} (${r.area.code}): ${r.gap} of ${r.within_by_straight_line} portals within by straight line are not within by network at ${t} m (${p}%)`,
+    mapLegend: "Map legend",
+    legendLow: "Gap < 20% of straight-line-inside portals",
+    legendMid: "Gap 20–30%",
+    legendHigh: "Gap ≥ 30%",
+    legendNote: "Fixed round classes for visual reading; the exact value and its denominator are on the card. Dashed outline: network with mapped pavements (†). Not an accessibility ranking.",
+    publicLimits: [
+      "Unit: official address portal (callejero 213605), not residents. Destinations: IDB (register 200215) at their published coordinate, not their real entrance.",
+      "Network: OpenStreetMap as of 2026-11-16, street centrelines and pedestrian ways; modelled distance, not travel time nor a verified route.",
+      "\"Robust\" = stable across model variants; not empirical accuracy. No field work.",
+      "Visual PNOA orthophoto review of a 29-case sample: it does not validate entrances, gates or opening hours.",
+      "Barrier hints are not published: crossing a road, fence or railway does not prove cause.",
+      "5 barrios chosen as contrasts by a pre-registered rule; they do not represent Madrid.",
+      "Fase 1B method deviation: robustness uses one common variant set in every barrio.",
+      "500 m equals the threshold of municipal indicator I.Gn.2.1.2, but this is not that indicator.",
+    ],
     title: "Proximity gap",
     close: "Close network evidence",
     area: "Area",
@@ -218,10 +263,12 @@ async function sha256Hex(buffer) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function mountNetworkEvidence({ map, L, getDeploymentCommit }) {
+export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "local" }) {
+  // mode "public": aggregate-only release — never requests per-portal data.
   const state = {
     on: false, threshold: MUNICIPAL_THRESHOLD_M, artifact: null, manifest: null, entry: null, sha: null, selected: null, status: null, layers: null, highlight: null,
     areaId: null, loaded: {}, compare: null, compareOpen: false, summary: undefined, aggregate: null,
+    summarySha: null, summaryError: null, barrios: undefined, areaLayer: null, drawnAreas: null,
   };
   const lang = () => (document.documentElement.lang || "es").slice(0, 2) === "en" ? "en" : "es";
   const t = () => COPY[lang()];
@@ -242,7 +289,7 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit }) {
 
   function railCopy() {
     railText.textContent = t().railLabel;
-    railNote.textContent = t().railNote;
+    railNote.textContent = mode === "public" ? t().railNotePublic : t().railNote;
   }
 
   const coded = (code) => Object.assign(new Error(code), { code });
@@ -277,18 +324,21 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit }) {
       state.selected = null;
       state.aggregate = null;
       try {
+        if (mode === "public") throw coded("NOT_BUILT"); // the public release never asks for per-portal data
         if (!state.loaded[entry.id]) state.loaded[entry.id] = await fetchArea(entry);
       } catch (error) {
         // No per-portal artifact here (it is never deployed): fall back to the
         // publishable aggregate summary when it covers this area.
         const summary = error.code === "NOT_BUILT" ? await loadSummary() : null;
         const agg = summary && summary.areas.find((a) => a.area.id === entry.id);
-        if (!agg) throw error;
+        if (!agg) throw state.summaryError ? coded(state.summaryError) : error;
         state.artifact = null;
         state.aggregate = agg;
         state.status = "AGGREGATE";
         clearLayers();
+        await drawAreas();
         render();
+        frameArea();
         return;
       }
       state.artifact = state.loaded[entry.id].artifact;
@@ -338,7 +388,73 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit }) {
     if (state.selected) highlight();
   }
 
+  // Official barrio geometry (the same committed file Lens already uses).
+  async function loadBarrios() {
+    if (state.barrios !== undefined) return state.barrios;
+    try {
+      const response = await fetch(GEOGRAPHY_URL);
+      const geo = response.ok ? await response.json() : null;
+      state.barrios = geo ? geo.features.filter((f) => f.properties.geography_level === "barrio") : null;
+    } catch (_) {
+      state.barrios = null;
+    }
+    return state.barrios;
+  }
+
+  // Thematic layer: the studied barrios filled by their gap share at the current
+  // threshold (fixed round classes, value always shown); every other barrio is
+  // outlined as NOT EVALUATED — never as "no gap".
+  async function drawAreas() {
+    const barrios = await loadBarrios();
+    if (state.areaLayer) { map.removeLayer(state.areaLayer); state.areaLayer = null; }
+    if (!barrios || !state.summary) return;
+    const c = t();
+    const rows = Object.fromEntries(compareAggregates(state.summary.areas, state.threshold).map((r) => [r.area.id, r]));
+    state.drawnAreas = { studied: 0, not_evaluated: 0, classes: {} };
+    const layer = L.geoJSON({ type: "FeatureCollection", features: barrios }, {
+      renderer: L.svg(),
+      style: (feature) => {
+        const id = `BARRIO:${feature.properties.official_id}`;
+        const row = rows[id];
+        if (!row) return { color: "#6b7785", weight: 0.8, dashArray: "2 4", fill: true, fillOpacity: 0, opacity: 0.7, className: "net-ev-barrio-ne" };
+        const cls = gapShareClass(row.gap_share_of_straight_line_inside_pct);
+        return {
+          color: id === state.areaId ? "#111111" : "#3a3a3a", weight: id === state.areaId ? 4 : 1.5,
+          dashArray: row.representation === "SEPARATE_PAVEMENTS" ? "6 4" : null,
+          fillColor: AREA_FILL[cls] || "#cccccc", fillOpacity: id === state.areaId ? 0.7 : 0.55, className: "net-ev-barrio",
+        };
+      },
+      onEachFeature: (feature, lyr) => {
+        const id = `BARRIO:${feature.properties.official_id}`;
+        const row = rows[id];
+        if (!row) {
+          state.drawnAreas.not_evaluated += 1;
+          lyr.bindTooltip(`${feature.properties.official_name} · ${c.notEvaluated}`, { sticky: true });
+          return;
+        }
+        state.drawnAreas.studied += 1;
+        const cls = gapShareClass(row.gap_share_of_straight_line_inside_pct);
+        state.drawnAreas.classes[id] = cls;
+        lyr.bindTooltip(c.areaTooltip(row, state.threshold, fmt(row.gap_share_of_straight_line_inside_pct, lang())), { sticky: true });
+        lyr.on("click", () => load(id));
+      },
+    });
+    layer.addTo(map);
+    state.areaLayer = layer;
+    if (map.attributionControl) map.attributionControl.addAttribution(MAP_ATTRIBUTION);
+  }
+
+  function frameArea() {
+    if (!state.areaLayer) return;
+    let bounds = null;
+    state.areaLayer.eachLayer((lyr) => {
+      if (`BARRIO:${lyr.feature.properties.official_id}` === state.areaId) bounds = lyr.getBounds();
+    });
+    if (bounds) map.fitBounds(bounds, panelSafePadding(16));
+  }
+
   function clearLayers() {
+    if (state.areaLayer) { map.removeLayer(state.areaLayer); state.areaLayer = null; }
     if (state.layers) { map.removeLayer(state.layers); state.layers = null; }
     if (state.highlight) { map.removeLayer(state.highlight); state.highlight = null; }
     if (map.attributionControl) map.attributionControl.removeAttribution(MAP_ATTRIBUTION);
@@ -347,17 +463,21 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit }) {
   function frame() {
     if (!state.artifact) return;
     const bounds = L.latLngBounds(state.artifact.portals.map((p) => [p.lat, p.lon]));
-    // Keep the area clear of the floating panel: beside it on desktop, above it on phones.
+    map.fitBounds(bounds, panelSafePadding(17));
+  }
+
+  // Keep the framed area clear of the floating panel: beside it on desktop, above it on phones.
+  function panelSafePadding(maxZoom) {
     const mapBox = map.getContainer().getBoundingClientRect();
     const box = panel.hidden ? null : panel.getBoundingClientRect();
-    const options = { maxZoom: 17, paddingTopLeft: [32, 32], paddingBottomRight: [32, 32] };
+    const options = { maxZoom, paddingTopLeft: [32, 32], paddingBottomRight: [32, 32] };
     if (box && window.innerWidth > 850) {
       options.paddingTopLeft = [Math.max(32, box.right - mapBox.left + 16), 32];
       const side = document.getElementById("analysisPanel");
       const sideBox = side && !side.hidden ? side.getBoundingClientRect() : null;
       if (sideBox && sideBox.width && sideBox.left < mapBox.right) options.paddingBottomRight = [Math.max(32, mapBox.right - sideBox.left + 16), 32];
     } else if (box) options.paddingBottomRight = [32, Math.max(32, mapBox.bottom - box.top + 16)];
-    map.fitBounds(bounds, options);
+    return options;
   }
 
   function highlight() {
@@ -378,6 +498,7 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit }) {
   function setThreshold(value) {
     state.threshold = value;
     if (state.status === "READY") drawLayers();
+    if (state.status === "AGGREGATE") drawAreas();
     render();
     const s = state.artifact ? summarize(state.artifact, value) : null;
     if (s) live.textContent = `${value} m: ${t().classLabel.GAP} ${s.gap}`;
@@ -387,8 +508,16 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit }) {
     if (state.summary !== undefined) return state.summary;
     try {
       const response = await fetch(SUMMARY_URL, { cache: "no-store" });
-      state.summary = response.ok ? await response.json() : null;
-    } catch (_) {
+      if (!response.ok) { state.summary = null; return null; }
+      const buffer = await response.arrayBuffer();
+      const sha = await sha256Hex(buffer);
+      const expected = state.manifest && state.manifest.summary && state.manifest.summary.sha256;
+      if (expected && sha !== expected) { state.summaryError = "FINGERPRINT"; state.summary = null; return null; }
+      state.summary = validateSummary(JSON.parse(new TextDecoder().decode(buffer)));
+      state.summarySha = sha;
+    } catch (error) {
+      console.error(error);
+      state.summaryError = state.summaryError || "INVALID";
       state.summary = null;
     }
     return state.summary;
@@ -403,6 +532,7 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit }) {
     const summary = await loadSummary();
     for (const entry of state.manifest.areas) {
       if (state.loaded[entry.id]) continue;
+      if (mode === "public") { if (!(summary && summary.areas.some((a) => a.area.id === entry.id))) unavailable.push({ id: entry.id, name: entry.name, reason: state.summaryError || "NOT_BUILT" }); continue; }
       try { state.loaded[entry.id] = await fetchArea(entry); } catch (error) {
         if (!(summary && summary.areas.some((a) => a.area.id === entry.id))) unavailable.push({ id: entry.id, name: entry.name, reason: error.code || "INVALID" });
       }
@@ -429,10 +559,13 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit }) {
     const c = t();
     const agg = state.aggregate;
     const s = agg.by_threshold[String(state.threshold)];
-    panel.append(el("p", { class: "net-ev-fixture net-ev-aggregate-note", role: "note", text: c.aggregateNote }));
+    panel.append(el("p", { class: "net-ev-fixture net-ev-aggregate-note", role: "note", text: mode === "public" ? c.publicIntro : c.aggregateNote }));
     panel.append(el("div", { class: "net-ev-scope" }, [
-      el("p", {}, [el("span", { class: "net-ev-k", text: `${c.area}: ` }), el("b", { text: `${agg.area.name} (${agg.area.code}) · ${agg.area.district}` })]),
+      el("p", {}, [el("span", { class: "net-ev-k", text: `${c.area}: ` }), el("b", { text: `${agg.area.name} (${agg.area.code}) · ${agg.area.district}` }), " ",
+        el("span", { class: "net-ev-muted", text: agg.area.role && agg.area.role.startsWith("reference") ? c.roleReference : c.roleContrast }), " ",
+        el("button", { type: "button", class: "net-ev-link", text: c.frame, onclick: frameArea })]),
     ]));
+    if (agg.representation === "SEPARATE_PAVEMENTS") panel.append(el("p", { class: "net-ev-muted net-ev-repr-note", text: c.representationNote }));
     panel.append(thresholdControls());
     panel.append(el("p", { class: "net-ev-denominator", text: c.evaluable(s.origins_evaluable, s.origins_total) }));
     const list = el("ul", { class: "net-ev-rows" });
@@ -449,8 +582,44 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit }) {
       el("p", { text: c.fitnessLine({ A1_snapped_pct: agg.fitness.A1_snapped_pct, A3_unmeasured_pct: agg.fitness.A3_unmeasured_pct, largest_component_share_pct: agg.fitness.largest_component_share_pct }) }),
       el("p", { text: c.fitnessStrict(agg.fitness.strict_pedestrian_measured_pct) }),
     ]));
+    // Map legend: the thematic classes, and what an outline-only barrio means.
+    const legend = el("ul", { class: "net-ev-maplegend", "aria-label": c.mapLegend });
+    for (const [cls, label] of [["LOW", c.legendLow], ["MID", c.legendMid], ["HIGH", c.legendHigh]]) {
+      legend.append(el("li", {}, [el("span", { class: "net-ev-swatch", html: `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="${AREA_FILL[cls]}" stroke="#3a3a3a"/></svg>` }), el("span", { text: label })]));
+    }
+    legend.append(el("li", {}, [el("span", { class: "net-ev-swatch", html: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="none" stroke="#6b7785" stroke-dasharray="2 2"/></svg>' }), el("span", { text: c.notEvaluatedLegend })]));
+    panel.append(el("details", { class: "net-ev-details", "data-part": "legend" }, [el("summary", { text: c.mapLegend }), legend, el("p", { class: "net-ev-muted", text: c.legendNote })]));
     if (state.manifest.areas.length > 1) panel.append(renderComparison());
+    panel.append(el("details", { class: "net-ev-details", "data-part": "method" }, [
+      el("summary", { text: c.method }),
+      el("ul", { class: "net-ev-method" }, c.publicLimits.map((item) => el("li", { text: item }))),
+    ]));
     panel.append(el("p", { class: "net-ev-attrib", text: c.attribution }));
+    panel.append(el("div", { class: "net-ev-actions" }, [
+      el("button", { type: "button", class: "net-ev-export", text: c.exportBtn, onclick: exportAggregate, disabled: !state.summarySha }),
+      el("p", { class: "net-ev-export-note", role: "status" }),
+    ]));
+  }
+
+  function exportAggregate() {
+    const note = panel.querySelector(".net-ev-export-note");
+    Promise.resolve(getDeploymentCommit ? getDeploymentCommit() : null).then((commit) => {
+      const dossier = buildAggregateDossier({
+        summary: state.summary, summarySha256: state.summarySha, areaId: state.areaId, thresholdM: state.threshold,
+        exportedAt: new Date().toISOString(), url: window.location.href, deploymentCommit: commit, language: lang(),
+      });
+      const url = URL.createObjectURL(new Blob([`${JSON.stringify(dossier, null, 2)}\n`], { type: "application/json" }));
+      const anchor = el("a", { href: url, download: dossierFileName(dossier) });
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      window.__NETWORK_EVIDENCE_LAST_DOSSIER__ = dossier;
+      if (note) note.textContent = t().exported;
+    }).catch((error) => {
+      console.error(error);
+      if (note) note.textContent = t().exportFailed;
+    });
   }
 
   function renderComparison() {
@@ -657,6 +826,9 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit }) {
       on: state.on, status: state.status, threshold: state.threshold, selected: state.selected,
       areaId: state.areaId,
       aggregate: state.status === "AGGREGATE",
+      mode,
+      drawnAreas: state.areaLayer && state.drawnAreas ? JSON.parse(JSON.stringify(state.drawnAreas)) : null,
+      summarySha: state.summarySha,
       comparison: comparisonRows(),
       kind: state.artifact ? state.artifact.kind : null,
       summary: state.artifact ? summarize(state.artifact, state.threshold) : null,
