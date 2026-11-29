@@ -89,6 +89,18 @@ test("committed manifest is identities only and points at a git-ignored path", (
   assert.doesNotMatch(JSON.stringify(manifest), /"portals"|network_m|euclid_m/);
 });
 
+test("staging gate is fail-closed: public-host predicate AND explicit flag; module loads only inside it", () => {
+  const app = fs.readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  // The predicate is proven false for public hosts (incl. *.github.io) in tests/ac_p0_12_runner.test.mjs.
+  assert.match(app, /const NETWORK_EVIDENCE_ENABLED = isLoopbackOrPrivateLanHost\(window\.location\.hostname\) && new URLSearchParams\(window\.location\.search\)\.get\("networkEvidence"\) === "1";/);
+  const imports = [...app.matchAll(/network-evidence-view\.js/g)];
+  assert.equal(imports.length, 1, "one dynamic import of the view");
+  assert.match(app, /if \(NETWORK_EVIDENCE_ENABLED\) \{\s*import\(moduleUrl\("network-evidence-view\.js"/);
+  assert.match(app, /function networkEvidenceKeepFlag\(url\) \{\s*if \(!NETWORK_EVIDENCE_ENABLED\) return url;/);
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.doesNotMatch(html, /network-evidence/, "nothing in the static page");
+});
+
 // Real data: runs only where the local, unpublished artifact has been built.
 const realPath = new URL("../data/network/local/barrio-113-idb.json", import.meta.url);
 test("real San Isidro artifact reproduces the published pilot and its fingerprint", { skip: !fs.existsSync(realPath) && "local artifact not built here" }, () => {

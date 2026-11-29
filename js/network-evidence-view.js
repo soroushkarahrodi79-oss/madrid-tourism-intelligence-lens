@@ -244,8 +244,10 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit }) {
     const renderer = L.canvas({ padding: 0.2 });
     const order = { OUTSIDE: 0, IN_BOTH: 1, NOT_EVALUABLE: 2, GAP: 3 };
     const portals = [...a.portals].sort((p, q) => order[p.classes[key]] - order[q.classes[key]]);
+    state.drawnByClass = { IN_BOTH: 0, GAP: 0, OUTSIDE: 0, NOT_EVALUABLE: 0 };
     for (const p of portals) {
       const cls = p.classes[key];
+      state.drawnByClass[cls] += 1;
       let marker;
       if (cls === "NOT_EVALUABLE") {
         marker = L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "net-ev-x", html: GLYPH.NOT_EVALUABLE, iconSize: [14, 14] }), keyboard: false });
@@ -464,6 +466,9 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit }) {
       kind: state.artifact ? state.artifact.kind : null,
       summary: state.artifact ? summarize(state.artifact, state.threshold) : null,
       layerCount: state.layers ? state.layers.getLayers().length : 0,
+      // What the map actually drew, per class, for the consistency check against the card.
+      drawnByClass: state.layers ? { ...state.drawnByClass } : null,
+      inspectorClass: panel.querySelector(".net-ev-class") ? panel.querySelector(".net-ev-class").dataset.class : null,
     }),
   };
 }

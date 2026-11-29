@@ -91,6 +91,18 @@ test("ON: the rail switch opens the card; counts equal the pure model and not-ev
   assert.match(await page.locator(".net-ev-threshold-note").textContent(), /I\.Gn\.2\.1\.2[\s\S]*no es ese indicador/);
   assert.match(await page.locator(".net-ev-robust").textContent(), /robusta entre variantes: 1 · sensible: 1/);
 
+  // Map, card and model agree class by class at every threshold.
+  for (const t of [500, 300, 800]) {
+    await page.locator(`label[for="netEvT${t}"]`).click();
+    const s = summarize(artifact, t);
+    const drawn = await page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot().drawnByClass);
+    assert.deepEqual(drawn, { IN_BOTH: s.in_both, GAP: s.gap, OUTSIDE: s.outside, NOT_EVALUABLE: s.origins_not_evaluable }, `map at ${t} m`);
+    for (const cls of ["IN_BOTH", "GAP", "OUTSIDE", "NOT_EVALUABLE"]) assert.equal(Number(await count(page, cls)), drawn[cls], `card ${cls} at ${t} m`);
+    for (const p of artifact.portals) {
+      await page.evaluate((id) => window.__NETWORK_EVIDENCE__.select(id), p.id);
+      assert.equal(await page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot().inspectorClass), p.classes[String(t)], `inspector ${p.id} at ${t} m`);
+    }
+  }
   await page.locator('label[for="netEvT300"]').click();
   const at300 = summarize(artifact, 300);
   assert.equal(Number(await count(page, "GAP")), at300.gap);
@@ -128,6 +140,16 @@ test("export: the dossier re-derives to the card's numbers from the same artifac
   assert.equal(dossier.selected_portal.id, "S3");
   assert.equal(dossier.licensing.publication_status, "LOCAL_ONLY");
   assert.deepEqual(verifyNetworkDossier(dossier, artifact, manifest.areas[0].artifact_sha256), { ok: true, problems: [] });
+  await close(page);
+});
+
+test("the staging flag survives K11's address-bar rewrite and a reload", async () => {
+  const page = await open();
+  await page.waitForFunction(() => /[?&]s=/.test(window.location.search)); // K11 canonical rewrite happened
+  assert.match(await page.evaluate(() => window.location.search), /networkEvidence=1/);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Boolean(window.__NETWORK_EVIDENCE__));
+  assert.match(await page.evaluate(() => window.location.search), /networkEvidence=1/);
   await close(page);
 });
 
