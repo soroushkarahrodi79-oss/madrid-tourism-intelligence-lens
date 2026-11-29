@@ -1,0 +1,80 @@
+{
+  "schema": "network-evidence-area-selection/1",
+  "rule": "Universe   the 131 current official barrios.\n  Eligible   E1 edge: the barrio buffered by 1,000 m lies inside the municipality\n                (the IDB register and callejero stop at the municipal boundary);\n             E2 data: >= 500 official portals and >= 5 IDB access points within\n                1,000 m of the barrio;\n             E3 not 113 San Isidro (already measured; kept as the reference).\n  B          fragmentation: km of at-grade (no tunnel/bridge/covered tag) OSM\n             railway (rail, light_rail, narrow_gauge), highway (motorway, trunk\n             and their links) and waterway (river, canal) inside the barrio, per km².\n  F          IDB access points (distinct published coordinates) within the barrio\n             + 1,000 m, per km² of that buffer.\n  M          official portals per km² of the barrio (morphology/density proxy).\n  Cells      B_high: B >= 75th percentile of eligible B;  B_low: B == 0.\n             F_high: F >= median eligible F;  F_low: F < median.\n  Choice     in each of the 4 cells, the barrio whose log(M) is closest to the\n             median log(M) of all eligible barrios (holds density roughly\n             constant so cells differ mainly in B and F); ties -> lower code.\n             An empty cell yields no barrio (fewer than four, reported).\n  Vintage    OSM state 2026-11-16T17:20:19Z (the archived San Isidro extract's\n             timestamp_osm_base), via an Overpass attic query.",
+  "osm_barrier_extract": {
+    "query_date": "2026-11-16T17:20:19Z",
+    "timestamp_osm_base": "2026-11-29T19:12:21Z",
+    "sha256": "c8d4b7cf7335034c5d65d2341211e2593e978d432093ce118f1218ab63631676",
+    "licence": "ODbL 1.0 (kept local)"
+  },
+  "counts": {
+    "barrios": 131,
+    "eligible": 78,
+    "failing_E1_edge": 25,
+    "failing_E2_data": 32
+  },
+  "cut_points": {
+    "B_p75": 3.4078,
+    "F_median": 2.661,
+    "M_median": 933.82
+  },
+  "cell_sizes": {
+    "B_high_F_high": 13,
+    "B_high_F_low": 7,
+    "B_low_F_high": 3,
+    "B_low_F_low": 11
+  },
+  "selected": {
+    "B_high_F_high": {
+      "code": "174",
+      "name": "Los Rosales",
+      "district": "Villaverde",
+      "B": 3.4672,
+      "F": 3.656,
+      "M": 932.66,
+      "portals": 1437,
+      "access_points_1km": 37
+    },
+    "B_high_F_low": {
+      "code": "052",
+      "name": "Prosperidad",
+      "district": "Chamartín",
+      "B": 5.1893,
+      "F": 2.2429,
+      "M": 991.29,
+      "portals": 1031,
+      "access_points_1km": 21
+    },
+    "B_low_F_high": {
+      "code": "115",
+      "name": "Puerta Bonita",
+      "district": "Carabanchel",
+      "B": 0.0,
+      "F": 2.7976,
+      "M": 1044.37,
+      "portals": 1680,
+      "access_points_1km": 29
+    },
+    "B_low_F_low": {
+      "code": "045",
+      "name": "Lista",
+      "district": "Salamanca",
+      "B": 0.0,
+      "F": 1.3062,
+      "M": 978.45,
+      "portals": 509,
+      "access_points_1km": 9
+    }
+  },
+  "reference": {
+    "code": "113",
+    "name": "San Isidro",
+    "district": "Carabanchel",
+    "B": 0.7945,
+    "F": 3.4448,
+    "M": 1395.75,
+    "portals": 2651,
+    "access_points_1km": 38
+  },
+  "representativeness": "Four contrast barrios chosen by rule; not a sample of Madrid. No result generalises to the city."
+}
