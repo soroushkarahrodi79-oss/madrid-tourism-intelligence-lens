@@ -122,7 +122,7 @@ Ningún resultado se extiende a Madrid.
 | Definición oficial | Instalaciones municipales «normalmente de uso libre y para la práctica de un deporte», distintas de los polideportivos (conjunto 200186) |
 | Fuente / fecha | datos.madrid.es 200215, recurso JSON con `Last-Modified` del 15-nov-2026, recuperado el 16-nov-2026, SHA-256 `92c0366b…` |
 | Licencia | CC BY 4.0 (CKAN `cc-by`) |
-| Identificadores | `id` por fila. **Una fila = una subinstalación**: 606 filas en la ciudad, ~475 instalaciones según el propio catálogo. Las filas con la misma coordenada se agrupan en un punto de acceso: 38 en el entorno de 1 000 m, 10 dentro del barrio |
+| Identificadores | `id` por fila. **Corregido en 1B** (`data/network/idb_source_review.json`): 606 filas con 606 id, títulos y fichas únicos; solo 16 pares comparten coordenada. Una fila es un registro de instalación con nombre, no una subinstalación de un mismo recinto (el catálogo habla de ~475 instalaciones; la diferencia no está explicada). Las filas con la misma coordenada se agrupan en un punto de acceso: 38 en el entorno de 1 000 m de San Isidro |
 | Geometría | Un punto por fila (geocodificación por dirección). **No hay entradas físicas**: las distancias terminan en la coordenada publicada |
 | Indicador municipal | No equivalente (categoría más amplia, población residente, *buffer*). Ver §1 |
 
@@ -159,3 +159,182 @@ La segunda requiere comprobar que la combinación con CC BY 4.0 es compatible: C
 No se integra en la Fase 1A. Las cuatro acciones de `SPATIAL_COMMAND_V1.md` no tienen una acción de «pregunta de evidencia», y añadirla cambia un contrato cerrado.
 Contrato propuesto para cuando exista necesidad: `{ action: "ask_evidence_question", questionId: "NETWORK_PROXIMITY_GAP", area: { type: "official_area", id: "BARRIO:113" }, thresholdM: 300|500|800 }`.
 Debe rechazar con `NO_NETWORK_COVERAGE` fuera de las áreas del manifiesto, y con `ranking` cualquier frase del tipo «¿qué barrio es más accesible?».
+
+## 11. Fase 1B — prerregistro (commiteado antes de calcular cualquier distancia de red nueva)
+
+**Pregunta de decisión.** ¿Para qué ámbitos y con qué forma (por portal o agregada) puede publicarse una primera versión pública de la Brecha de proximidad?
+
+**Selección territorial.** La regla está en `scripts/select_network_evidence_areas.py` (docstring `RULE`) y es fija:
+
+- Universo: los 131 barrios oficiales.
+- Elegibilidad:
+  - E1 (borde): el barrio más 1 000 m queda dentro del municipio, porque IDB y callejero son municipales.
+  - E2 (datos): al menos 500 portales y al menos 5 puntos IDB a ≤1 000 m.
+  - E3: excluye San Isidro, que queda como referencia.
+- Ejes:
+  - B: km por km² de ferrocarril, autovía/trunk y cauce mapeados a nivel.
+  - F: puntos IDB por km² en el barrio más 1 000 m.
+- Celdas 2×2: B alto (≥ p75) o B nulo, por F ≥ o < mediana.
+- En cada celda se elige el barrio con densidad de portales (M) más próxima a la mediana. Así la morfología se mantiene aproximadamente constante.
+- Si una celda queda vacía, hay menos barrios y se justifica.
+- Ninguna entrada de la regla es una distancia ni un resultado. La muestra **no es representativa de Madrid**.
+
+**Comparabilidad.**
+
+- Una sola vintage OSM: `2026-11-16T17:20:19Z`, mediante consultas Overpass *attic*.
+- Las mismas ediciones de callejero e IDB.
+- El mismo filtro, las mismas variantes y los mismos criterios A1–A3.
+- Un barrio que no cumple A1–A3 se declara «red no apta» y sale de la comparación.
+- Antes de usar consultas *attic* se compara una *attic* de San Isidro con el extracto archivado en Zenodo. Si no coinciden los elementos, se documenta y se decide antes de continuar.
+
+**Muestra de validación** (a 500 m, por barrio, semilla `20261129`, orden por `sha256(semilla:id)`):
+
+| Estrato | Casos por barrio |
+|---|---|
+| Brecha robusta | 3 |
+| Brecha sensible | 1 |
+| Dentro por ambos | 1 |
+| No evaluable | 1 |
+
+Si un estrato tiene menos casos que los indicados, se revisan todos los que haya.
+
+**Cómo se revisa.** Revisión visual por el agente sobre PNOA 2023 (servicio WMS del IGN/SCNE, CC BY 4.0). Cada panel muestra la recta y el camino modelizado.
+
+**Resultados posibles de la revisión:**
+
+| Caso | Resultados |
+|---|---|
+| Brecha | `CONSISTENT_WITH_VISIBLE_BARRIER` · `MISSING_LINK_SUSPECTED` (conexión visible que la red no tiene) · `NOT_DETERMINABLE` |
+| Dentro por ambos | `NO_ISSUE_VISIBLE` · `NOT_DETERMINABLE` |
+| No evaluable | `DATA_LIMITATION` · `PHYSICAL_ISOLATION_VISIBLE` · `NOT_DETERMINABLE` |
+
+La ortofoto no demuestra el acceso legal, los horarios ni la apertura de puertas. **No hay verificación de campo** y no se declarará.
+
+**Niveles de explicación de barreras:**
+
+| Nivel | Qué lo establece |
+|---|---|
+| Indicio | Intersección geométrica de la recta con una infraestructura mapeada a nivel |
+| Evidencia documentada | Indicio + elemento visible en PNOA en la revisión |
+| Validación independiente | Solo con observación de campo (no disponible en 1B) |
+| No determinable | El resto |
+
+Calle del Tercio (`foot=no` + `sidewalk=both`) se conserva como **caso negativo de referencia**: nunca debe producir un indicio.
+
+**Decisión de producto que se tomará con estos resultados.**
+
+1. Qué barrios cumplen A1–A3 y son comparables.
+2. Si la sensibilidad metodológica (brechas sensibles / brechas) cambia entre barrios.
+3. Si las brechas revisadas son mayoritariamente `NOT_DETERMINABLE` o `MISSING_LINK_SUSPECTED`. En ese caso, el producto público debe presentarse como «discrepancia modelizada», no como diagnóstico de barreras.
+4. Qué artefactos pueden publicarse (§9).
+
+## 12. Fase 1B — resultados
+
+Estado OSM: `2026-11-16T17:20:19Z`. IDB y callejero: las mismas ediciones que en 1A.
+
+**Selección aplicada** (`data/network/area_selection_1b.json`). Son elegibles 78 de los 131 barrios (25 fallan E1 por borde y 32 fallan E2 por datos). Sale un barrio por celda:
+
+| Celda | Barrio |
+|---|---|
+| B alto, F alto | **174 Los Rosales** |
+| B alto, F bajo | **052 Prosperidad** |
+| B nulo, F alto | **115 Puerta Bonita** |
+| B nulo, F bajo | **045 Lista** |
+| Referencia | **113 San Isidro** |
+
+Los cinco son contrastes, no una muestra de Madrid.
+
+**Reproducibilidad.**
+- Una consulta Overpass *attic* a la fecha fijada reproduce el extracto archivado de San Isidro elemento por elemento (87 364 de 87 364).
+- En las respuestas *attic*, Overpass devuelve la hora del servidor como `timestamp_osm_base`. Por eso la vintage es la fecha de la consulta, no ese campo.
+- `build_network_evidence.py --verify` reconstruye los cinco artefactos con SHA-256 idéntico.
+- San Isidro sigue reproduciendo exactamente el piloto publicado.
+
+### 12.1 Resultados
+
+Los cinco barrios cumplen A1–A3 («apta con reservas»).
+
+| Barrio | Portales (no evaluables) | Puntos IDB a ≤1 km | Red | 300 m: brecha / dentro en recta | **500 m: brecha / dentro en recta** (robusta · sensible) | 800 m: brecha / dentro en recta |
+|---|---:|---:|---|---:|---:|---:|
+| 113 San Isidro | 2 651 (15; 0,57 %) | 38 | ejes | 614 / 1 737 (35,4 %) | **465 / 2 374 (19,6 %)** (460 · 5) | 126 / 2 636 (4,8 %) |
+| 174 Los Rosales | 1 437 (25; 1,74 %) | 37 | ejes | 326 / 613 (53,2 %) | **330 / 1 156 (28,5 %)** (329 · 1) | 40 / 1 412 (2,8 %) |
+| 052 Prosperidad | 1 031 (22; 2,13 %) | 21 | ejes | 207 / 430 (48,1 %) | **254 / 906 (28,0 %)** (253 · 1) | 4 / 1 009 (0,4 %) |
+| 115 Puerta Bonita | 1 680 (10; 0,60 %) | 29 | ejes | 310 / 874 (35,5 %) | **305 / 1 335 (22,8 %)** (305 · 0) | 119 / 1 665 (7,1 %) |
+| 045 Lista | 509 (3; 0,59 %) | 9 | aceras † | 30 / 64 (46,9 %) | **65 / 176 (36,9 %)** (62 · 3) | 108 / 444 (24,3 %) |
+
+**Cómo leer la tabla.**
+- El porcentaje tiene como denominador los portales evaluables que están dentro en línea recta a ese umbral.
+- «Ejes»: la red estrictamente peatonal solo mide entre el 21,5 % y el 53,1 % de los portales, así que las distancias recorren sobre todo ejes de calle.
+- † Lista: la red estrictamente peatonal mide el 95,87 % de los portales, porque allí las aceras están mapeadas como vías propias. El filtro es el mismo, pero la geometría disponible es otra; la comparación lo señala.
+
+**Lectura para producto.**
+- La brecha a 500 m existe en los cinco barrios y es mayoritariamente robusta: como mucho 5 brechas sensibles por barrio.
+- Su tamaño relativo va del 19,6 % al 36,9 %. Con cinco casos, la regla de selección no permite atribuir esa variación a B ni a F.
+- Lista combina pocas IDB (solo 176 portales dentro en línea recta) con otra representación de red.
+- Nada de esto se generaliza a Madrid.
+
+**Agrupación de IDB** (campo `idb_grouping_sensitivity` de cada artefacto).
+- Agrupar puntos IDB por nombre base no cambia ninguna clase en línea recta a 300, 500 ni 800 m, en ningún barrio. En Los Rosales, 37 puntos pasan a 36 «instalaciones».
+- Un id único no se trata como prueba de que dos instalaciones estén físicamente separadas.
+
+**Desviación de método, detectada después de calcular.**
+- En 1A, las variantes de robustez eran «las válidas en el área». En Lista también son válidas `strict_pedestrian` y `snap_15m`, así que allí la sensibilidad se medía con 6 variantes y en el resto con 4.
+- Se fija un **conjunto común** válido en los cinco barrios: `no_steps`, `permissive_access`, `snap_50m` y `facility_buffer_500m`.
+- Ninguna cifra de brecha cambia. En Lista, las brechas sensibles pasan de 7 a 3.
+
+### 12.2 Barrier Diagnostics
+
+| Nivel | Qué lo establece | Resultado en 1B |
+|---|---|---|
+| Discrepancia calculada | Clase `GAP` | Tabla 12.1 |
+| Indicio | La recta cruza un elemento mapeado a nivel (ferrocarril, autovía/trunk, cauce, valla/muro), o la clase cambia en una variante | Infraestructura: 33 brechas en Los Rosales (ferrocarril) y 3 en Prosperidad (M-30). Vallas y muros: frecuentes pero **inespecíficos** |
+| Barrera documentada | Indicio + elemento visible en la revisión PNOA | 7 de los 15 casos de brecha robusta revisados |
+| Validación independiente | Observación de campo | **Ninguna**: no se ha hecho campo |
+| No determinable | El resto | §12.3 |
+
+- **El indicio de valla o muro no discrimina.** Aparece también donde no hay brecha: en el 100 % de los portales «dentro por ambos» de Lista y en el 84 % de Los Rosales. Por eso se etiqueta como «indicio inespecífico» y no se usa como explicación.
+- **Los indicios de infraestructura sí son más específicos.** En Los Rosales aparecen en el 10 % de las brechas frente al 2,5 % de los casos sin brecha.
+- **Calle del Tercio** sigue sin producir ningún indicio. Hay un test de regresión con sus etiquetas OSM exactas.
+
+### 12.3 Validación independiente
+
+Protocolo de §11: 29 casos, revisados visualmente sobre ortofoto PNOA por el agente. No hay verificación de campo.
+
+| Estrato | Casos | Resultado |
+|---|---:|---|
+| Brecha robusta | 15 | 12 consistentes con estructura visible (5 por manzanas edificadas o trama, 6 por recintos o franjas vallados con valla mapeada, 1 por el corredor M-30/ferrocarril) · 3 no determinables (Puerta Bonita: la IDB está en el interior de una manzana y la entrada real decide) · **0 casos de enlace ausente sospechado** |
+| Brecha sensible | 4 | 4 no determinables (dependen del acceso o de las escaleras) |
+| Dentro por ambos | 5 | 5 sin problema visible (2 tienen indicio de valla, lo que confirma que no discrimina) |
+| No evaluable | 5 | 5 por limitación de datos (portal sin vía a ≤30 m, a menudo en el interior de una manzana). Ningún aislamiento físico visible |
+
+**Límites de esta validación.**
+- La ortofoto no permite establecer el acceso legal, los horarios, las puertas ni la entrada real de cada IDB.
+- Hubo un único revisor, sin concordancia entre evaluadores.
+
+**Decisión prerregistrada (§11, punto 3 de la decisión).** Las brechas revisadas no son mayoritariamente «no determinables» ni «enlace ausente sospechado». Por tanto, pueden presentarse como **discrepancia modelizada, con explicación visible cuando existe**. Nunca como diagnóstico automático de barreras.
+
+### 12.4 Publicación
+
+| Artefacto | Contenido | Decisión |
+|---|---|---|
+| `data/network/summary_1b.json` | Recuentos y porcentajes por barrio y umbral, aptitud de la red, representación, sensibilidad de agrupación IDB y consultas *attic*. Sin coordenadas, sin identificadores y sin valores por registro | **Publicable** (ver la justificación debajo) |
+| `manifest.json`, `area_selection_1b.json`, `idb_source_review.json` | Identidades, decisión de selección (solo agregados) y revisión de la fuente municipal | Publicables |
+| `data/network/local/*` | Artefactos por portal, extractos, hojas PNOA, revisión caso a caso y capturas: valores por portal derivados de OSM | **Solo local**: su clasificación ODbL sigue siendo incierta |
+
+Por qué el resumen es publicable:
+- Una estadística agregada es *Produced Work* según la guía de la OSMF.
+- Lleva atribución a OSM y a las fuentes municipales.
+- La oferta de la base derivada que exige ODbL 4.6 queda cubierta por el archivo en Zenodo para San Isidro y, para los cinco barrios, por el método publicado (consulta *attic* + builder).
+
+**Acción recomendada al propietario:** depositar en Zenodo los cuatro extractos nuevos, como se hizo con San Isidro, para ofrecer la base derivada además del método.
+
+### 12.5 Interfaz
+
+Sigue en staging y desactivada por defecto. Añade:
+- un selector de barrio;
+- una comparación a un mismo umbral, que se abstiene si difieren la categoría o el estado OSM, o si la red no es apta;
+- una marca (†) para barrios con otra representación de red;
+- el veredicto de aptitud traducido;
+- el **modo agregado**: cuando no hay artefacto por portal (siempre, fuera de una build local), la tarjeta y la comparación leen `summary_1b.json` y no dibujan puntos.
+
+El modo agregado es la forma candidata de la versión pública.

@@ -420,7 +420,9 @@ def load_origins() -> list[dict]:
     hit = retrieve(resource["url"], "callejero_direccionesvigentes", suffix=".csv")
     text = hit["path"].read_bytes().decode(CALLEJERO_ENCODING)
     reader = csv.DictReader(io.StringIO(text), delimiter=";")
-    district, barrio = STUDY_BARRIO_ID[:2], STUDY_BARRIO_ID[2:].lstrip("0") or "0"
+    # The callejero writes codes without zero padding (district "1", not "01"),
+    # so both parts are stripped. Unchanged for 113 ("11", "3").
+    district, barrio = STUDY_BARRIO_ID[:2].lstrip("0") or "0", STUDY_BARRIO_ID[2:].lstrip("0") or "0"
     out = []
     seen_ndp: set[str] = set()
     duplicate_ndp: list[str] = []

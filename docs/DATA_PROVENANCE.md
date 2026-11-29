@@ -1102,6 +1102,11 @@ It carries no OSM-derived value. The per-portal artifact (`data/network/local/`,
 
 It is not published because the ODbL classification of per-record derived distances is unresolved.
 
+Fase 1B adds four contrast barrios (174, 052, 115, 045) at the same OSM state (Overpass attic queries at
+2026-11-16T17:20:19Z) and `data/network/summary_1b.json`: aggregate statistics per barrio and threshold only
+(no coordinates, ids or per-record values), published with OSM (ODbL) and municipal (CC BY 4.0) attribution.
+Area selection: `data/network/area_selection_1b.json`; IDB register review: `data/network/idb_source_review.json`.
+
 ## Base maps
 
 The UI offers three selectable basemaps: CARTO Positron (light, default),

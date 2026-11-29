@@ -181,7 +181,7 @@ export function portalsInClass(artifact, thresholdM, cls) {
 // The frozen export. Everything a reader needs to re-derive the numbers from the
 // same artifact: identities, fingerprints, rules, the counts and their
 // denominators, the limits and the licensing state.
-export function buildNetworkDossier({ artifact, manifestEntry, artifactSha256, thresholdM, selectedPortalId = null, deploymentCommit = null, exportedAt, url = null, language = "es" }) {
+export function buildNetworkDossier({ artifact, manifestEntry, artifactSha256, thresholdM, selectedPortalId = null, deploymentCommit = null, exportedAt, url = null, language = "es", comparison = null }) {
   validateArtifact(artifact);
   if (!isObject(manifestEntry)) fail("manifest entry required");
   if (!/^[0-9a-f]{64}$/.test(artifactSha256 || "")) fail("artifact SHA-256 required");
@@ -207,6 +207,9 @@ export function buildNetworkDossier({ artifact, manifestEntry, artifactSha256, t
       : { note: `${thresholdM} m is a sensitivity threshold of the pilot, not a municipal standard.` },
     result: { ...summary, denominators: artifact.summary_by_threshold[String(thresholdM)].denominators },
     selected_portal: selectedPortalId ? describePortal(artifact, selectedPortalId, thresholdM) : null,
+    // Optional territorial comparison as shown on screen; each row carries its own
+    // area code so it can be re-derived from that area's artifact.
+    comparison: comparison ? { threshold_m: thresholdM, rows: comparison } : null,
     method: artifact.method,
     robustness_variants: artifact.robustness_variants,
     ledger: artifact.ledger,
@@ -247,6 +250,75 @@ export function verifyNetworkDossier(dossier, artifact, artifactSha256) {
     }
   }
   return { ok: problems.length === 0, problems };
+}
+
+// Territorial comparison at one threshold. Rows are comparable only when they
+// share the category and the OSM state date AND each area's network meets the
+// pilot's fitness criteria; otherwise the row abstains with a reason instead of
+// offering a number to rank.
+export function compareAreas(artifacts, thresholdM) {
+  return compareAggregates(artifacts.map((artifact) => aggregateFromArtifact(validateArtifact(artifact))), thresholdM);
+}
+
+// The aggregate view of one artifact: the SAME shape as one area of the
+// publishable data/network/summary_1b.json (scripts/build_network_evidence_summary.py),
+// so a local per-portal artifact and the public summary feed one comparison.
+export function aggregateFromArtifact(artifact) {
+  return {
+    area: { id: artifact.area.id, code: artifact.area.code, name: artifact.area.name, district: artifact.area.district, role: artifact.area.role || null },
+    category: artifact.category.id,
+    representation: artifact.method.representation || null,
+    access_points: artifact.facilities.length,
+    osm_state_date: artifact.network.osm_state_date || artifact.network.timestamp_osm_base,
+    ledger: artifact.ledger,
+    fitness: {
+      verdict: artifact.fitness.verdict,
+      A1_snapped_pct: artifact.fitness.A1_snapped_pct,
+      A3_unmeasured_pct: artifact.fitness.A3_unmeasured_pct,
+      largest_component_share_pct: artifact.fitness.largest_component_share_pct,
+      strict_pedestrian_measured_pct: artifact.fitness.strict_pedestrian ? artifact.fitness.strict_pedestrian.measured_pct_of_total : null,
+    },
+    by_threshold: Object.fromEntries(THRESHOLDS_M.map((t) => [String(t), summarize(artifact, t)])),
+  };
+}
+
+export function compareAggregates(aggregates, thresholdM) {
+  if (!THRESHOLDS_M.includes(thresholdM)) fail(`unsupported threshold ${thresholdM}`);
+  const reference = aggregates[0];
+  return aggregates.map((agg) => {
+    const reasons = [];
+    if (agg.category !== reference.category) reasons.push("CATEGORY_DIFFERS");
+    if (agg.osm_state_date !== reference.osm_state_date) reasons.push("OSM_STATE_DIFFERS");
+    if (agg.fitness.verdict === "NOT_FIT") reasons.push("NETWORK_NOT_FIT");
+    const s = agg.by_threshold[String(thresholdM)];
+    if (s.in_both + s.gap + s.outside !== s.origins_evaluable || s.origins_evaluable + s.origins_not_evaluable !== s.origins_total) {
+      fail(`aggregate for ${agg.area.id} does not partition its origins`);
+    }
+    return {
+      area: agg.area,
+      comparable: reasons.length === 0,
+      reasons,
+      origins_total: s.origins_total,
+      origins_evaluable: s.origins_evaluable,
+      origins_not_evaluable: s.origins_not_evaluable,
+      not_evaluable_pct: pct(s.origins_not_evaluable, s.origins_total),
+      within_by_straight_line: s.within_by_straight_line,
+      in_both: s.in_both,
+      gap: s.gap,
+      outside: s.outside,
+      gap_share_of_straight_line_inside_pct: s.gap_share_of_straight_line_inside_pct,
+      gap_share_of_evaluable_pct: s.gap_share_of_evaluable_pct,
+      gap_robust: s.robust.GAP,
+      gap_sensitive: s.sensitive.GAP,
+      sensitive_share_of_gap_pct: pct(s.sensitive.GAP, s.gap),
+      fitness_verdict: agg.fitness.verdict,
+      // Same filter, different mapped geometry: shown as a caveat, not hidden in the number.
+      representation: agg.representation || null,
+      representation_differs: Boolean(agg.representation && reference.representation && agg.representation !== reference.representation),
+      strict_measurable_pct: agg.fitness.strict_pedestrian_measured_pct,
+      access_points: agg.access_points,
+    };
+  });
 }
 
 export function dossierFileName(dossier) {

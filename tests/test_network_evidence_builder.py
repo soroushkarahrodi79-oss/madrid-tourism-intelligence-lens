@@ -123,6 +123,28 @@ class Geometry(unittest.TestCase):
         # foot=no carriageway with mapped sidewalks is a tagging convention, not a barrier.
         self.assertIsNone(B.is_barrier_way({"highway": "residential", "foot": "no", "sidewalk": "both"}))
 
+    def test_calle_del_tercio_is_the_negative_reference(self):
+        # The exact tags of OSM way 553693538 (Calle del Tercio) in the archived extract.
+        tercio = {"foot": "no", "highway": "residential", "lanes": "2", "name": "Calle del Tercio",
+                  "oneway": "no", "sidewalk": "both", "surface": "asphalt"}
+        self.assertIsNone(B.is_barrier_way(tercio))
+
+    def test_fase_1b_barrier_kinds(self):
+        self.assertEqual(B.is_barrier_way({"railway": "rail"}), B.HINT_RAILWAY)
+        self.assertIsNone(B.is_barrier_way({"railway": "rail", "bridge": "yes"}))
+        self.assertIsNone(B.is_barrier_way({"railway": "subway"}))
+        self.assertEqual(B.is_barrier_way({"waterway": "river"}), B.HINT_WATERWAY)
+        self.assertIsNone(B.is_barrier_way({"waterway": "river", "tunnel": "culvert"}))
+        self.assertEqual(B.is_barrier_way({"barrier": "fence"}), B.HINT_FENCE_WALL)
+        self.assertEqual(B.is_barrier_way({"barrier": "wall"}), B.HINT_FENCE_WALL)
+
+    def test_queries_are_pinned_to_one_osm_state(self):
+        bbox = {"south": 40.37, "west": -3.75, "north": 40.40, "east": -3.71}
+        for query in (B.highway_query(bbox), B.barrier_query(bbox)):
+            self.assertIn(f'[date:"{B.OSM_DATE}"]', query)
+        self.assertEqual(B.OSM_DATE, "2026-11-16T17:20:19Z")
+        self.assertEqual(B.AREAS[0], B.REFERENCE_AREA)
+
 
 class PublicationBoundary(unittest.TestCase):
     def test_manifest_carries_no_osm_derived_values(self):

@@ -1,0 +1,674 @@
+{
+ "schema": "network-evidence-summary/1",
+ "publication_status": "AGGREGATE_PUBLISHABLE",
+ "content": "Aggregate statistics per area and threshold. No coordinates, portal ids, OSM ids or per-record values.",
+ "osm_state_date": "2026-11-16T17:20:19Z",
+ "attribution": [
+  "© OpenStreetMap contributors (ODbL 1.0) — https://www.openstreetmap.org/copyright",
+  "Ayuntamiento de Madrid — Portal de datos abiertos, callejero 213605 y IDB 200215 (CC BY 4.0)"
+ ],
+ "odbl_4_6": "Derivative databases: 113 archived at 10.5281/zenodo.24288645; every area reproducible from OpenStreetMap by its attic query (fixed state date) and scripts/build_network_evidence.py.",
+ "representativeness": "Five barrios: one reference and four contrasts chosen by a pre-registered rule. Not a sample of Madrid.",
+ "areas": [
+  {
+   "area": {
+    "id": "BARRIO:113",
+    "code": "113",
+    "name": "San Isidro",
+    "district": "Carabanchel",
+    "role": "reference (pilot)",
+    "area_km2": 1.8993
+   },
+   "artifact_sha256": "432654283762df12e4eb0437801a7630166ebf078fd85151d0f6bbeae0cc5c39",
+   "category": "IDB_200215",
+   "representation": "CENTRELINE_DOMINANT",
+   "access_points": 38,
+   "osm_state_date": "2026-11-16T17:20:19Z",
+   "osm_reproduction": {
+    "attic_query": "[out:json][timeout:900][date:\"2026-11-16T17:20:19Z\"];way(40.373931,-3.759517,40.420115,-3.696278)[\"highway\"];(._;>;);out body qt;",
+    "archive_doi": "10.5281/zenodo.24288645"
+   },
+   "ledger": {
+    "origins_measured": 2636,
+    "origins_not_snapped": 9,
+    "origins_snapped": 2642,
+    "origins_total": 2651,
+    "origins_unreachable": 6
+   },
+   "fitness": {
+    "verdict": "FIT_WITH_CAVEATS",
+    "A1_snapped_pct": 99.66,
+    "A2_geometric_invariant_violations": 0,
+    "A3_unmeasured_pct": 0.57,
+    "graph_components": 83,
+    "largest_component_share_pct": 98.954,
+    "strict_pedestrian_measured_pct": 23.84
+   },
+   "robustness_variants": [
+    "no_steps",
+    "permissive_access",
+    "snap_50m",
+    "facility_buffer_500m"
+   ],
+   "idb_grouping_sensitivity": {
+    "access_points": 38,
+    "access_points_sharing_a_base_name_with_another": 0,
+    "denominator": "all origins of the area",
+    "installations_by_base_name": 38,
+    "straight_line_class_changes_if_grouped": {
+     "300": 0,
+     "500": 0,
+     "800": 0
+    }
+   },
+   "by_threshold": {
+    "300": {
+     "origins_total": 2651,
+     "origins_evaluable": 2636,
+     "origins_not_evaluable": 15,
+     "within_by_straight_line": 1737,
+     "within_by_network": 1123,
+     "in_both": 1123,
+     "gap": 614,
+     "outside": 899,
+     "gap_share_of_straight_line_inside_pct": 35.35,
+     "gap_share_of_evaluable_pct": 23.29,
+     "robust": {
+      "GAP": 613,
+      "IN_BOTH": 1121,
+      "OUTSIDE": 899
+     },
+     "sensitive": {
+      "GAP": 1,
+      "IN_BOTH": 2,
+      "OUTSIDE": 0
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    },
+    "500": {
+     "origins_total": 2651,
+     "origins_evaluable": 2636,
+     "origins_not_evaluable": 15,
+     "within_by_straight_line": 2374,
+     "within_by_network": 1909,
+     "in_both": 1909,
+     "gap": 465,
+     "outside": 262,
+     "gap_share_of_straight_line_inside_pct": 19.59,
+     "gap_share_of_evaluable_pct": 17.64,
+     "robust": {
+      "GAP": 460,
+      "IN_BOTH": 1890,
+      "OUTSIDE": 262
+     },
+     "sensitive": {
+      "GAP": 5,
+      "IN_BOTH": 19,
+      "OUTSIDE": 0
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    },
+    "800": {
+     "origins_total": 2651,
+     "origins_evaluable": 2636,
+     "origins_not_evaluable": 15,
+     "within_by_straight_line": 2636,
+     "within_by_network": 2510,
+     "in_both": 2510,
+     "gap": 126,
+     "outside": 0,
+     "gap_share_of_straight_line_inside_pct": 4.78,
+     "gap_share_of_evaluable_pct": 4.78,
+     "robust": {
+      "GAP": 122,
+      "IN_BOTH": 2508,
+      "OUTSIDE": 0
+     },
+     "sensitive": {
+      "GAP": 4,
+      "IN_BOTH": 2,
+      "OUTSIDE": 0
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    }
+   }
+  },
+  {
+   "area": {
+    "id": "BARRIO:174",
+    "code": "174",
+    "name": "Los Rosales",
+    "district": "Villaverde",
+    "role": "contrast (pre-registered rule, data/network/area_selection_1b.json)",
+    "area_km2": 1.5407
+   },
+   "artifact_sha256": "db70ef68fe115d7be728d81c645a68a093eb831f774418e724d527e22f2ae44b",
+   "category": "IDB_200215",
+   "representation": "CENTRELINE_DOMINANT",
+   "access_points": 37,
+   "osm_state_date": "2026-11-16T17:20:19Z",
+   "osm_reproduction": {
+    "attic_query": "[out:json][timeout:900][date:\"2026-11-16T17:20:19Z\"];way(40.331315,-3.712499,40.379127,-3.662316)[\"highway\"];(._;>;);out body qt;",
+    "archive_doi": null
+   },
+   "ledger": {
+    "origins_measured": 1412,
+    "origins_not_snapped": 9,
+    "origins_snapped": 1428,
+    "origins_total": 1437,
+    "origins_unreachable": 16
+   },
+   "fitness": {
+    "verdict": "FIT_WITH_CAVEATS",
+    "A1_snapped_pct": 99.37,
+    "A2_geometric_invariant_violations": 0,
+    "A3_unmeasured_pct": 1.74,
+    "graph_components": 59,
+    "largest_component_share_pct": 97.48,
+    "strict_pedestrian_measured_pct": 53.1
+   },
+   "robustness_variants": [
+    "no_steps",
+    "permissive_access",
+    "snap_50m",
+    "facility_buffer_500m"
+   ],
+   "idb_grouping_sensitivity": {
+    "access_points": 37,
+    "access_points_sharing_a_base_name_with_another": 1,
+    "denominator": "all origins of the area",
+    "installations_by_base_name": 36,
+    "straight_line_class_changes_if_grouped": {
+     "300": 0,
+     "500": 0,
+     "800": 0
+    }
+   },
+   "by_threshold": {
+    "300": {
+     "origins_total": 1437,
+     "origins_evaluable": 1412,
+     "origins_not_evaluable": 25,
+     "within_by_straight_line": 613,
+     "within_by_network": 287,
+     "in_both": 287,
+     "gap": 326,
+     "outside": 799,
+     "gap_share_of_straight_line_inside_pct": 53.18,
+     "gap_share_of_evaluable_pct": 23.09,
+     "robust": {
+      "GAP": 320,
+      "IN_BOTH": 256,
+      "OUTSIDE": 798
+     },
+     "sensitive": {
+      "GAP": 6,
+      "IN_BOTH": 31,
+      "OUTSIDE": 1
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    },
+    "500": {
+     "origins_total": 1437,
+     "origins_evaluable": 1412,
+     "origins_not_evaluable": 25,
+     "within_by_straight_line": 1156,
+     "within_by_network": 826,
+     "in_both": 826,
+     "gap": 330,
+     "outside": 256,
+     "gap_share_of_straight_line_inside_pct": 28.55,
+     "gap_share_of_evaluable_pct": 23.37,
+     "robust": {
+      "GAP": 329,
+      "IN_BOTH": 782,
+      "OUTSIDE": 256
+     },
+     "sensitive": {
+      "GAP": 1,
+      "IN_BOTH": 44,
+      "OUTSIDE": 0
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    },
+    "800": {
+     "origins_total": 1437,
+     "origins_evaluable": 1412,
+     "origins_not_evaluable": 25,
+     "within_by_straight_line": 1412,
+     "within_by_network": 1372,
+     "in_both": 1372,
+     "gap": 40,
+     "outside": 0,
+     "gap_share_of_straight_line_inside_pct": 2.83,
+     "gap_share_of_evaluable_pct": 2.83,
+     "robust": {
+      "GAP": 40,
+      "IN_BOTH": 1360,
+      "OUTSIDE": 0
+     },
+     "sensitive": {
+      "GAP": 0,
+      "IN_BOTH": 12,
+      "OUTSIDE": 0
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    }
+   }
+  },
+  {
+   "area": {
+    "id": "BARRIO:052",
+    "code": "052",
+    "name": "Prosperidad",
+    "district": "Chamartín",
+    "role": "contrast (pre-registered rule, data/network/area_selection_1b.json)",
+    "area_km2": 1.0401
+   },
+   "artifact_sha256": "fa52b6e277c4a632b3329eb640ca1283082bdb40e81e36b8db79f3b831885273",
+   "category": "IDB_200215",
+   "representation": "CENTRELINE_DOMINANT",
+   "access_points": 21,
+   "osm_state_date": "2026-11-16T17:20:19Z",
+   "osm_reproduction": {
+    "attic_query": "[out:json][timeout:900][date:\"2026-11-16T17:20:19Z\"];way(40.422863,-3.697833,40.467686,-3.641955)[\"highway\"];(._;>;);out body qt;",
+    "archive_doi": null
+   },
+   "ledger": {
+    "origins_measured": 1009,
+    "origins_not_snapped": 19,
+    "origins_snapped": 1012,
+    "origins_total": 1031,
+    "origins_unreachable": 3
+   },
+   "fitness": {
+    "verdict": "FIT_WITH_CAVEATS",
+    "A1_snapped_pct": 98.16,
+    "A2_geometric_invariant_violations": 0,
+    "A3_unmeasured_pct": 2.13,
+    "graph_components": 75,
+    "largest_component_share_pct": 98.406,
+    "strict_pedestrian_measured_pct": 21.53
+   },
+   "robustness_variants": [
+    "no_steps",
+    "permissive_access",
+    "snap_50m",
+    "facility_buffer_500m"
+   ],
+   "idb_grouping_sensitivity": {
+    "access_points": 21,
+    "access_points_sharing_a_base_name_with_another": 0,
+    "denominator": "all origins of the area",
+    "installations_by_base_name": 21,
+    "straight_line_class_changes_if_grouped": {
+     "300": 0,
+     "500": 0,
+     "800": 0
+    }
+   },
+   "by_threshold": {
+    "300": {
+     "origins_total": 1031,
+     "origins_evaluable": 1009,
+     "origins_not_evaluable": 22,
+     "within_by_straight_line": 430,
+     "within_by_network": 223,
+     "in_both": 223,
+     "gap": 207,
+     "outside": 579,
+     "gap_share_of_straight_line_inside_pct": 48.14,
+     "gap_share_of_evaluable_pct": 20.52,
+     "robust": {
+      "GAP": 207,
+      "IN_BOTH": 208,
+      "OUTSIDE": 576
+     },
+     "sensitive": {
+      "GAP": 0,
+      "IN_BOTH": 15,
+      "OUTSIDE": 3
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    },
+    "500": {
+     "origins_total": 1031,
+     "origins_evaluable": 1009,
+     "origins_not_evaluable": 22,
+     "within_by_straight_line": 906,
+     "within_by_network": 652,
+     "in_both": 652,
+     "gap": 254,
+     "outside": 103,
+     "gap_share_of_straight_line_inside_pct": 28.04,
+     "gap_share_of_evaluable_pct": 25.17,
+     "robust": {
+      "GAP": 253,
+      "IN_BOTH": 636,
+      "OUTSIDE": 103
+     },
+     "sensitive": {
+      "GAP": 1,
+      "IN_BOTH": 16,
+      "OUTSIDE": 0
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    },
+    "800": {
+     "origins_total": 1031,
+     "origins_evaluable": 1009,
+     "origins_not_evaluable": 22,
+     "within_by_straight_line": 1009,
+     "within_by_network": 1005,
+     "in_both": 1005,
+     "gap": 4,
+     "outside": 0,
+     "gap_share_of_straight_line_inside_pct": 0.4,
+     "gap_share_of_evaluable_pct": 0.4,
+     "robust": {
+      "GAP": 4,
+      "IN_BOTH": 996,
+      "OUTSIDE": 0
+     },
+     "sensitive": {
+      "GAP": 0,
+      "IN_BOTH": 9,
+      "OUTSIDE": 0
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    }
+   }
+  },
+  {
+   "area": {
+    "id": "BARRIO:115",
+    "code": "115",
+    "name": "Puerta Bonita",
+    "district": "Carabanchel",
+    "role": "contrast (pre-registered rule, data/network/area_selection_1b.json)",
+    "area_km2": 1.6086
+   },
+   "artifact_sha256": "95da7fbe4d8133cad4dad0ee08ee5ce09887f3e886bb2070fb54e5fd2cb3dca4",
+   "category": "IDB_200215",
+   "representation": "CENTRELINE_DOMINANT",
+   "access_points": 29,
+   "osm_state_date": "2026-11-16T17:20:19Z",
+   "osm_reproduction": {
+    "attic_query": "[out:json][timeout:900][date:\"2026-11-16T17:20:19Z\"];way(40.358264,-3.769425,40.402757,-3.709021)[\"highway\"];(._;>;);out body qt;",
+    "archive_doi": null
+   },
+   "ledger": {
+    "origins_measured": 1670,
+    "origins_not_snapped": 10,
+    "origins_snapped": 1670,
+    "origins_total": 1680,
+    "origins_unreachable": 0
+   },
+   "fitness": {
+    "verdict": "FIT_WITH_CAVEATS",
+    "A1_snapped_pct": 99.4,
+    "A2_geometric_invariant_violations": 0,
+    "A3_unmeasured_pct": 0.6,
+    "graph_components": 63,
+    "largest_component_share_pct": 97.398,
+    "strict_pedestrian_measured_pct": 48.99
+   },
+   "robustness_variants": [
+    "no_steps",
+    "permissive_access",
+    "snap_50m",
+    "facility_buffer_500m"
+   ],
+   "idb_grouping_sensitivity": {
+    "access_points": 29,
+    "access_points_sharing_a_base_name_with_another": 0,
+    "denominator": "all origins of the area",
+    "installations_by_base_name": 29,
+    "straight_line_class_changes_if_grouped": {
+     "300": 0,
+     "500": 0,
+     "800": 0
+    }
+   },
+   "by_threshold": {
+    "300": {
+     "origins_total": 1680,
+     "origins_evaluable": 1670,
+     "origins_not_evaluable": 10,
+     "within_by_straight_line": 874,
+     "within_by_network": 564,
+     "in_both": 564,
+     "gap": 310,
+     "outside": 796,
+     "gap_share_of_straight_line_inside_pct": 35.47,
+     "gap_share_of_evaluable_pct": 18.56,
+     "robust": {
+      "GAP": 310,
+      "IN_BOTH": 562,
+      "OUTSIDE": 796
+     },
+     "sensitive": {
+      "GAP": 0,
+      "IN_BOTH": 2,
+      "OUTSIDE": 0
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    },
+    "500": {
+     "origins_total": 1680,
+     "origins_evaluable": 1670,
+     "origins_not_evaluable": 10,
+     "within_by_straight_line": 1335,
+     "within_by_network": 1030,
+     "in_both": 1030,
+     "gap": 305,
+     "outside": 335,
+     "gap_share_of_straight_line_inside_pct": 22.85,
+     "gap_share_of_evaluable_pct": 18.26,
+     "robust": {
+      "GAP": 305,
+      "IN_BOTH": 1030,
+      "OUTSIDE": 335
+     },
+     "sensitive": {
+      "GAP": 0,
+      "IN_BOTH": 0,
+      "OUTSIDE": 0
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    },
+    "800": {
+     "origins_total": 1680,
+     "origins_evaluable": 1670,
+     "origins_not_evaluable": 10,
+     "within_by_straight_line": 1665,
+     "within_by_network": 1546,
+     "in_both": 1546,
+     "gap": 119,
+     "outside": 5,
+     "gap_share_of_straight_line_inside_pct": 7.15,
+     "gap_share_of_evaluable_pct": 7.13,
+     "robust": {
+      "GAP": 116,
+      "IN_BOTH": 1546,
+      "OUTSIDE": 5
+     },
+     "sensitive": {
+      "GAP": 3,
+      "IN_BOTH": 0,
+      "OUTSIDE": 0
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    }
+   }
+  },
+  {
+   "area": {
+    "id": "BARRIO:045",
+    "code": "045",
+    "name": "Lista",
+    "district": "Salamanca",
+    "role": "contrast (pre-registered rule, data/network/area_selection_1b.json)",
+    "area_km2": 0.5202
+   },
+   "artifact_sha256": "d263cd3ff75c4cbb2ff7d5b9ed405de67b5922f2f11f4a4e860209532f7c4eaf",
+   "category": "IDB_200215",
+   "representation": "SEPARATE_PAVEMENTS",
+   "access_points": 9,
+   "osm_state_date": "2026-11-16T17:20:19Z",
+   "osm_reproduction": {
+    "attic_query": "[out:json][timeout:900][date:\"2026-11-16T17:20:19Z\"];way(40.413778,-3.698542,40.452017,-3.650495)[\"highway\"];(._;>;);out body qt;",
+    "archive_doi": null
+   },
+   "ledger": {
+    "origins_measured": 506,
+    "origins_not_snapped": 3,
+    "origins_snapped": 506,
+    "origins_total": 509,
+    "origins_unreachable": 0
+   },
+   "fitness": {
+    "verdict": "FIT_WITH_CAVEATS",
+    "A1_snapped_pct": 99.41,
+    "A2_geometric_invariant_violations": 0,
+    "A3_unmeasured_pct": 0.59,
+    "graph_components": 58,
+    "largest_component_share_pct": 98.801,
+    "strict_pedestrian_measured_pct": 95.87
+   },
+   "robustness_variants": [
+    "no_steps",
+    "permissive_access",
+    "snap_50m",
+    "facility_buffer_500m"
+   ],
+   "idb_grouping_sensitivity": {
+    "access_points": 9,
+    "access_points_sharing_a_base_name_with_another": 0,
+    "denominator": "all origins of the area",
+    "installations_by_base_name": 9,
+    "straight_line_class_changes_if_grouped": {
+     "300": 0,
+     "500": 0,
+     "800": 0
+    }
+   },
+   "by_threshold": {
+    "300": {
+     "origins_total": 509,
+     "origins_evaluable": 506,
+     "origins_not_evaluable": 3,
+     "within_by_straight_line": 64,
+     "within_by_network": 34,
+     "in_both": 34,
+     "gap": 30,
+     "outside": 442,
+     "gap_share_of_straight_line_inside_pct": 46.88,
+     "gap_share_of_evaluable_pct": 5.93,
+     "robust": {
+      "GAP": 30,
+      "IN_BOTH": 34,
+      "OUTSIDE": 440
+     },
+     "sensitive": {
+      "GAP": 0,
+      "IN_BOTH": 0,
+      "OUTSIDE": 2
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    },
+    "500": {
+     "origins_total": 509,
+     "origins_evaluable": 506,
+     "origins_not_evaluable": 3,
+     "within_by_straight_line": 176,
+     "within_by_network": 111,
+     "in_both": 111,
+     "gap": 65,
+     "outside": 330,
+     "gap_share_of_straight_line_inside_pct": 36.93,
+     "gap_share_of_evaluable_pct": 12.85,
+     "robust": {
+      "GAP": 62,
+      "IN_BOTH": 111,
+      "OUTSIDE": 330
+     },
+     "sensitive": {
+      "GAP": 3,
+      "IN_BOTH": 0,
+      "OUTSIDE": 0
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    },
+    "800": {
+     "origins_total": 509,
+     "origins_evaluable": 506,
+     "origins_not_evaluable": 3,
+     "within_by_straight_line": 444,
+     "within_by_network": 336,
+     "in_both": 336,
+     "gap": 108,
+     "outside": 62,
+     "gap_share_of_straight_line_inside_pct": 24.32,
+     "gap_share_of_evaluable_pct": 21.34,
+     "robust": {
+      "GAP": 104,
+      "IN_BOTH": 334,
+      "OUTSIDE": 62
+     },
+     "sensitive": {
+      "GAP": 4,
+      "IN_BOTH": 2,
+      "OUTSIDE": 0
+     },
+     "denominators": {
+      "gap_share_of_evaluable_pct": "evaluable (MEASURED) origins",
+      "gap_share_of_straight_line_inside_pct": "evaluable origins within the threshold by straight line"
+     }
+    }
+   }
+  }
+ ]
+}
