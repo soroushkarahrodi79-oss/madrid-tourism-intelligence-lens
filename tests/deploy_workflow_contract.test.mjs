@@ -171,3 +171,12 @@ test("the deployment build still runs all three builders", () => {
   assert.match(run, /scripts\/fill_stays_from_esmadrid\.py/);
   assert.match(run, /scripts\/build_pedestrian_activity\.py/);
 });
+
+test("the unresolved-licence exclusion runs after the build identity and before the Pages upload", () => {
+  const excludeAt = indexOfStep((s) => s.name === "Exclude unresolved-licence research data from the Pages artifact", "Pages exclusions");
+  const identityAt = indexOfStep((s) => s.name === "Record build identity", "build identity");
+  assert.ok(identityAt < excludeAt, "identity checks the full checkout against HEAD first");
+  assert.ok(excludeAt < uploadPagesAt, "the exclusion shapes the uploaded artifact");
+  assert.match(steps[excludeAt].run ?? "", /^node scripts\/apply_pages_exclusions\.mjs$/);
+  assert.equal(steps[excludeAt].if, undefined, "never skipped: a failure must stop the deploy");
+});

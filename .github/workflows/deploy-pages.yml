@@ -88,6 +88,13 @@ jobs:
       # app then exports plain V1.
       - name: Record build identity
         run: node scripts/write_build_identity.mjs build-identity.json
+      # Removes from the Pages artifact ONLY (after the build identity, which
+      # checks the checkout against HEAD) the files in scripts/pages_exclusions.json,
+      # then fails the job if any per-record table of OSM-derived network
+      # distances would still be served. Not an unpublication: Git keeps them and
+      # the repository is public (docs/NETWORK_EVIDENCE_V1.md §14).
+      - name: Exclude unresolved-licence research data from the Pages artifact
+        run: node scripts/apply_pages_exclusions.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .

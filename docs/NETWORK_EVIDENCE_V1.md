@@ -421,3 +421,50 @@ Coste: 0 €. Requiere tu cuenta de Zenodo.
 ### 13.7 Command
 
 No se integra. Las acciones tipadas de `SPATIAL_COMMAND_V1.md` son un contrato cerrado sin acción de «pregunta de evidencia», y la mínima útil («muestra la brecha en Lista a 500 m») necesita una acción nueva. Queda aplazada al Nivel 2, con el contrato propuesto en §10.
+
+## 14. Cierre de publicación del Nivel 1 (2026-11-29)
+
+**Retirada del despliegue (sin despublicar).**
+- `scripts/pages_exclusions.json` y `scripts/apply_pages_exclusions.mjs` añaden un paso en `deploy-pages.yml`, después de «Record build identity» y antes de `upload-pages-artifact`.
+- Ese paso elimina **solo del artefacto de Pages** `research/network_accessibility_pilot/results/origin_facility_distances.csv`. Después analiza todo lo desplegable y **falla el despliegue** si queda cualquier otra tabla por registro con distancias de red derivadas de OSM.
+- El archivo sigue en Git (HEAD e historial) y el repositorio es público: **no es una despublicación completa**.
+- `viewer/data/portal_coordinates.csv` no se excluye: solo contiene `cod_ndp`, longitud y latitud del callejero municipal (CC BY 4.0), sin valores OSM. `pilot_report.json` contiene solo agregados.
+
+**Impacto verificado sobre una copia del artefacto** (todos los archivos rastreados más los no ignorados, con la exclusión aplicada de verdad):
+- el CSV devuelve 404 y todo lo demás 200;
+- Lens carga;
+- Network Evidence (vista previa pública) muestra 5 barrios estudiados y 126 no evaluados;
+- el visor de investigación del piloto avisa de que la tabla está retenida en el sitio público y sigue funcionando en local (smoke 5/5).
+
+Tras el próximo despliegue autorizado, hay que comprobar en producción que el CSV devuelve 404.
+
+**Resumen agregado** (`summary_1b.json`):
+- Contiene estadísticas por barrio, sin valores por registro: lectura de *Produced Work*.
+- Lleva atribución OSM y municipal (mapa, tarjeta, dossier, archivo).
+- Para ODbL 4.6 se ofrece el **método** (consulta *attic* y fecha en el propio resumen, más el builder publicado) y, para San Isidro, el extracto en Zenodo.
+- Al depositar el paquete de §14.1 se añadirá su DOI.
+- La suficiencia del «método» sin depósito es una de las preguntas al LWG.
+
+### 14.1 Paquete Zenodo (preparado, NO publicado)
+
+- `scripts/prepare_zenodo_network_evidence_1b.py` genera el paquete en local (`data/network/local/zenodo-1b/`, ignorado por Git):
+  - 4 extractos viarios nuevos (174, 052, 115, 045) y 5 extractos de barreras;
+  - gzip determinista, 5,0 MB en total;
+  - `SHA256SUMS`, `README.md` con cada consulta *attic* y `zenodo_metadata.json`.
+- Comprobaciones superadas:
+  - el SHA-256 de cada extracto coincide con el registrado en su artefacto de 1B;
+  - cada archivo contiene solo elementos OSM;
+  - incluye el aviso ODbL de Overpass.
+- Licencia: `ODbL-1.0` en el campo estructurado; el contenido individual, DbCL 1.0. Atribución: «© OpenStreetMap contributors».
+- **Pendiente de quien deposita:**
+  - completar `creators`;
+  - confirmar el identificador de licencia en el vocabulario de Zenodo en el momento del depósito;
+  - corregir el campo estructurado de licencia del registro 10.5281/zenodo.24288645.
+
+### 14.2 Consulta al LWG de la OSMF (borrador, NO enviado)
+
+`docs/OSMF_LWG_CONSULTATION_DRAFT.md` plantea cinco preguntas: la tabla por portal, las estadísticas agregadas (y ODbL 4.6), las redes derivadas, los dossiers y la combinación con CC BY 4.0. No incluye datos personales.
+
+### 14.3 Activación
+
+`NETWORK_EVIDENCE_PUBLIC_ACTIVATED` sigue en `false`; un test lo fija. La activación requiere aprobación expresa.
