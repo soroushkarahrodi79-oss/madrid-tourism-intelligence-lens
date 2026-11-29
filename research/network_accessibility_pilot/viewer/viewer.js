@@ -1042,8 +1042,12 @@
         element(
           "p",
           "placeholder",
-          `Could not load the pilot artifacts: ${error.message}. The viewer must be ` +
-            "served over HTTP from the repository root, not opened as a file:// URL."
+          `Could not load the pilot artifacts: ${error.message}. ` +
+            (/origin_facility_distances\.csv → HTTP 404/.test(error.message)
+              ? "On the public site this per-portal table is withheld from the deployment while its " +
+                "OpenStreetMap licence classification is reviewed; it remains in the repository. " +
+                "Run the viewer locally from the repository root (see viewer/README.md)."
+              : "The viewer must be served over HTTP from the repository root, not opened as a file:// URL.")
         )
       );
     }
