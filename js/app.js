@@ -3025,19 +3025,17 @@ const haloRegressionLocal = isLoopbackOrPrivateLanHost(window.location.hostname)
 // activating P0-a for real users remains a separate, explicit owner decision.
 const P0A_ENABLED = isLoopbackOrPrivateLanHost(window.location.hostname) && new URLSearchParams(window.location.search).get("p0aStaging") === "1";
 
-// NETWORK EVIDENCE STAGING GATE (Fase 1A, docs/NETWORK_EVIDENCE_V1.md). OFF by
-// default everywhere. ON needs the same loopback/private-LAN host predicate as
-// P0-a AND ?networkEvidence=1, so no public host can activate it. When OFF the
-// modules are never fetched and nothing is added to the DOM. The flag is not a
-// licence control: the per-portal artifact is kept out of the repository and the
-// deployment (git-ignored data/network/local/), which is what keeps it unpublished.
+// NETWORK EVIDENCE STAGING GATE (Fase 1A, docs/NETWORK_EVIDENCE_V1.md).
+// Per-portal staging needs the loopback/private-LAN predicate AND
+// ?networkEvidence=1, so no public host can enter that mode. The per-portal
+// artifact is kept out of the repository and deployment (git-ignored
+// data/network/local/), which is what keeps it unpublished.
 //
 // PUBLIC ACTIVATION (Fase 1C). The public release is aggregate-only: published
 // per-barrio statistics on the official barrio geometry, never per-portal data.
-// It ships OFF. Turning it on for every visitor is a separate, explicit owner
-// decision made by flipping this one constant (tests/network_evidence.test.mjs
-// pins it to false until that decision is recorded).
-const NETWORK_EVIDENCE_PUBLIC_ACTIVATED = false;
+// The owner authorised the aggregate-only public activation on 2026-11-30.
+// The local per-portal staging path remains restricted to private hosts.
+const NETWORK_EVIDENCE_PUBLIC_ACTIVATED = true;
 const NETWORK_EVIDENCE_QUERY = new URLSearchParams(window.location.search).get("networkEvidence");
 // Local staging only: "1" = per-portal staging (local artifacts); "public" =
 // preview of exactly what the public release shows (aggregates only).

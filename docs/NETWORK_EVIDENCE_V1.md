@@ -1,8 +1,7 @@
-# Network Evidence V1 — Brecha de proximidad (Fase 1A)
+# Network Evidence V1 — Brecha de proximidad
 
-**Estado: Fase 1A, solo local, detrás de un *flag* de staging desactivado por defecto.**
-No está activado públicamente. El artefacto por portal **no está publicado** (ver Licencias).
-Base: `origin/main` @ `399103b`. Ámbito: barrio **113 San Isidro** (Carabanchel), no Embajadores.
+**Estado: Fase 1C, activación pública agregada preparada en Draft PR; sin merge ni despliegue.**
+El artefacto por portal **no está publicado** (ver Licencias). La Fase 1A partió de `origin/main` @ `399103b` y del barrio **113 San Isidro** (Carabanchel), no Embajadores.
 
 ## 1. Qué responde
 
@@ -39,8 +38,7 @@ Uso en la interfaz:
 Para verificar un export: `node scripts/network_dossier_verify.mjs <dossier.json>`.
 Para comprobar la reproducibilidad: `python scripts/build_network_evidence.py --verify`, que reconstruye el artefacto y compara su SHA-256.
 
-**Activación:** el *flag* exige un host *loopback* o de LAN privada **y** el parámetro `?networkEvidence=1` (mismo predicado que P0-a).
-Sin el *flag* no se descarga ningún módulo ni dato y no se añade nada al DOM (lo cubre un test de navegador).
+**Staging por portal:** exige un host *loopback* o de LAN privada **y** `?networkEvidence=1` (mismo predicado que P0-a). Sin ambos, la vista usa exclusivamente el resumen agregado; en producción nunca solicita el artefacto local.
 
 ## 3. Arquitectura
 
@@ -48,7 +46,7 @@ Sin el *flag* no se descarga ningún módulo ni dato y no se añade nada al DOM 
 |---|---|---|
 | Builder offline | `scripts/build_network_evidence.py` | Reutiliza `run_pilot.measure` y sus 7 variantes sobre los bytes cacheados del piloto. Añade clase por umbral, robustez, libro de denominadores e indicios. Se detiene si no reproduce el piloto publicado |
 | Modelo puro | `js/network-evidence.js` | Valida el artefacto (falla cerrado), recalcula los recuentos desde los portales, describe un portal, construye y verifica el dossier |
-| Vista | `js/network-evidence-view.js` | Entrada en el rail, tarjeta flotante, capa Leaflet en canvas, inspector y export. Solo se carga con el *flag* |
+| Vista | `js/network-evidence-view.js` | Entrada en el rail, tarjeta flotante, capa temática agregada y export. El inspector por portal solo se usa en staging local |
 | Manifiesto (commiteado) | `data/network/manifest.json` | Identidades, huella SHA-256 y estado de publicación. **Sin valores derivados de OSM** |
 | Artefacto (local) | `data/network/local/barrio-113-idb.json` | Un registro por portal. En `.gitignore`: nunca se commitea ni se despliega |
 
@@ -330,14 +328,14 @@ Por qué el resumen es publicable:
 
 ### 12.5 Interfaz
 
-Sigue en staging y desactivada por defecto. Añade:
+La Fase 1B añadió en staging:
 - un selector de barrio;
 - una comparación a un mismo umbral, que se abstiene si difieren la categoría o el estado OSM, o si la red no es apta;
 - una marca (†) para barrios con otra representación de red;
 - el veredicto de aptitud traducido;
 - el **modo agregado**: cuando no hay artefacto por portal (siempre, fuera de una build local), la tarjeta y la comparación leen `summary_1b.json` y no dibujan puntos.
 
-El modo agregado es la forma candidata de la versión pública.
+El modo agregado es la modalidad autorizada para la versión pública.
 
 ## 13. Fase 1C — versión pública (solo agregada)
 
@@ -347,7 +345,7 @@ El modo agregado es la forma candidata de la versión pública.
 |---|---|
 | Datos | `data/network/summary_1b.json`: 5 barrios × 3 umbrales, solo agregados. `manifest.json.summary.sha256` fija su huella y la tarjeta no muestra nada si no coincide |
 | Geometría | Los límites oficiales de barrio ya incluidos en Lens (`data/geography/madrid_admin.geojson`) |
-| Activación | `NETWORK_EVIDENCE_PUBLIC_ACTIVATED = false` en `js/app.js`. Un test lo fija a `false`: el merge no activa nada. La activación pública es una decisión aparte que consiste en cambiar esa constante |
+| Activación | `NETWORK_EVIDENCE_PUBLIC_ACTIVATED = true` en `js/app.js` desde la autorización del 30-nov-2026. La rama prepara la activación; la exposición pública depende de un merge y despliegue posteriores |
 | Vista previa local | `?networkEvidence=public` en un host local o de LAN privada muestra exactamente lo que verá el público. El modo de staging por portal sigue siendo `?networkEvidence=1` |
 | Datos por portal | Nunca se solicitan en modo público. Los tests comprueban 0 peticiones a `data/network/local/` |
 
@@ -460,4 +458,6 @@ Verificación de producción del 30-nov-2026: la URL del CSV excluido devuelve H
 
 **Obligaciones pendientes:** resolver la clasificación y el tratamiento del CSV histórico aún presente en el repositorio público; consultar al LWG sobre tablas por portal, grafos y dossiers individuales antes de distribuirlos; mantener la atribución OSM y municipal y la oferta de los extractos. Normalizar el identificador de licencia del registro antiguo sería una mejora de metadatos, separada de la activación agregada.
 
-**Recomendación:** activar públicamente solo la vista agregada en una decisión y despliegue posteriores, conservando el bloqueo de datos por portal. `NETWORK_EVIDENCE_PUBLIC_ACTIVATED` sigue en `false` en esta PR; aquí no se activa ni despliega.
+**PUBLIC_ACTIVATION_READY = YES**, limitado a la vista agregada. La atribución visible y los dos depósitos ODbL de versión, junto con las consultas *attic* y el builder, cubren las obligaciones identificadas para este alcance según las [directrices de Produced Work de OSMF](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Produced_Work_-_Guideline) y [ODbL 4.3/4.6](https://opendatacommons.org/licenses/odbl/1-0/). La incertidumbre de los valores individuales no bloquea esta vista porque no se solicitan ni exportan. La consulta al LWG permanece preparada y sin enviar.
+
+La autorización del 30-nov-2026 permite preparar la activación agregada: `NETWORK_EVIDENCE_PUBLIC_ACTIVATED = true` en esta Draft PR. No hay merge ni despliegue en esta tarea; los datos por portal siguen reservados a staging local.

@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { aggregateFromArtifact, compareAggregates, summarize, verifyAggregateDossier, verifyNetworkDossier } from "../js/network-evidence.js";
+import { aggregateFromArtifact, compareAggregates, gapShareClass, summarize, verifyAggregateDossier, verifyNetworkDossier } from "../js/network-evidence.js";
 import { createHash } from "node:crypto";
 import { canonicalBytes, makeSecondSyntheticArtifact, makeSyntheticArtifact, syntheticManifest, syntheticManifestFor } from "../tests/fixtures/network-evidence-fixture.mjs";
 
@@ -69,13 +69,11 @@ const turnOn = async (page) => {
 };
 const count = (page, cls) => page.locator(`.net-ev-row[data-class="${cls}"] .net-ev-row-count`).textContent();
 
-test("OFF by default: no rail entry, no panel, no module or artifact request", async () => {
-  const page = await open({ flag: false });
-  await page.waitForTimeout(800);
-  assert.equal(await page.locator("#netEvToggle").count(), 0);
-  assert.equal(await page.locator("#netEvPanel").count(), 0);
-  assert.equal(await page.evaluate(() => "__NETWORK_EVIDENCE__" in window), false);
-  assert.equal(page.requests_.some((url) => /network-evidence|data\/network\//.test(url)), false);
+test("public activation: the rail loads without a query flag and requests no per-portal artifact", async () => {
+  const page = await openPublic();
+  assert.equal(await page.locator("#netEvToggle").count(), 1);
+  assert.equal((await page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot())).mode, "public");
+  assert.equal(page.requests_.some((url) => /data\/network\/local\//.test(url)), false);
   await close(page);
 });
 
@@ -241,7 +239,7 @@ test("aggregate mode: without per-portal artifacts the card shows the published 
   await close(page);
 });
 
-// --- Fase 1C: public, aggregate-only release (previewed with ?networkEvidence=public) ---
+// --- Fase 1C: public, aggregate-only release with no query flag ---
 // Uses the REAL committed summary and the official barrio geometry (both publishable).
 const publicSummaryBytes = fs.readFileSync(path.join(ROOT, "data", "network", "summary_1b.json"));
 const publicSummary = JSON.parse(publicSummaryBytes.toString("utf8"));
@@ -256,7 +254,7 @@ async function openPublic({ viewport = { width: 1366, height: 900 }, tamper = fa
   if (tamper) {
     await page.route("**/data/network/summary_1b.json", (route) => route.fulfill({ contentType: "application/json", body: publicSummaryBytes.toString("utf8").replace('"gap": 465', '"gap": 466') }));
   }
-  await page.goto(`http://127.0.0.1:${port}/?v=1&m=PLACE&lg=es&networkEvidence=public`, { waitUntil: "domcontentloaded" });
+  await page.goto(`http://127.0.0.1:${port}/?v=1&m=PLACE&lg=es`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => Boolean(window.__NETWORK_EVIDENCE__));
   page.requests_ = requests;
   page.context_ = context;
@@ -275,6 +273,28 @@ test("public release: official barrios, thematic classes, not-evaluated barrios,
   assert.equal(snap.drawnAreas.not_evaluated, 126);
   assert.deepEqual(Object.keys(snap.drawnAreas.classes).sort(), publicSummary.areas.map((a) => a.area.id).sort());
   assert.match(await page.locator(".net-ev-aggregate-note").textContent(), /no residentes|no es un porcentaje/);
+  for (const threshold of [300, 500, 800]) {
+    await page.locator(`label[for="netEvT${threshold}"]`).click();
+    for (const area of publicSummary.areas) {
+      await page.evaluate((id) => window.__NETWORK_EVIDENCE__.selectArea(id), area.area.id);
+      await page.waitForFunction((id) => {
+        const state = window.__NETWORK_EVIDENCE__.snapshot();
+        return state.areaId === id && state.status === "AGGREGATE";
+      }, area.area.id);
+      const state = await page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot());
+      const expected = area.by_threshold[String(threshold)];
+      assert.equal(state.threshold, threshold);
+      assert.equal(Number(await count(page, "GAP")), expected.gap);
+      assert.equal(Number(await count(page, "NOT_EVALUABLE")), expected.origins_not_evaluable);
+      assert.equal(state.drawnAreas.classes[area.area.id], gapShareClass(expected.gap_share_of_straight_line_inside_pct));
+    }
+  }
+  await page.locator('label[for="netEvT500"]').click();
+  await page.evaluate(() => window.__NETWORK_EVIDENCE__.selectArea("BARRIO:113"));
+  await page.waitForFunction(() => {
+    const state = window.__NETWORK_EVIDENCE__.snapshot();
+    return state.areaId === "BARRIO:113" && state.status === "AGGREGATE";
+  });
   const s = publicSummary.areas[0].by_threshold["500"];
   assert.equal(Number(await count(page, "GAP")), s.gap);
   assert.equal(Number(await count(page, "NOT_EVALUABLE")), s.origins_not_evaluable);
@@ -317,7 +337,11 @@ test("public release: a summary that does not match its manifest fingerprint is 
 
 test("public release on a phone: the selected barrio is framed above the card", async () => {
   const page = await openPublic({ viewport: { width: 390, height: 844 } });
-  await turnOn(page);
+  await page.locator("#mobileLayersButton").click();
+  const researchGroup = page.locator('details[data-rail-group="research"]');
+  if (await researchGroup.getAttribute("open") === null) await researchGroup.locator("summary").click();
+  await page.locator(".net-ev-rail .switch").click();
+  await page.waitForFunction(() => window.__NETWORK_EVIDENCE__.snapshot().status === "AGGREGATE");
   await page.evaluate(() => window.__NETWORK_EVIDENCE__.selectArea("BARRIO:174"));
   await page.waitForFunction(() => window.__NETWORK_EVIDENCE__.snapshot().areaId === "BARRIO:174" && window.__NETWORK_EVIDENCE__.snapshot().drawnAreas);
   const box = await page.locator("#netEvPanel").boundingBox();

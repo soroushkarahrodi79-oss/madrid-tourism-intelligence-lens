@@ -89,13 +89,13 @@ test("committed manifest is identities only and points at a git-ignored path", (
   assert.doesNotMatch(JSON.stringify(manifest), /"portals"|network_m|euclid_m/);
 });
 
-test("staging gate is fail-closed: public-host predicate AND explicit flag; module loads only inside it", () => {
+test("public activation loads the aggregate view; per-portal staging still requires a private host and explicit flag", () => {
   const app = fs.readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   // The predicate is proven false for public hosts (incl. *.github.io) in tests/ac_p0_12_runner.test.mjs.
   assert.match(app, /const NETWORK_EVIDENCE_STAGING = isLoopbackOrPrivateLanHost\(window\.location\.hostname\) && \(NETWORK_EVIDENCE_QUERY === "1" \|\| NETWORK_EVIDENCE_QUERY === "public"\);/);
   assert.match(app, /const NETWORK_EVIDENCE_ENABLED = NETWORK_EVIDENCE_PUBLIC_ACTIVATED \|\| NETWORK_EVIDENCE_STAGING;/);
-  // Production activation is a separate owner decision: it ships OFF.
-  assert.match(app, /const NETWORK_EVIDENCE_PUBLIC_ACTIVATED = false;/);
+  assert.match(app, /const NETWORK_EVIDENCE_PUBLIC_ACTIVATED = true;/);
+  assert.match(app, /const NETWORK_EVIDENCE_MODE = NETWORK_EVIDENCE_STAGING && NETWORK_EVIDENCE_QUERY === "1" \? "local" : "public";/);
   const imports = [...app.matchAll(/network-evidence-view\.js/g)];
   assert.equal(imports.length, 1, "one dynamic import of the view");
   assert.match(app, /if \(NETWORK_EVIDENCE_ENABLED\) \{\s*import\(moduleUrl\("network-evidence-view\.js"/);
