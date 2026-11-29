@@ -372,3 +372,77 @@ test("the contract module is pure and adds no assistant, network or input surfac
     assert.doesNotMatch(code, forbidden, String(forbidden));
   }
 });
+
+// ------------------------------------------------------------------ cartographic controls (version 2)
+
+const carto = (action, fields) => ({ version: 2, action, ...fields });
+const layers = Object.fromEntries(C.SPATIAL_COMMAND_LAYERS.map((id) => [id, { visible: false, availability: "OK", loadsOnShow: false }]));
+const cartoContext = (overrides = {}) => context({ layers, basemap: { requested: "light", keyless: false, pnoa: false }, ...overrides });
+const plan = (command, ctx = cartoContext()) => {
+  const prepared = C.prepareSpatialCommand(command, ctx);
+  assert.equal(prepared.ok, true, JSON.stringify(prepared.error));
+  return prepared.plan;
+};
+
+test("version 2 is separate: each action belongs to exactly one version", () => {
+  assert.deepEqual([...C.SPATIAL_COMMAND_CARTO_ACTIONS], ["set_mode", "set_lens_b", "select_lens", "set_layer", "set_basemap"]);
+  rejects({ version: 1, action: "set_mode", mode: "CITY" }, E.UNSUPPORTED_VERSION, "version");
+  rejects({ ...radius("A", 900), version: 2 }, E.UNSUPPORTED_VERSION, "version");
+  rejects(carto("undo_last_command"), E.UNKNOWN_ACTION, "action");
+  rejects(carto("set_mode", { mode: "EXPLORE" }), "INVALID_MODE", "mode");
+  rejects(carto("set_mode", { mode: "CITY", lens: "A" }), E.UNKNOWN_FIELD, "lens");
+  rejects(carto("set_lens_b", { enabled: "yes" }), E.INVALID_TYPE, "enabled");
+  rejects(carto("select_lens", { lens: "C" }), E.INVALID_LENS, "lens");
+  rejects(carto("set_layer", { layer: "pharmacies", visible: true }), "INVALID_LAYER", "layer");
+  rejects(carto("set_basemap", { basemap: "pnoa" }), "INVALID_BASEMAP", "basemap");
+});
+
+test("the layer catalog and base maps are exactly the app's own controls", () => {
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const toggles = [...html.matchAll(/<input[^>]*data-layer="([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...C.SPATIAL_COMMAND_LAYERS].sort(), toggles.sort());
+  const select = html.slice(html.indexOf('id="basemapSelect"'));
+  const options = [...select.slice(0, select.indexOf("</select>")).matchAll(/value="([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...C.SPATIAL_COMMAND_BASEMAPS], options);
+});
+
+test("mode and Lens B plans follow the manual rules and name their side effects", () => {
+  const enable = plan(carto("set_lens_b", { enabled: true }));
+  assert.deepEqual(enable.before, { mode: "PLACE", activeLens: "A", lensBEnabled: false });
+  assert.deepEqual([enable.target.mode, enable.target.activeLens, enable.target.lensBEnabled], ["COMPARE", "B", true]);
+  assert.ok(enable.notes.includes("LENS_B_WILL_BE_ENABLED"));
+  const comparing = cartoContext({ mode: "COMPARE", lensBEnabled: true, lensBInitialized: true, activeLens: "B", baselineCaptured: true, metricFocus: true });
+  const leave = plan(carto("set_mode", { mode: "CITY" }), comparing);
+  assert.deepEqual([leave.target.mode, leave.target.activeLens, leave.target.lensBEnabled], ["CITY", "A", false]);
+  for (const code of ["LENS_B_WILL_BE_DISABLED", "LEAVES_COMPARE_MODE", "METRIC_FOCUS_CLEARED", "BASELINE_DISCARDED"]) assert.ok(leave.notes.includes(code), code);
+  assert.equal(plan(carto("set_lens_b", { enabled: false }), comparing).target.mode, "PLACE");
+  assert.equal(plan(carto("set_lens_b", { enabled: false })).changed, false);
+  assert.equal(plan(carto("set_mode", { mode: "PLACE" })).changed, false);
+});
+
+test("preconditions: drafts, City mode, a disabled Lens B and historical comparison refuse", () => {
+  rejects(carto("select_lens", { lens: "B" }), E.LENS_B_NOT_ENABLED, "lens", cartoContext());
+  rejects(carto("select_lens", { lens: "A" }), E.MODE_NOT_SUPPORTED, null, cartoContext({ mode: "CITY" }));
+  rejects(carto("set_mode", { mode: "CITY" }), E.GEOMETRY_EDIT_IN_PROGRESS, null, cartoContext({ lenses: { A: { editing: true } } }));
+  rejects(carto("set_basemap", { basemap: "dark" }), E.HISTORICAL_COMPARISON_ACTIVE, null, cartoContext({ historicalComparisonActive: true }));
+  // A confirmed polygon is not a draft: the mode may change, and the plan says shapes are kept.
+  const withShape = plan(carto("set_mode", { mode: "COMPARE" }), cartoContext({ drawnShapes: true, lenses: { A: { geometry: "POLYGON" } } }));
+  assert.ok(withShape.notes.includes("DRAWN_SHAPES_KEPT"));
+});
+
+test("layers: showing needs data, hiding is always possible", () => {
+  const unavailable = cartoContext({ layers: { ...layers, pedestrian: { visible: false, availability: "UNAVAILABLE" }, bike: { visible: false, availability: "NOT_READY" }, park: { visible: true, availability: "UNAVAILABLE" } } });
+  rejects(carto("set_layer", { layer: "pedestrian", visible: true }), "LAYER_UNAVAILABLE", "layer", unavailable);
+  rejects(carto("set_layer", { layer: "bike", visible: true }), "LAYER_NOT_READY", "layer", unavailable);
+  assert.equal(plan(carto("set_layer", { layer: "park", visible: false }), unavailable).changed, true);
+  assert.deepEqual(plan(carto("set_layer", { layer: "rail", visible: true })).notes, ["LAYER_DISPLAY_ONLY", "LAYER_RAIL_INCLUDES_CERCANIAS"]);
+  // Already shown: the one-layer fact is still stated.
+  assert.deepEqual(plan(carto("set_layer", { layer: "rail", visible: false })).notes, ["LAYER_RAIL_INCLUDES_CERCANIAS"]);
+});
+
+test("base map plans state current, proposed and what actually serves the tiles", () => {
+  const p = plan(carto("set_basemap", { basemap: "dark" }), cartoContext({ basemap: { requested: "light", keyless: true, pnoa: true } }));
+  assert.deepEqual([p.before.basemap, p.target.basemap], ["light", "dark"]);
+  assert.deepEqual(p.notes, ["BASEMAP_DISPLAY_ONLY", "BASEMAP_SERVES_OSM", "PNOA_COVERS_BASEMAP"]);
+  assert.equal(plan(carto("set_basemap", { basemap: "light" })).changed, false);
+});

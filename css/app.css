@@ -2638,7 +2638,12 @@ body.hist-compare-mode .hist-entry-actions,body.hist-compare-mode #histEntryNote
 .nl-command-examples{margin-top:var(--s-3);font-size:var(--t-meta)}
 .nl-command-examples>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--chrome-text-control-strong);font-weight:650}
 .nl-command-examples>summary:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:2px}
-.nl-command-example-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-2)}
+.nl-command-example-list{display:grid;gap:var(--s-1)}
+.nl-command-category>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;padding:0 var(--s-2);border-bottom:1px solid var(--chrome-border);color:var(--chrome-text-control-strong);font-weight:650;font-size:var(--t-label)}
+.nl-command-category>summary::before{content:"▸ ";content:"▸ " / "";margin-right:var(--s-2)}
+.nl-command-category[open]>summary::before{content:"▾ ";content:"▾ " / ""}
+.nl-command-category>summary:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:-2px}
+.nl-command-category-list{list-style:none;margin:var(--s-2) 0 0;padding:0;display:grid;gap:var(--s-2)}
 .nl-command-example-list button{width:100%;min-height:44px;box-sizing:border-box;padding:var(--s-2) var(--s-3);text-align:left;border:1px dashed var(--chrome-border);border-radius:var(--r-small);background:var(--chrome-control-group-surface);color:var(--chrome-text-control-value);font:inherit;font-size:var(--t-label);cursor:pointer;overflow-wrap:anywhere}
 .nl-command-example-list button:hover{border-color:var(--chrome-mobile-control-open-border)}
 .nl-command-example-list button:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:2px}

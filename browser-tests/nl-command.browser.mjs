@@ -90,6 +90,7 @@ async function interpret(page, text) {
 }
 const statusText = (page) => page.textContent("#nlCommandStatus");
 const outputText = (page) => page.textContent("#nlCommandOutput");
+const openCategory = (page, category) => page.evaluate((c) => { document.querySelector(`#nlCommandExampleList details[data-category=${c}]`).open = true; }, category);
 const executeVisible = async (page) => (await page.locator("#nlCommandExecute").isVisible()) && !(await page.locator("#nlCommandExecute").isDisabled());
 
 // ---------------------------------------------------------------- panel & a11y
@@ -135,7 +136,7 @@ test("the panel is discoverable, labelled, keyboard-operable and closed by defau
   assert.equal(open.statusRole, "status");
   assert.equal(open.outputLive, "polite");
   assert.match(open.scope, /not an assistant/);
-  assert.equal(open.examples.length, 4);
+  assert.equal(open.examples.length, 10);
   assert.deepEqual(open.mic, ["nlCommandMic", "nlCommandMicLabel"], "the only microphone surface is the Gate 3 push-to-talk control");
 
   // Escape closes, returns focus to the opener, and leaves the map as it was.
@@ -334,17 +335,19 @@ test("the supported examples fill the field and interpret in English and Spanish
     const { page, errors } = await openApp(t, { language });
     await openPanel(page);
     const labels = await page.$$eval("#nlCommandExampleList button", (b) => b.map((x) => x.textContent));
-    assert.equal(labels.length, 4);
+    assert.equal(labels.length, 10);
     // Open the disclosure and use each example the way a person would.
     await page.evaluate(() => { document.getElementById("nlCommandExamples").open = true; });
-    for (let i = 0; i < 4; i += 1) {
-      await page.click(`#nlCommandExampleList li:nth-child(${i + 1}) button`);
+    const ops = await page.$$eval("#nlCommandExampleList [data-op]", (items) => items.map((li) => ({ op: li.dataset.op, category: li.closest("details").dataset.category })));
+    for (let i = 0; i < ops.length; i += 1) {
+      await openCategory(page, ops[i].category);
+      await page.click(`#nlCommandExampleList [data-op=${ops[i].op}] button`);
       assert.equal(await page.inputValue("#nlCommandInput"), labels[i]);
       await page.press("#nlCommandInput", "Enter");
       await frames(page);
       const state = await page.getAttribute("#nlCommandPanel", "data-state");
       // Example 3 sets Lens B's radius, which needs Lens B (PLACE mode): refused by the core, not misread.
-      assert.equal(state, i === 2 ? "rejected" : "preview", `${language} example ${i + 1}: ${labels[i]}`);
+      assert.equal(state, ops[i].op === "set_lens_radius" ? "rejected" : "preview", `${language} ${ops[i].op}: ${labels[i]}`);
     }
     assert.deepEqual(errors, []);
   }
@@ -495,15 +498,17 @@ const catalog = (page) => page.evaluate(() => Object.fromEntries([...document.qu
   availText: li.querySelector(".nl-command-op-avail").textContent,
   buttons: li.querySelectorAll("button").length,
 }])));
-const availOf = (rows) => Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, v.avail]));
 
-test("Command Center: the catalog lists only the four implemented operations, with their manual equivalents and the core's own availability", async (t) => {
+test("Command Center: the catalog lists only implemented operations in compact categories, with their manual equivalents and the core's own availability", async (t) => {
   const { page, errors } = await openApp(t);
   await openPanel(page);
   assert.equal(await page.evaluate(() => document.getElementById("nlCommandExamples").open), true, "on a wide, tall screen the catalog starts expanded");
   const before = await world(page);
   let rows = await catalog(page);
-  assert.deepEqual(Object.keys(rows), ["navigate_to_location", "set_lens_location", "set_lens_radius", "compare_locations"]);
+  assert.deepEqual(Object.keys(rows), ["navigate_to_location", "navigate_coordinates", "set_lens_location", "set_lens_radius", "compare_locations", "select_lens", "set_lens_b", "set_mode", "set_layer", "set_basemap"]);
+  assert.deepEqual(await page.$$eval("#nlCommandExampleList details", (d) => d.map((x) => [x.dataset.category, x.open])), [["navigation", true], ["lenses", false], ["modes", false], ["layers", false], ["basemaps", false]]);
+  // The unavailable layer is named from the rail; this checkout ships no pedestrian snapshot.
+  assert.match(rows.set_layer.availText, /Cannot be shown now: .*Pedestrian counters/);
   for (const row of Object.values(rows)) assert.equal(row.buttons, 1, "one example per operation, and nothing else operable");
   assert.match(rows.navigate_to_location.manual, /View on map/);
   assert.match(rows.set_lens_location.manual, /Analyze with Lens/);
@@ -512,9 +517,11 @@ test("Command Center: the catalog lists only the four implemented operations, wi
   // PLACE mode: Lens B is off, so the core refuses Lens B commands. The catalog says so per Lens.
   const expectedPlace = await coreAvailability(page);
   assert.equal(expectedPlace.set_lens_radius, "partial");
-  assert.deepEqual(availOf(rows), expectedPlace);
+  const gate1 = (r) => Object.fromEntries(Object.keys(expectedPlace).map((k) => [k, r[k].avail]));
+  assert.deepEqual(gate1(rows), expectedPlace);
   assert.match(rows.set_lens_radius.availText, /Lens A: available · Lens B: off until a comparison enables it/);
   // An example fills the field; nothing is interpreted or executed, nothing on the map moves.
+  await openCategory(page, "lenses");
   await page.click("#nlCommandExampleList [data-op=compare_locations] button");
   assert.equal(await page.inputValue("#nlCommandInput"), "Compare 500-meter circles in Barajas and Hortaleza");
   assert.equal(await page.getAttribute("#nlCommandPanel", "data-state"), "idle");
@@ -527,7 +534,7 @@ test("Command Center: the catalog lists only the four implemented operations, wi
   rows = await catalog(page);
   const expectedCompare = await coreAvailability(page);
   assert.equal(expectedCompare.set_lens_radius, "ok");
-  assert.deepEqual(availOf(rows), expectedCompare);
+  assert.deepEqual(Object.fromEntries(Object.keys(expectedCompare).map((k) => [k, rows[k].avail])), expectedCompare);
   assert.deepEqual(errors, []);
 });
 
@@ -597,6 +604,184 @@ test("Command Center: 1440x900, 390x844 and 360x640 keep the panel inside the vi
     assert.ok(g.status.top >= g.panel.top, `${width}: the status line is visible in the panel`);
     if (height >= 800) assert.ok(g.exec.bottom <= g.panel.bottom && g.exec.top >= g.panel.top, `${width}: Execute is in view without scrolling ${JSON.stringify(g)}`);
     assert.ok(g.exec.h >= 44, `${width}: Execute is a 44 px target`);
+    await page.click("#nlCommandExecute");
+    await frames(page);
+    assert.match(await statusText(page), /^Ejecutado:/);
+    assert.deepEqual(errors, []);
+  }
+});
+
+// ------------------------------------------------ Command 2.0 Gate 2: cartographic controls
+
+// Everything a cartographic command may touch, beyond the Lens world above.
+async function cartoWorld(page) {
+  return {
+    ...(await world(page)),
+    ...(await page.evaluate(() => ({
+      mode: document.getElementById("analysisPanel").dataset.mode,
+      layers: [...document.querySelectorAll("input[data-layer]")].map((el) => [el.dataset.layer, el.checked]),
+      basemap: [document.getElementById("basemapSelect").value, document.getElementById("basemapSelect").dataset.effectiveProvider],
+      lensButtons: [document.getElementById("lensAButton").textContent, document.getElementById("lensBButton").textContent],
+      badges: [...document.querySelectorAll(".rail-group-badge")].map((b) => b.textContent),
+    }))),
+  };
+}
+
+async function execute(page, text) {
+  await interpret(page, text);
+  assert.equal(await executeVisible(page), true, `${text}: ${await statusText(page)} ${await outputText(page)}`);
+  await page.click("#nlCommandExecute");
+  await frames(page);
+  assert.match(await statusText(page), /^(Executed:|No change)/, text);
+}
+
+// The manual equivalent, driven on a SEPARATE page through the real controls.
+const click = (id) => (page) => page.evaluate((i) => document.getElementById(i).click(), id);
+const toggleLayer = (id) => (page) => page.evaluate((i) => document.querySelector(`input[data-layer=${i}]`).click(), id);
+const basemap = (value) => (page) => page.selectOption("#basemapSelect", value, { force: true });
+
+test("each cartographic command equals the manual control, step by step", async (t) => {
+  const typed = await openApp(t);
+  const manual = await openApp(t);
+  await openPanel(typed.page);
+  const steps = [
+    ["Activa el modo comparación", click("modeCompareButton")],
+    ["Selecciona la lente A", click("lensAButton")],
+    ["Select Lens B", click("lensBButton")],
+    ["Cambia al modo ciudad", click("modeCityButton")],
+    ["Vuelve al modo lugar", click("modePlaceButton")],
+    ["Activa la lente B", click("lensBButton")],
+    ["Desactiva la lente B", click("modePlaceButton")],
+    ["Oculta la capa de museos", toggleLayer("museum")],
+    ["Oculta la capa de BiciMAD", toggleLayer("bike")],
+    ["Activa la capa de museos", toggleLayer("museum")],
+    ["Hide metro stations", toggleLayer("rail")],
+    ["Activa la capa HATI", toggleLayer("heat")],
+    ["Cambia a mapa satélite", basemap("satellite")],
+    ["Cambia al mapa base de calles", basemap("light")],
+  ];
+  for (const [text, byHand] of steps) {
+    await execute(typed.page, text);
+    await byHand(manual.page);
+    assert.deepEqual(await cartoWorld(typed.page), await cartoWorld(manual.page), text);
+  }
+  assert.deepEqual(typed.errors, []);
+  assert.deepEqual(manual.errors, []);
+});
+
+test("the preview states object, current, proposed, availability and limits, and changes nothing", async (t) => {
+  const { page, errors } = await openApp(t);
+  await openPanel(page);
+  const before = await cartoWorld(page);
+  const spec = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("#nlCommandOutput .nl-command-spec dt")].map((dt) => [dt.textContent, dt.nextElementSibling.textContent])));
+  await interpret(page, "Cambia al modo ciudad");
+  const mode = await spec();
+  assert.deepEqual(Object.keys(mode), ["Operation", "Object", "Current", "Proposed", "Availability", "Limits"]);
+  assert.match(mode.Current, /^Place · Lens B off · active: Lens A$/);
+  assert.match(mode.Proposed, /^City · Lens B off/);
+  await interpret(page, "Show metro stations");
+  assert.match(await statusText(page), /nothing has changed yet/);
+  assert.match(await outputText(page), /Metro and Cercanías are one layer/);
+  await interpret(page, "Go to coordinates 40.4168, -3.7038");
+  assert.equal((await spec()).Proposed, "latitude 40.4168, longitude -3.7038");
+  await interpret(page, "Switch to the satellite base map");
+  assert.equal((await spec()).Proposed, "Satellite + labels · Esri");
+  assert.deepEqual(await cartoWorld(page), before, "previews changed nothing");
+  assert.deepEqual(errors, []);
+});
+
+test("typed coordinates equal the structured command; refusals change nothing", async (t) => {
+  const typed = await openApp(t);
+  const reference = await openApp(t);
+  await openPanel(typed.page);
+  const location = { type: "coordinates", lat: 40.4168, lon: -3.7038 };
+  await execute(typed.page, "Sitúa la lente A en 40.4168, -3.7038");
+  assert.equal((await run(reference.page, { version: 1, action: "set_lens_location", lens: "A", location })).status, "applied");
+  await execute(typed.page, "Ve a las coordenadas 40.4200, -3.7000");
+  assert.equal((await run(reference.page, { version: 1, action: "navigate_to_location", location: { type: "coordinates", lat: 40.42, lon: -3.7 } })).status, "applied");
+  assert.deepEqual(await cartoWorld(typed.page), await cartoWorld(reference.page));
+
+  const before = await cartoWorld(typed.page);
+  for (const [text, code] of [
+    ["ve a -3.7038, 40.4168", "COORDINATES_ORDER"],
+    ["ve a 40,4168, -3,7038", "AMBIGUOUS_COORDINATES"],
+    ["activa la capa de farmacias", "UNKNOWN_LAYER"],
+    ["activa los contadores peatonales", "LAYER_UNAVAILABLE"],
+    ["cambia al mapa base topográfico", "UNKNOWN_BASEMAP"],
+    ["selecciona la lente B", "LENS_B_NOT_ENABLED"],
+    ["deshaz el último comando", "UNDO_NOT_AVAILABLE"],
+  ]) {
+    await interpret(typed.page, text);
+    assert.match(await outputText(typed.page), new RegExp(code), `${text}: ${await outputText(typed.page)}`);
+    assert.equal(await executeVisible(typed.page), false, text);
+  }
+  assert.deepEqual(await cartoWorld(typed.page), before);
+  assert.deepEqual(typed.errors, []);
+});
+
+test("a map changed after the preview is not executed until reconfirmed", async (t) => {
+  const { page, errors } = await openApp(t);
+  await openPanel(page);
+  await interpret(page, "Oculta la capa de museos");
+  await toggleLayer("museum")(page); // by hand, after the preview
+  const changed = await cartoWorld(page);
+  await page.click("#nlCommandExecute");
+  await frames(page);
+  assert.equal(await page.getAttribute("#nlCommandPanel", "data-state"), "stale");
+  assert.deepEqual(await cartoWorld(page), changed, "nothing executed");
+  assert.deepEqual(errors, []);
+});
+
+test("confirmed polygons survive mode changes; an open draft refuses them", async (t) => {
+  const { page, errors } = await openApp(t);
+  const ring = [{ lat: 40.416, lon: -3.706 }, { lat: 40.416, lon: -3.698 }, { lat: 40.410, lon: -3.698 }, { lat: 40.410, lon: -3.706 }];
+  await page.evaluate((vertices) => {
+    document.getElementById("geometryModePolygon").click();
+    document.getElementById("polygonDrawButton").click();
+    for (const vertex of vertices) window.__addVertex(vertex);
+    document.getElementById("polygonFinishButton").click();
+  }, ring);
+  const shape = () => page.evaluate(() => window.__ringFor("A"));
+  const confirmed = await shape();
+  assert.equal(confirmed.length, 4);
+  await openPanel(page);
+  for (const text of ["Activa el modo comparación", "Selecciona la lente A", "Cambia al modo ciudad", "Vuelve al modo lugar"]) {
+    await execute(page, text);
+    assert.deepEqual(await shape(), confirmed, text);
+  }
+  await page.evaluate(() => {
+    document.getElementById("polygonDeleteButton").click();
+    document.getElementById("polygonDrawButton").click();
+    window.__addVertex({ lat: 40.41, lon: -3.70 });
+  });
+  const drafting = await cartoWorld(page);
+  for (const text of ["Cambia al modo ciudad", "Activa la lente B", "Selecciona la lente A"]) {
+    await interpret(page, text);
+    assert.match(await outputText(page), /GEOMETRY_EDIT_IN_PROGRESS/, text);
+  }
+  assert.deepEqual(await cartoWorld(page), drafting);
+  assert.deepEqual(errors, []);
+});
+
+test("cartographic previews fit 1440x900, 390x844 and 360x640", async (t) => {
+  for (const [width, height] of [[1440, 900], [390, 844], [360, 640]]) {
+    const { page, errors } = await openApp(t, { viewport: { width, height }, language: "es" });
+    if (width < 1021) { await page.click("#geoSearchToggle"); await page.click("#nlCommandFromFinder"); }
+    else await page.click("#nlCommandToggle");
+    await page.waitForSelector("#nlCommandPanel:not([hidden])");
+    const shot = async (name) => { if (process.env.CARTO_SHOTS) await page.screenshot({ path: path.join(process.env.CARTO_SHOTS, `${name}-${width}x${height}.png`) }); };
+    await page.evaluate(() => { document.getElementById("nlCommandExamples").open = true; });
+    await page.evaluate(() => document.getElementById("nlCommandExamples").scrollIntoView({ block: "start" }));
+    await shot("catalog");
+    await interpret(page, "Cambia al modo ciudad");
+    await shot("preview");
+    const g = await page.evaluate(() => {
+      const panel = document.getElementById("nlCommandPanel").getBoundingClientRect();
+      return { left: panel.left, right: panel.right, bottom: panel.bottom, w: window.innerWidth, h: window.innerHeight, scrollW: document.documentElement.scrollWidth, exec: document.getElementById("nlCommandExecute").getBoundingClientRect().height };
+    });
+    assert.ok(g.scrollW <= g.w && g.left >= 0 && g.right <= g.w && g.bottom <= g.h, `${width}: ${JSON.stringify(g)}`);
+    assert.ok(g.exec >= 44);
+    for (const summary of await page.$$("#nlCommandExampleList summary")) assert.ok((await summary.boundingBox())?.height >= 44, `${width}: category targets`);
     await page.click("#nlCommandExecute");
     await frames(page);
     assert.match(await statusText(page), /^Ejecutado:/);

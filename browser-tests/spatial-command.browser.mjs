@@ -433,6 +433,156 @@ test("rollback after a centre move restores a captured Spatial Sensitivity basel
   assertEquivalent(await world(page), before, { ignore: ["url"] });
 });
 
+// ------------------------------------------------ version 2: receipts, faults, rollback
+
+const v2 = (action, fields) => ({ version: 2, action, ...fields });
+// Makes one app function throw AFTER doing its work, once or every time.
+const injectAfter = (page, name, { always = false } = {}) => page.evaluate(({ name, always }) => {
+  const original = window[name];
+  let armed = true;
+  window[name] = function (...args) {
+    const result = original.apply(this, args);
+    if (armed || always) { armed = false; throw new Error("injected failure"); }
+    return result;
+  };
+}, { name, always });
+const carto = (page) => page.evaluate(() => ({
+  mode: document.getElementById("analysisPanel").dataset.mode,
+  layers: [...document.querySelectorAll("input[data-layer]")].map((el) => [el.dataset.layer, el.checked]),
+  basemap: document.getElementById("basemapSelect").value,
+  explorer: { query: document.getElementById("planningExplorerQuery").value, card: !document.getElementById("planningExplorerCard").hidden, code: document.getElementById("planningExplorerCode").textContent },
+  detail: document.getElementById("placeDetail").open,
+  baseline: !document.getElementById("spatialSensitivityReset").hidden,
+}));
+const assertRolledBack = (receipt, expected = true) => {
+  assert.equal(receipt.status, "failed", JSON.stringify(receipt));
+  assert.equal(receipt.error.code, "EXECUTION_FAILED");
+  assert.equal(receipt.rolledBack, expected);
+};
+async function captureBaseline(page) {
+  assert.equal((await run(page, v2("set_mode", { mode: "COMPARE" }))).status, "applied");
+  await frames(page);
+  await page.evaluate(() => document.getElementById("spatialSensitivityCapture").click());
+  await frames(page);
+  assert.equal((await carto(page)).baseline, true);
+}
+async function selectExplorer(page) {
+  await page.waitForFunction(() => !document.getElementById("planningExplorerQuery").disabled);
+  await page.evaluate(() => {
+    const input = document.getElementById("planningExplorerQuery");
+    input.value = "APR.02.09";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    document.querySelector("#planningExplorerResults button").click();
+  });
+  await frames(page);
+  assert.equal((await carto(page)).explorer.card, true);
+}
+
+test("v2 receipts read back the object changed; v1 receipts keep their shape", async (t) => {
+  const { page } = await openApp(t);
+  const layer = await run(page, v2("set_layer", { layer: "museum", visible: false }));
+  assert.equal(layer.status, "applied");
+  assert.deepEqual(layer.state.layer, { id: "museum", switchedOn: false, onMap: false, availability: "OK" });
+  const again = await run(page, v2("set_layer", { layer: "museum", visible: false }));
+  assert.equal(again.status, "no_change");
+  assert.equal(again.state.layer.onMap, false);
+  const refused = await run(page, v2("set_layer", { layer: "pedestrian", visible: true }));
+  assert.equal(refused.status, "rejected");
+  assert.deepEqual(refused.state.layer, { id: "pedestrian", switchedOn: false, onMap: false, availability: "UNAVAILABLE" });
+  const base = await run(page, v2("set_basemap", { basemap: "dark" }));
+  assert.equal(base.status, "applied");
+  // No CARTO key in this checkout: the receipt says what actually serves the tiles.
+  assert.deepEqual(base.state.basemap, { selected: "dark", applied: "dark", onMap: true, provider: "osm", fallbackReason: "missing-key" });
+  const mode = await run(page, v2("set_mode", { mode: "CITY" }));
+  assert.deepEqual(mode.state.workspace, { sensitivityBaseline: false, explorerSelection: null, metricFocus: null });
+  assert.equal(mode.state.mode, "CITY");
+  const v1 = await run(page, { version: 1, action: "navigate_to_location", location: { type: "coordinates", lat: 40.42, lon: -3.7 } });
+  assert.deepEqual(Object.keys(v1.state).sort(), ["activeLens", "camera", "lensA", "lensB", "lensBEnabled", "mode"]);
+});
+
+test("v2 rollback: a fault inside a layer switch's own handler is reported, and HATI's dropped baseline returns", async (t) => {
+  const { page } = await openApp(t);
+  await captureBaseline(page);
+  const before = await carto(page);
+  await injectAfter(page, "renderRailGroupBadges");
+  const receipt = await run(page, v2("set_layer", { layer: "heat", visible: true }));
+  assertRolledBack(receipt);
+  assert.equal(receipt.state.layer.onMap, false);
+  assert.equal(receipt.state.workspace.sensitivityBaseline, true);
+  await frames(page);
+  assert.deepEqual(await carto(page), before);
+});
+
+test("v2 rollback: a layer whose handler keeps failing is reported as not rolled back", async (t) => {
+  const { page } = await openApp(t);
+  await injectAfter(page, "renderRailGroupBadges", { always: true });
+  assertRolledBack(await run(page, v2("set_layer", { layer: "museum", visible: false })), false);
+});
+
+test("v2 rollback: base map, including a previous tile-error fallback that cannot be re-created", async (t) => {
+  const { page } = await openApp(t);
+  const before = await carto(page);
+  await injectAfter(page, "setBasemap");
+  const receipt = await run(page, v2("set_basemap", { basemap: "dark" }));
+  assertRolledBack(receipt);
+  assert.equal(receipt.state.basemap.applied, "light");
+  assert.deepEqual(await carto(page), before);
+  // Tiles are blocked here, so imagery falls back to OSM after a tile error.
+  assert.equal((await run(page, v2("set_basemap", { basemap: "satellite" }))).status, "applied");
+  await page.waitForFunction(() => document.getElementById("basemapSelect").dataset.fallbackReason === "tile-error");
+  await injectAfter(page, "setBasemap");
+  const partial = await run(page, v2("set_basemap", { basemap: "light" }));
+  assertRolledBack(partial, false);
+  assert.equal(partial.state.basemap.applied, "satellite");
+});
+
+test("v2 rollback: leaving Compare restores Lens B, the captured baseline and the locked metric", async (t) => {
+  const { page } = await openApp(t);
+  await captureBaseline(page);
+  await page.evaluate(() => { selectedHaloMetric = "tourism"; setHaloMetricFocus("tourism", null, false); });
+  await frames(page);
+  const before = await carto(page);
+  await injectAfter(page, "activateLens");
+  const receipt = await run(page, v2("set_mode", { mode: "CITY" }));
+  assertRolledBack(receipt);
+  assert.equal(receipt.state.lensBEnabled, true);
+  assert.deepEqual(receipt.state.workspace, { sensitivityBaseline: true, explorerSelection: null, metricFocus: "tourism" });
+  await frames(page);
+  assert.deepEqual(await carto(page), before);
+});
+
+test("v2 rollback: Lens B enable and Lens selection", async (t) => {
+  const { page } = await openApp(t);
+  const before = await world(page);
+  await injectAfter(page, "activateLens");
+  assertRolledBack(await run(page, v2("set_lens_b", { enabled: true })));
+  assertEquivalent(await world(page), before, { ignore: ["url"] });
+  assert.equal((await run(page, v2("set_lens_b", { enabled: true }))).status, "applied");
+  const enabled = await world(page);
+  await injectAfter(page, "activateLens");
+  assertRolledBack(await run(page, v2("select_lens", { lens: "A" })));
+  assertEquivalent(await world(page), enabled, { ignore: ["url"] });
+});
+
+test("v2 rollback: the explorer selection cleared by leaving Place is restored", async (t) => {
+  const { page } = await openApp(t);
+  await selectExplorer(page);
+  const before = await carto(page);
+  await injectAfter(page, "clearPlanningExplorer");
+  const receipt = await run(page, v2("set_mode", { mode: "COMPARE" }));
+  assertRolledBack(receipt);
+  assert.equal(receipt.state.workspace.explorerSelection, "APR.02.09");
+  await frames(page);
+  assert.deepEqual(await carto(page), before);
+});
+
+test("v2 rollback: an explorer selection that cannot be restored is never reported as rolled back", async (t) => {
+  const { page } = await openApp(t);
+  await selectExplorer(page);
+  await injectAfter(page, "renderPlanningExplorerPolygon", { always: true });
+  assertRolledBack(await run(page, v2("set_mode", { mode: "CITY" })), false);
+});
+
 // Gate 2 authorizes ONE visible command surface: the typed map-command panel
 // (#nlCommandPanel, docs/NATURAL_LANGUAGE_COMMAND_V1.md). Everything else stays
 // prohibited: no microphone, voice, chat or assistant element, no other command

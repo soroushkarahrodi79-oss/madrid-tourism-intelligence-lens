@@ -453,3 +453,20 @@ test("Command Center: the voice state label follows the controller, and V is adv
   assert.deepEqual(errors, []);
   assert.deepEqual(off.errors, []);
 });
+
+test("a simulated spoken cartographic instruction is previewed, never executed by itself", async (t) => {
+  const { page, errors } = await openApp(t);
+  await openPanel(page);
+  const before = await world(page);
+  await startViaButton(page);
+  await page.click("#nlCommandMic");
+  await fire(page, "final", "Cambia al modo ciudad");
+  await frames(page);
+  assert.equal(await page.inputValue("#nlCommandInput"), "Cambia al modo ciudad");
+  assert.equal(await executeVisible(page), true);
+  assert.deepEqual(await world(page), before, "the transcript changed nothing");
+  await page.click("#nlCommandExecute");
+  await frames(page);
+  assert.equal((await world(page)).state.mode, "CITY");
+  assert.deepEqual(errors, []);
+});

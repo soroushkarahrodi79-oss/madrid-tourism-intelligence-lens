@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261126-cmdcenter-v1";
-const AREA_PROFILE_MODULE_VERSION = "20261126-cmdcenter-v1";
-const REGISTRY_ASSET_VERSION = "20261126-cmdcenter-v1";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261129-carto-v1";
+const AREA_PROFILE_MODULE_VERSION = "20261129-carto-v1";
+const REGISTRY_ASSET_VERSION = "20261129-carto-v1";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -12361,8 +12361,32 @@ const spatialCommandContext = () => {
     camera: { lat: view.lat, lon: view.lng, zoom: map.getZoom() },
     zoomRange: { min: map.getMinZoom(), max: map.getMaxZoom() },
     resolveArea: spatialCommandResolveArea,
+    layers: spatialCommandLayers(),
+    basemap: { requested: activeBasemapName, keyless: !cartoBasemapKey, pnoa: Boolean(pnoaLayer) },
+    baselineCaptured: Boolean(spatialBaseline),
+    metricFocus: Boolean(selectedHaloMetric),
+    planningExplorerSelected: Boolean(planningExplorer.selectedCode),
+    drawnShapes: ["A", "B"].some((w) => spatialCommandLensGeometry(w).geometry === "POLYGON"),
   };
 };
+
+// Version 2: the layer catalog is the rail's own toggles. A layer is "available" when
+// its evidence is present; being hidden and being unloaded are different facts.
+const SPATIAL_COMMAND_POI_SOURCES = Object.freeze({ museum: "museums", info: "info", stay: "stays", bike: "bikes", rail: "rail" });
+const spatialCommandLayerToggle = (id) => document.querySelector(`input[data-layer="${id}"]`);
+const spatialCommandLayerAvailability = (id, toggle) => {
+  const records = (ok) => (!deploymentPoiRecordsReady ? "NOT_READY" : ok ? "OK" : "UNAVAILABLE");
+  if (Object.prototype.hasOwnProperty.call(SPATIAL_COMMAND_POI_SOURCES, id)) return records(layerStatus[SPATIAL_COMMAND_POI_SOURCES[id]] !== "unavailable");
+  if (id === "park") return records(parkStatus !== "unavailable");
+  if (id === "heat") return records(hatiAssets.length > 0);
+  if (id === "hospitality") return hospitalityState === "ready" ? "OK" : hospitalityState === "loading" ? "NOT_READY" : "UNAVAILABLE";
+  if (id === "licences") return licenceState === "unavailable" ? "UNAVAILABLE" : "OK";
+  return toggle.disabled || toggle.getAttribute("aria-disabled") === "true" ? "UNAVAILABLE" : "OK";
+};
+const spatialCommandLayers = () => Object.fromEntries(SPATIAL_COMMAND_LAYERS.flatMap((id) => {
+  const toggle = spatialCommandLayerToggle(id);
+  return toggle ? [[id, { visible: toggle.checked, availability: spatialCommandLayerAvailability(id, toggle), loadsOnShow: id === "licences" && licenceState === "idle" }]] : [];
+}));
 
 // The resulting Lens and camera state, read back from the application. Positions,
 // radii and identities only — never a reading.
@@ -12410,6 +12434,73 @@ const spatialCommandApplyCamera = (camera) => {
   }
 };
 
+// Version 2 uses the manual controls themselves: the mode controller and Lens buttons'
+// functions, the rail toggle's own click, and the base-map select's own change.
+const spatialCommandApplyMode = (target) => {
+  if (shell.modes.currentMode() !== target.mode) shell.modes.setMode(target.mode);
+  if (bEnabled !== target.lensBEnabled) {
+    if (target.lensBEnabled) enableLensB();
+    else disableLensB();
+  }
+  if (active !== target.activeLens) activateLens(target.activeLens);
+};
+// An exception inside a control's own event handler does not reach the caller of click()
+// or dispatchEvent(): the browser only reports it. Listen for that report, so a failed
+// handler is never mistaken for an applied command.
+const spatialCommandViaControl = (act) => {
+  let fault = null;
+  const onError = (event) => { fault = event.error || new Error(event.message); };
+  window.addEventListener("error", onError);
+  try { act(); } finally { window.removeEventListener("error", onError); }
+  if (fault) throw fault;
+};
+// The switch and what is actually drawn are read separately.
+const spatialCommandLayerOnMap = (id) => (id === "hospitality" ? hospitalityVisible : map.hasLayer(groups[id]));
+const spatialCommandLayerIs = (id, visible) => spatialCommandLayerToggle(id).checked === visible && spatialCommandLayerOnMap(id) === visible;
+const spatialCommandSetLayer = (id, visible) => spatialCommandViaControl(() => {
+  const toggle = spatialCommandLayerToggle(id);
+  if (toggle.checked !== visible) toggle.click();
+  else if (spatialCommandLayerOnMap(id) !== visible) toggle.onchange();
+});
+const spatialCommandBasemapState = () => {
+  const select = document.getElementById("basemapSelect");
+  return {
+    selected: select.value,
+    applied: activeBasemapName,
+    onMap: Boolean(activeBasemap) && map.hasLayer(activeBasemap),
+    provider: select.dataset.effectiveProvider || null,
+    fallbackReason: select.dataset.fallbackReason || null,
+  };
+};
+const spatialCommandBasemapIs = (name) => {
+  const state = spatialCommandBasemapState();
+  return state.selected === name && state.applied === name && state.onMap;
+};
+const spatialCommandSetBasemap = (name) => spatialCommandViaControl(() => {
+  const select = document.getElementById("basemapSelect");
+  select.value = name;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+});
+
+// Version-1 receipts keep their shape. A version-2 receipt also reads back the object the
+// command names and the workspace facts a command can disturb. Booleans and ids only.
+const spatialCommandReceiptState = (input) => {
+  const live = spatialCommandLiveState();
+  const validated = validateSpatialCommand(input);
+  if (!validated.ok || validated.command.version !== SPATIAL_COMMAND_CARTO_VERSION) return live;
+  const command = validated.command;
+  const state = {
+    ...live,
+    workspace: { sensitivityBaseline: Boolean(spatialBaseline), explorerSelection: planningExplorer.selectedCode, metricFocus: selectedHaloMetric },
+  };
+  if (command.action === "set_layer") {
+    const toggle = spatialCommandLayerToggle(command.layer);
+    state.layer = { id: command.layer, switchedOn: toggle.checked, onMap: spatialCommandLayerOnMap(command.layer), availability: spatialCommandLayerAvailability(command.layer, toggle) };
+  }
+  if (command.action === "set_basemap") state.basemap = spatialCommandBasemapState();
+  return state;
+};
+
 const spatialCommandSnapshot = () => ({
   mode: shell.modes.currentMode(),
   active,
@@ -12425,6 +12516,15 @@ const spatialCommandSnapshot = () => ({
   // otherwise lose it for good. Kept by reference; restored with the centres.
   baseline: spatialBaseline,
   baselineNotice: spatialBaselineNotice,
+  // Leaving Compare clears the locked metric, and leaving Place the explorer selection
+  // (with its query and return view). Some layers open the Place Detail disclosure.
+  metric: selectedHaloMetric,
+  explorer: { query: planningExplorer.query, selectedCode: planningExplorer.selectedCode, returnView: planningReturnView },
+  detailOpen: Boolean(document.getElementById("placeDetail")?.open),
+  // The cached A/B reading behind the Bridge and Insight. With Lens B off no render
+  // rewrites it, so a command that enabled Lens B would leave one behind.
+  comparison: { states: lastBridgeStates, context: lastBridgeContext },
+  basemap: spatialCommandBasemapState(),
 });
 
 // The dimensions where the live state differs from `target` (empty when equal).
@@ -12442,10 +12542,54 @@ const spatialCommandMismatch = (target) => {
   return differences;
 };
 
-const spatialCommandRestore = (snapshot, kind) => {
+// Puts back what a command can disturb besides the object it names.
+const spatialCommandRestoreWorkspace = (snapshot) => {
+  const explorer = snapshot.explorer;
+  if (explorer.selectedCode && planningExplorer.selectedCode !== explorer.selectedCode) {
+    planningExplorer.query = explorer.query;
+    planningExplorer.selectedCode = explorer.selectedCode;
+    planningReturnView = explorer.returnView;
+    document.getElementById("planningExplorerQuery").value = explorer.query;
+    renderPlanningExplorerPolygon();
+    renderPlanningExplorer();
+  }
+  if (selectedHaloMetric !== snapshot.metric) {
+    selectedHaloMetric = snapshot.metric;
+    setHaloMetricFocus(snapshot.metric, null, false);
+  }
+  const detail = document.getElementById("placeDetail");
+  if (detail && detail.open !== snapshot.detailOpen) detail.open = snapshot.detailOpen;
+};
+
+// True only if every one of those is as it was before the command.
+const spatialCommandWorkspaceRestored = (snapshot) => spatialBaseline === snapshot.baseline
+  && spatialBaselineNotice === snapshot.baselineNotice
+  && selectedHaloMetric === snapshot.metric
+  && planningExplorer.selectedCode === snapshot.explorer.selectedCode
+  && (!snapshot.explorer.selectedCode || (planningExplorer.query === snapshot.explorer.query && planningReturnView === snapshot.explorer.returnView))
+  && Boolean(document.getElementById("placeDetail")?.open) === snapshot.detailOpen
+  && lensBHasBeenInitialized === snapshot.bInitialized;
+
+const spatialCommandRestore = (snapshot, kind, plan) => {
   if (kind === "camera") {
     map.setView(snapshot.view.center, snapshot.view.zoom, { animate: false });
     return true;
+  }
+  if (kind === "layer") {
+    spatialCommandSetLayer(plan.before.layer, plan.before.visible);
+    // HATI changes the evidence contract, which drops a captured baseline.
+    spatialBaseline = snapshot.baseline;
+    spatialBaselineNotice = snapshot.baselineNotice;
+    spatialCommandRestoreWorkspace(snapshot);
+    refresh();
+    return spatialCommandLayerIs(plan.before.layer, plan.before.visible) && spatialCommandWorkspaceRestored(snapshot);
+  }
+  if (kind === "basemap") {
+    spatialCommandSetBasemap(snapshot.basemap.applied);
+    // A previous tile-error fallback cannot be re-created on demand: then this is false.
+    const now = spatialCommandBasemapState();
+    return spatialCommandBasemapIs(snapshot.basemap.applied) && now.provider === snapshot.basemap.provider
+      && now.fallbackReason === snapshot.basemap.fallbackReason && spatialCommandWorkspaceRestored(snapshot);
   }
   if (shell.modes.currentMode() !== snapshot.mode) shell.modes.setMode(snapshot.mode);
   if (bEnabled !== snapshot.bEnabled) {
@@ -12462,9 +12606,14 @@ const spatialCommandRestore = (snapshot, kind) => {
   spatialBaseline = snapshot.baseline;
   spatialBaselineNotice = snapshot.baselineNotice;
   activateLens(snapshot.active);
-  return spatialCommandMismatch({ mode: snapshot.mode, activeLens: snapshot.active, lensBEnabled: snapshot.bEnabled, lenses: snapshot.lenses }).length === 0
-    && spatialBaseline === snapshot.baseline
-    && lensBHasBeenInitialized === snapshot.bInitialized;
+  if (!snapshot.bEnabled) {
+    lastBridgeStates = snapshot.comparison.states;
+    lastBridgeContext = snapshot.comparison.context;
+  }
+  spatialCommandRestoreWorkspace(snapshot);
+  return (snapshot.bEnabled || (lastBridgeStates === snapshot.comparison.states && lastBridgeContext === snapshot.comparison.context))
+    && spatialCommandMismatch({ mode: snapshot.mode, activeLens: snapshot.active, lensBEnabled: snapshot.bEnabled, lenses: snapshot.lenses }).length === 0
+    && spatialCommandWorkspaceRestored(snapshot);
 };
 
 // prepare(input) -> the pure contract's result. Reads only.
@@ -12475,30 +12624,40 @@ const prepareSpatialCommandNow = (input) => prepareSpatialCommand(input, spatial
 const executeSpatialCommand = (input) => {
   const prepared = prepareSpatialCommandNow(input);
   if (!prepared.ok) {
-    return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.REJECTED, state: spatialCommandLiveState() });
+    return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.REJECTED, state: spatialCommandReceiptState(input) });
   }
   const plan = prepared.plan;
   if (!plan.changed) {
-    return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.NO_CHANGE, state: spatialCommandLiveState() });
+    return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.NO_CHANGE, state: spatialCommandReceiptState(input) });
   }
   const snapshot = spatialCommandSnapshot();
   let fault = null;
   try {
     if (plan.kind === "camera") spatialCommandApplyCamera(plan.target.camera);
     else {
-      spatialCommandApplyLens(plan.target);
-      const differences = spatialCommandMismatch(plan.target);
+      let differences = [];
+      if (plan.kind === "layer") {
+        spatialCommandSetLayer(plan.target.layer, plan.target.visible);
+        if (!spatialCommandLayerIs(plan.target.layer, plan.target.visible)) differences = ["layer"];
+      } else if (plan.kind === "basemap") {
+        spatialCommandSetBasemap(plan.target.basemap);
+        if (!spatialCommandBasemapIs(plan.target.basemap)) differences = ["basemap"];
+      } else {
+        if (plan.kind === "mode") spatialCommandApplyMode(plan.target);
+        else spatialCommandApplyLens(plan.target);
+        differences = spatialCommandMismatch(plan.target);
+      }
       if (differences.length) fault = { code: SPATIAL_COMMAND_ERROR.EXECUTION_STATE_MISMATCH, field: null, detail: { differences } };
     }
   } catch (error) {
     fault = { code: SPATIAL_COMMAND_ERROR.EXECUTION_FAILED, field: null, detail: { message: String((error && error.message) || error) } };
   }
   if (!fault) {
-    return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.APPLIED, state: spatialCommandLiveState() });
+    return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.APPLIED, state: spatialCommandReceiptState(input) });
   }
   let rolledBack = false;
-  try { rolledBack = spatialCommandRestore(snapshot, plan.kind); } catch (error) { rolledBack = false; }
-  return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.FAILED, error: fault, state: spatialCommandLiveState(), rolledBack });
+  try { rolledBack = spatialCommandRestore(snapshot, plan.kind, plan); } catch (error) { rolledBack = false; }
+  return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.FAILED, error: fault, state: spatialCommandReceiptState(input), rolledBack });
 };
 
 // Test seam only — the same double gate as every other seam in this file
@@ -12560,7 +12719,31 @@ function nlCommandAreaArgs(area) {
 }
 
 // Localized sentences for a plan description (js/nl-command.js describeNaturalCommandPlan).
+function nlCommandLayerName(id) {
+  const toggle = spatialCommandLayerToggle(id);
+  const label = toggle && toggle.closest(".layer").querySelector(".layer-left");
+  return label ? label.textContent.trim() : id;
+}
+function nlCommandBasemapName(name) {
+  const option = document.querySelector(`#basemapSelect option[value="${name}"]`);
+  return option ? option.textContent : name;
+}
+// Object, current and proposed state of a version-2 plan, all read from the plan.
+function nlCommandCarto(description) {
+  const { action, before, target, command } = description;
+  const onOff = (value, key) => shellT(`cmd.state.${key}.${value ? "on" : "off"}`);
+  const workspace = (s) => [shellT("mode." + s.mode.toLowerCase()), shellTemplate("cmd.state.lensB", { state: onOff(s.lensBEnabled, "lens") }), shellTemplate("cmd.state.active", { lens: nlCommandLens(s.activeLens) })].join(" · ");
+  if (action === "set_layer") return { object: nlCommandLayerName(command.layer), current: onOff(before.visible, "layer"), proposed: onOff(target.visible, "layer") };
+  if (action === "set_basemap") return { object: shellT("aside.basemap"), current: nlCommandBasemapName(before.basemap), proposed: nlCommandBasemapName(target.basemap) };
+  const object = action === "set_mode" ? shellT("cmd.object.mode") : action === "set_lens_b" ? nlCommandLens("B") : shellT("cmd.object.activeLens");
+  return { object, current: workspace(before), proposed: workspace(target) };
+}
+function nlCommandPointText(point) { return shellTemplate("cmd.spec.point", { lat: point.lat, lon: point.lon }); }
+
 function nlCommandLines(description) {
+  if (description.kind === "carto") return [];
+  if (description.point && description.action === "navigate_to_location") return [shellTemplate("cmd.preview.navigatePoint", description.point)];
+  if (description.point) return [shellTemplate("cmd.preview.setLensPoint", { lens: nlCommandLens(description.rows[0].lens), radius: description.rows[0].radiusM, ...description.point })];
   if (description.action === "navigate_to_location") return [shellTemplate("cmd.preview.navigate", nlCommandAreaArgs(description.location))];
   if (description.action === "set_lens_location") {
     const row = description.rows[0];
@@ -12574,6 +12757,12 @@ function nlCommandLines(description) {
 }
 
 function nlCommandSummary(description) {
+  if (description.kind === "carto") {
+    const { object, proposed } = nlCommandCarto(description);
+    return `${object} → ${proposed}`;
+  }
+  if (description.point && description.action === "navigate_to_location") return shellTemplate("cmd.summary.navigate", { name: nlCommandPointText(description.point) });
+  if (description.point) return shellTemplate("cmd.summary.setLens", { lens: nlCommandLens(description.rows[0].lens), name: nlCommandPointText(description.point) });
   if (description.action === "navigate_to_location") return shellTemplate("cmd.summary.navigate", { name: nlCommandAreaArgs(description.location).name });
   if (description.action === "set_lens_location") return shellTemplate("cmd.summary.setLens", { lens: nlCommandLens(description.rows[0].lens), name: nlCommandAreaArgs(description.rows[0].area).name });
   if (description.action === "set_lens_radius") return shellTemplate("cmd.summary.setRadius", { lens: nlCommandLens(description.rows[0].lens), radius: description.rows[0].radiusM });
@@ -12584,15 +12773,24 @@ function nlCommandSummary(description) {
 function nlCommandErrorText(code, extra = {}) {
   const key = "cmd.err." + code;
   const known = shellT(key) !== key;
+  // The layer list in a refusal is read from the rail, never restated.
+  if (code === "UNKNOWN_LAYER") extra = { ...extra, layers: SPATIAL_COMMAND_LAYERS.map(nlCommandLayerName).join(", ") };
   const params = { min: LENS_RADIUS.minM, max: LENS_RADIUS.maxM, step: LENS_RADIUS.stepM, code, ...extra };
   if (code === "INPUT_TOO_LONG") params.max = NL_COMMAND_LIMITS.maxInputLength;
   return shellTemplate(known ? key : "cmd.err.OTHER", params);
 }
 
 // ---- Command 2.0 Gate 1: catalog, availability, structured interpretation, remedies.
-// No second grammar and no second rule set: the catalog lists the four actions of the
-// Spatial Command Core, and availability is the core's OWN precondition check.
-const NL_COMMAND_OPS = ["navigate_to_location", "set_lens_location", "set_lens_radius", "compare_locations"];
+// No second grammar and no second rule set: the catalog lists the actions of the Spatial
+// Command Core, grouped, and availability is the core's OWN precondition check.
+// [operation, example number]. Coordinates are a second form of navigation, not an action.
+const NL_COMMAND_CATALOG = [
+  ["navigation", [["navigate_to_location", 1], ["navigate_coordinates", 5]]],
+  ["lenses", [["set_lens_location", 2], ["set_lens_radius", 3], ["compare_locations", 4], ["select_lens", 6], ["set_lens_b", 7]]],
+  ["modes", [["set_mode", 8]]],
+  ["layers", [["set_layer", 9]]],
+  ["basemaps", [["set_basemap", 10]]],
+];
 // Refusals that describe the current map state. Any other probe outcome is not shown,
 // so the catalog never states an availability it did not verify.
 const NL_COMMAND_STATE_CODES = new Set(["MODE_NOT_SUPPORTED", "LENS_B_NOT_ENABLED", "COMPARE_SCOPE_AMBITO", "HISTORICAL_COMPARISON_ACTIVE", "GEOMETRY_NOT_CIRCLE", "GEOMETRY_EDIT_IN_PROGRESS"]);
@@ -12611,8 +12809,18 @@ function nlCommandAvailability() {
   try { ctx = spatialCommandContext(); } catch (error) { return {}; }
   const at = (w) => ({ type: "coordinates", lat: ctx.lenses[w].lat, lon: ctx.lenses[w].lon });
   const perLens = (make) => ({ A: nlCommandProbe(make("A")), B: nlCommandProbe(make("B")) });
+  const here = { all: nlCommandProbe({ action: "navigate_to_location", location: at("A") }) };
+  const v2 = (command) => nlCommandProbe({ version: SPATIAL_COMMAND_CARTO_VERSION, ...command });
+  const layerProbe = v2({ action: "set_layer", layer: "museum", visible: ctx.layers.museum.visible });
+  const missing = Object.entries(ctx.layers).filter(([, l]) => !l.visible && l.availability !== "OK").map(([id]) => nlCommandLayerName(id));
   return {
-    navigate_to_location: { all: nlCommandProbe({ action: "navigate_to_location", location: at("A") }) },
+    navigate_coordinates: here,
+    select_lens: { A: v2({ action: "select_lens", lens: "A" }), B: v2({ action: "select_lens", lens: "B" }) },
+    set_lens_b: { all: v2({ action: "set_lens_b", enabled: ctx.lensBEnabled }) },
+    set_mode: { all: v2({ action: "set_mode", mode: ctx.mode }) },
+    set_layer: layerProbe === "OK" && missing.length ? { missing } : { all: layerProbe },
+    set_basemap: { all: v2({ action: "set_basemap", basemap: ctx.basemap.requested }) },
+    navigate_to_location: here,
     set_lens_location: perLens((w) => ({ action: "set_lens_location", lens: w, location: at(w) })),
     set_lens_radius: perLens((w) => ({ action: "set_lens_radius", lens: w, radiusM: ctx.lenses[w].radiusM })),
     compare_locations: { all: nlCommandProbe({ action: "compare_locations", a: { location: at("A") }, b: { location: at("B") } }) },
@@ -12624,6 +12832,7 @@ function nlCommandAvailabilityText(avail) {
   const word = (code) => (code === "OK" ? shellT("cmd.avail.okShort") : shellT("cmd.avail." + code));
   const whole = (code) => (code === "OK" ? { text: shellT("cmd.avail.ok"), state: "ok" } : { text: shellTemplate("cmd.avail.blocked", { reason: word(code) }), state: "blocked" });
   if (!avail) return { text: "", state: "unknown" };
+  if (avail.missing) return { text: shellTemplate("cmd.avail.layersMissing", { layers: avail.missing.join(", ") }), state: "partial" };
   if ("all" in avail) return avail.all ? whole(avail.all) : { text: "", state: "unknown" };
   if (!avail.A || !avail.B) return { text: "", state: "unknown" };
   if (avail.A === avail.B) return whole(avail.A);
@@ -12654,30 +12863,41 @@ function nlCommandRenderCatalog() {
   const list = nlCommandNode("nlCommandExampleList");
   const input = nlCommandNode("nlCommandInput");
   if (list && input) {
+    // A language change rebuilds the list; the category the person had open stays open.
+    const openGroup = list.querySelector("details[open]")?.dataset.category || NL_COMMAND_CATALOG[0][0];
     list.replaceChildren();
-    NL_COMMAND_OPS.forEach((op, index) => {
-      const n = index + 1;
-      const item = nlCommandEl("li", "nl-command-op");
-      item.dataset.op = op;
-      const head = nlCommandEl("p", "nl-command-op-head");
-      const name = nlCommandEl("span", "nl-command-op-name", shellT("cmd.op." + op));
-      name.id = "nlCommandOpName" + n;
-      const avail = nlCommandEl("span", "nl-command-op-avail");
-      avail.id = "nlCommandOpAvail" + n;
-      head.append(name, avail);
-      const manual = nlCommandEl("p", "nl-command-op-manual", shellTemplate("cmd.manual." + op, { min: LENS_RADIUS.minM, max: LENS_RADIUS.maxM, step: LENS_RADIUS.stepM }));
-      const example = shellT("cmd.example." + n);
-      const button = nlCommandEl("button", "nl-command-example", example);
-      button.type = "button";
-      button.setAttribute("aria-describedby", `${name.id} ${avail.id}`);
-      button.addEventListener("click", () => {
-        input.value = example;
-        nlCommandReset();
-        input.focus();
-      });
-      item.append(head, manual, button);
-      list.append(item);
-    });
+    for (const [category, operations] of NL_COMMAND_CATALOG) {
+      const group = nlCommandEl("details", "nl-command-category");
+      group.dataset.category = category;
+      group.name = "nlCommandCategory"; // exclusive: the catalog never becomes one long list
+      group.open = category === openGroup;
+      group.append(nlCommandEl("summary", "", shellT("cmd.category." + category)));
+      const items = nlCommandEl("ul", "nl-command-category-list");
+      for (const [op, n] of operations) {
+        const item = nlCommandEl("li", "nl-command-op");
+        item.dataset.op = op;
+        const head = nlCommandEl("p", "nl-command-op-head");
+        const name = nlCommandEl("span", "nl-command-op-name", shellT("cmd.op." + op));
+        name.id = "nlCommandOpName" + n;
+        const avail = nlCommandEl("span", "nl-command-op-avail");
+        avail.id = "nlCommandOpAvail" + n;
+        head.append(name, avail);
+        const manual = nlCommandEl("p", "nl-command-op-manual", shellTemplate("cmd.manual." + op, { min: LENS_RADIUS.minM, max: LENS_RADIUS.maxM, step: LENS_RADIUS.stepM }));
+        const example = shellT("cmd.example." + n);
+        const button = nlCommandEl("button", "nl-command-example", example);
+        button.type = "button";
+        button.setAttribute("aria-describedby", `${name.id} ${avail.id}`);
+        button.addEventListener("click", () => {
+          input.value = example;
+          nlCommandReset();
+          input.focus();
+        });
+        item.append(head, manual, button);
+        items.append(item);
+      }
+      group.append(items);
+      list.append(group);
+    }
   }
   const keys = nlCommandNode("nlCommandKeys");
   if (keys) {
@@ -12708,6 +12928,25 @@ function nlCommandSpec(description) {
     return [`${args.type} · ${args.name} `, nlCommandEl("code", "", args.code), ...(tail ? [" · " + tail] : [])];
   };
   row(shellT("cmd.spec.operation"), [shellT("cmd.op." + description.action)]);
+  if (description.kind === "carto") {
+    const { object, current, proposed } = nlCommandCarto(description);
+    row(shellT("cmd.spec.object"), [object]);
+    row(shellT("cmd.spec.current"), [current]);
+    row(shellT("cmd.spec.proposed"), [proposed]);
+    row(shellT("cmd.spec.availability"), [shellT("cmd.avail.ok")]);
+    row(shellT("cmd.spec.limits"), [shellT("cmd.limits.carto")]);
+    return dl;
+  }
+  if (description.point) {
+    const lens = description.rows ? description.rows[0] : null;
+    row(shellT("cmd.spec.object"), [lens ? nlCommandLens(lens.lens) : shellT("cmd.object.camera")]);
+    if (description.current) row(shellT("cmd.spec.current"), [nlCommandPointText(description.current)]);
+    row(shellT("cmd.spec.proposed"), [nlCommandPointText(description.point) + (lens ? " · " + shellTemplate("cmd.spec.radius", { radius: lens.radiusM }) : "")]);
+    row(shellT("cmd.spec.geometry"), [shellT(lens ? "cmd.geom.circle" : "cmd.geom.camera")]);
+    row(shellT("cmd.spec.availability"), [shellT("cmd.avail.ok")]);
+    row(shellT("cmd.spec.limits"), [shellT("cmd.limits.point")]);
+    return dl;
+  }
   if (description.action === "navigate_to_location") {
     row(shellT("cmd.spec.target"), area(description.location));
     row(shellT("cmd.spec.geometry"), [shellT("cmd.geom.camera")]);
@@ -12723,7 +12962,7 @@ function nlCommandSpec(description) {
 
 // The one next step offered for a refusal; nothing here executes or changes the map.
 function nlCommandRemedy(code) {
-  if (code === "GEOGRAPHY_NOT_READY" || code === "GEOGRAPHY_CHANGED") return "retry";
+  if (code === "GEOGRAPHY_NOT_READY" || code === "GEOGRAPHY_CHANGED" || code === "LAYER_NOT_READY") return "retry";
   if (code === "UNKNOWN_ENTITY") return "openFinder";
   return "showCatalog";
 }
@@ -12739,6 +12978,7 @@ function nlCommandRunRemedy(remedy) {
   } else {
     const examples = nlCommandNode("nlCommandExamples");
     examples.open = true;
+    examples.querySelector(".nl-command-category").open = true;
     const first = examples.querySelector(".nl-command-example");
     if (first) first.focus();
   }
@@ -12753,10 +12993,20 @@ function nlCommandPrepareView(result) {
   const prepared = prepareSpatialCommandNow(result.command);
   if (!prepared.ok) {
     nlCommand.fingerprint = null;
-    return { type: "error", code: prepared.error.code };
+    const layer = result.command.layer;
+    // A refused layer is named, with the rail's own reason where it states one.
+    const reason = layer === "pedestrian" ? shellT("layer.pedestrianUnavailable") : "";
+    return { type: "error", code: prepared.error.code, phrase: layer ? nlCommandLayerName(layer) : "", reason };
   }
   nlCommand.fingerprint = naturalCommandFingerprint(prepared);
-  return { type: "preview", description: describeNaturalCommandPlan(prepared.plan) };
+  const description = describeNaturalCommandPlan(prepared.plan);
+  if (description.point) {
+    const live = spatialCommandLiveState();
+    const which = description.rows ? description.rows[0].lens : null;
+    const centre = which ? (which === "A" ? live.lensA : live.lensB) : live.camera;
+    if (centre) description.current = { lat: Number(centre.lat.toFixed(6)), lon: Number(centre.lon.toFixed(6)) };
+  }
+  return { type: "preview", description };
 }
 
 function nlCommandApply(result, { focusExecute = false } = {}) {
@@ -12854,7 +13104,7 @@ function nlCommandRender() {
   let showActions = false;
 
   if (view.type === "error") {
-    statusText = nlCommandErrorText(view.code, { phrase: view.phrase || "" });
+    statusText = nlCommandErrorText(view.code, { phrase: view.phrase || "" }) + (view.reason ? " " + view.reason : "");
     state = "rejected";
     if (view.suggestions && view.suggestions.length) {
       output.append(nlCommandEl("p", "nl-command-warning", shellT("cmd.suggestions")));
@@ -12914,7 +13164,8 @@ function nlCommandRender() {
       const wrap = nlCommandEl("div", "nl-command-effects");
       wrap.append(nlCommandEl("p", "nl-command-effects-title", shellT("cmd.spec.effects")));
       const list = nlCommandEl("ul", "nl-command-notes");
-      for (const note of effects) list.append(nlCommandEl("li", "", shellT("cmd.note." + note)));
+      const carto = view.description.kind === "carto";
+      for (const note of effects) list.append(nlCommandEl("li", "", shellT("cmd.note." + (carto && note === "MODE_CHANGED" ? "MODE_CHANGED_ANY" : note))));
       wrap.append(list);
       output.append(wrap);
     }

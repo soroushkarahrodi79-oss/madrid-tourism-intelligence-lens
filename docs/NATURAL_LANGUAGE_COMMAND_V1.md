@@ -15,7 +15,7 @@ prohibition of `docs/CLAIMS_AND_LIMITATIONS.md` ("No AI assistant") in force:
 
 | Permitted (this gate) | Still prohibited |
 |---|---|
-| **Deterministic natural-language application controls**: a fixed grammar that turns a typed instruction into a `version: 1` command of the four existing actions, shown to the person before anything changes | **AI-generated scientific answers** — any sentence about evidence that a model or the parser composes |
+| **Deterministic natural-language application controls**: a fixed grammar that turns a typed instruction into a `version: 1` or `version: 2` command of `docs/SPATIAL_COMMAND_V1.md`, shown to the person before anything changes | **AI-generated scientific answers** — any sentence about evidence that a model or the parser composes |
 | A visible, dismissible command panel with an interpretation preview, explicit candidate choice and an explicit Execute | A **conversational assistant**: chat, memory of a conversation, follow-up questions, "Ask Madrid" |
 | Localized, template-filled feedback taken from the plan the core produced | Any **language model, embedding, prompt, vector store or API key** |
 | Official-index entity resolution by exact folded name | **External model calls**, any network request, any backend or telemetry |
@@ -80,6 +80,33 @@ exactly three digits (`1.500`, `1,250`) is `AMBIGUOUS_NUMBER` — it could be 15
 `medio kilómetro`, `N kilómetro(s) y medio`, `mil metros`, and the single hundreds
 `cien … novecientos metros`. Nothing else is interpreted (`mil quinientos metros`,
 `un kilómetro y pico` stay `UNSUPPORTED_INSTRUCTION`). English is unchanged.
+
+### Cartographic controls and coordinates (Command 2.0 Gate 2)
+
+| Operation | Spanish (examples) | English (examples) |
+|---|---|---|
+| Mode | Cambia al modo ciudad · Activa el modo comparación · Vuelve al modo lugar | Switch to city mode |
+| Lenses | Activa la lente B · Desactiva la lente B · Selecciona la lente A | Enable Lens B · Select Lens B |
+| Layers | Activa la capa de BiciMAD · Oculta la capa de museos · Muestra las estaciones de metro | Show the BiciMAD layer · Hide museums |
+| Base map | Cambia a mapa satélite · Cambia al mapa base de calles | Switch to the satellite base map |
+| Coordinates | Ve a las coordenadas 40.4168, -3.7038 · Sitúa la lente A en 40.4168, -3.7038 | Go to coordinates 40.4168, -3.7038 · Set Lens A to 40.4168, -3.7038 |
+
+- Layer words are a closed list per catalog id; any other word is not a layer. With the word
+  "capa"/"layer" it is `UNKNOWN_LAYER`; without it the sentence falls through to navigation.
+- "Calles" is the light base map. Where no CARTO key is configured it serves OpenStreetMap,
+  and the preview says so. PNOA and historical imagery are not base maps.
+- Coordinates are **latitude, longitude** in decimal degrees with a decimal **point**, used
+  exactly as typed. A decimal comma is `AMBIGUOUS_COORDINATES`; a pair that only fits the
+  Madrid window when swapped is `COORDINATES_ORDER` and is never swapped; outside the window
+  is `COORDINATES_OUT_OF_BOUNDS`; anything else is `INVALID_COORDINATES_FORMAT`.
+- "Deshaz" / "undo" is refused with `UNDO_NOT_AVAILABLE` (HOLD, `SPATIAL_COMMAND_V1.md` §2b).
+- Each preview states operation, object, current state, proposed state, availability, limits
+  and workspace effects. A map control is not presented as an analysis.
+- The catalog is grouped (Navigation, Lenses, Modes, Layers, Base maps) in an exclusive
+  accordion; there is no History group while undo is on hold.
+- Voice adds nothing: a transcript fills the same field and takes the same path. A recogniser
+  that writes coordinates with decimal commas will be refused as ambiguous. Only a simulated
+  engine has been tested.
 
 ## 4. Entity resolution
 
@@ -151,7 +178,7 @@ closed by default and has **no chat history and no permanent sidebar**. Its only
 ### 6.1 Command Center UX (Lens Command 2.0, Gate 1)
 
 A presentation layer over the same panel. **No grammar, contract, adapter or scientific
-semantics changed**; the four actions of `docs/SPATIAL_COMMAND_V1.md` remain the only commands.
+semantics changed** by that layer. (Gate 2 below later added the cartographic actions.)
 
 - **Catalog** (`#nlCommandExamples`): one entry per implemented action, with its manual
   equivalent (View on map, Analyze with Lens, radius slider, Compare mode) and one example
@@ -203,7 +230,9 @@ semantics changed**; the four actions of `docs/SPATIAL_COMMAND_V1.md` remain the
 
 ## 8. Refusal reasons
 
-Parser: `EMPTY_INPUT`, `INPUT_TOO_LONG` (> 200 characters), `UNSUPPORTED_INSTRUCTION`
+Parser: `UNKNOWN_LAYER`, `UNKNOWN_BASEMAP`, `LENS_A_ALWAYS_ON`, `AMBIGUOUS_COORDINATES`,
+`INVALID_COORDINATES_FORMAT`, `COORDINATES_ORDER`, `COORDINATES_OUT_OF_BOUNDS`,
+`UNDO_NOT_AVAILABLE`, `EMPTY_INPUT`, `INPUT_TOO_LONG` (> 200 characters), `UNSUPPORTED_INSTRUCTION`
 (including any compound instruction), `UNSUPPORTED_GEOMETRY`, `UNKNOWN_ENTITY`,
 `AMBIGUOUS_ENTITY` (a choice), `GEOGRAPHY_NOT_READY`, `MISSING_PLACE`,
 `MISSING_RADIUS`, `MISSING_UNIT`, `MISSING_LENS`, `AMBIGUOUS_NUMBER`,
@@ -241,8 +270,9 @@ measurement of accuracy on natural language in general, and no such claim is mad
   against every one of the 724 ámbito denominations.
 - Exact names only: `Moncloa-Aravaca` (no spaces) does not match
   `Moncloa - Aravaca`.
-- Coordinates cannot be typed; comparison of whole boundaries, planning-ámbito
-  comparison, layers, language, PNOA and export are not commands.
+- Comparison of whole boundaries, planning-ámbito comparison, language, PNOA, historical
+  imagery, undo and export are not commands.
+- One instruction at a time: "museums and metro" is refused, not split.
 - English/Spanish only. No Persian or mixed-language grammar.
 - No usage logging: the product cannot report how often an instruction is refused.
 
