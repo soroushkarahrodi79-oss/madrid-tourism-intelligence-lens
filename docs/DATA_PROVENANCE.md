@@ -607,8 +607,22 @@ On GitHub Pages the app is **deployment-snapshot first** so markers render immed
 | Museums | [Madrid Open Data — Museos](https://datos.madrid.es/dataset/201132-0-museos) | SNAPSHOT SAMPLE: 4 curated records, captured 2026-09-25 |
 | Tourist info | [Madrid Open Data — Información turística](https://datos.madrid.es/dataset/201105-0-informacion-turismo) | SNAPSHOT SAMPLE: 2 curated records |
 | Accommodation | [Madrid Destino / esmadrid.com — Alojamientos de la ciudad de Madrid](https://datos.madrid.es/dataset/300032-0-turismo-alojamientos) (Spanish XML feed) | SNAPSHOT SAMPLE: 6 curated records if the deployment feed is unavailable |
-| BiciMAD | [EMT Madrid open data](https://datos.emtmadrid.es/) | Deployment snapshot generated from the official station GeoJSON; no hand-placed coordinates |
+| BiciMAD | [EMT Madrid open data](https://datos.emtmadrid.es/) | Deployment snapshot generated from the official [station CSV](https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv) (see note below); no hand-placed coordinates |
 | Metro & Cercanías | [CRTM Open Data](https://datos.crtm.es/) — M4 Estaciones (Metro) + M5 Estaciones (Cercanías) | Deployment snapshot generated from the official CRTM ArcGIS feature services; no hand-placed coordinates |
+
+**BiciMAD source change (observed 2026-11-29).** The station GeoJSON resource
+used until then returns HTTP 404 and was replaced by the CSV linked above. A
+record is a station *node*, not available bikes or docks: stations flagged
+`NoAvailable` and virtual stations (`IT_VIRTUAL=1`) are included. Blank rows,
+`Activate=0` rows and rows without usable coordinates are excluded and listed per
+build in `status.bike.retrieval`; an unexpected column set, identifier or state
+code rejects the layer. First retrieval: 685 data rows, 683 published (one blank
+row and station 96, which has no coordinates, excluded). By station number,
+against the last GeoJSON deployment (631 records, built 2026-11-26), 627 are in
+both, 56 are only in the new layer and 4 only in the old one (`508-old`,
+`8000`, `8001`, absent from the CSV, and `96`, present but without
+coordinates). The cause of the difference is not established, so counts from
+before and after this change must not be read as network growth.
 
 The Madrid Destino XML also publishes a categorisation block with accommodation
 `Tipo` and `Categoria` fields, documented in Madrid Destino's

@@ -1,11 +1,12 @@
 import fs from "node:fs/promises";
 import extraction from "../js/extraction-bounds.js";
+import lensData from "../js/data.js";
 import { reconcileCrtmService, buildRetrievalRecord } from "./crtm_reconciliation.mjs";
 
 const SOURCES = {
   museums: "https://datos.madrid.es/dataset/201132-0-museos/resource/201132-2-museos-json/download/201132-2-museos-json.json",
   info: "https://datos.madrid.es/dataset/201105-0-informacion-turismo/resource/201105-0-informacion-turismo-json/download/201105-0-informacion-turismo-json.json",
-  bikes: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/105ce5df-793f-4e0a-a88e-5d3b3f024a5d/download/bikestationbicimad_geojson.json",
+  bikes: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv",
   metroStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M4_Red/FeatureServer/0/query",
   cercaniasStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M5_Red/FeatureServer/0/query",
   parks: "https://datos.madrid.es/dataset/200761-0-parques-jardines/resource/200761-5-parques-jardines-json/download/200761-5-parques-jardines-json.json",
@@ -48,25 +49,6 @@ function inCentralMadrid(point) {
   );
 }
 
-function parseBiciMad(data) {
-  return (data.features || [])
-    .map((f, i) => {
-      const c = f.geometry?.coordinates || [];
-      const p = f.properties || {};
-      const lon = Number(c[0]);
-      const lat = Number(c[1]);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-      return {
-        id: `bike-published-${p.id || p.number || i}`,
-        type: "bike",
-        name: cleanText(p.name || p.address || `BiciMAD ${p.number || ""}`),
-        lat,
-        lon,
-      };
-    })
-    .filter(Boolean);
-}
-
 function parseCrtmStations(data, mode) {
   return (data.features || [])
     .map((f, i) => {
@@ -104,19 +86,19 @@ function crtmStationQuery(url) {
   return `${url}?${params.toString()}`;
 }
 
-async function fetchJson(url, timeoutMs = 15000) {
+async function fetchJson(url, timeoutMs = 15000, read = "json") {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
       signal: controller.signal,
       headers: {
-        accept: "application/json",
+        accept: read === "json" ? "application/json" : "text/csv",
         "user-agent": "madrid-tourism-intelligence-lens/1.0 (+https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens)",
       },
     });
     if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
-    return response.json();
+    return await response[read]();
   } finally {
     clearTimeout(timer);
   }
@@ -150,10 +132,17 @@ async function reconciledCrtmResponse(url, mode) {
   }
 }
 
+let bikeRetrieval = null;
+
 const results = await Promise.all([
   tryLayer("museum", () => fetchJson(SOURCES.museums).then((d) => parseMadridOpenData(d, "museum"))),
   tryLayer("info", () => fetchJson(SOURCES.info).then((d) => parseMadridOpenData(d, "info"))),
-  tryLayer("bike", () => fetchJson(SOURCES.bikes).then(parseBiciMad)),
+  tryLayer("bike", async () => {
+    const parsed = lensData.parseBiciMadCsv(await fetchJson(SOURCES.bikes, 15000, "text"), "published");
+    bikeRetrieval = parsed.report;
+    // The loader assigns provenance, as for the other published layers.
+    return parsed.points.map(({ provenance, ...point }) => point);
+  }),
   tryLayer("rail", async () => {
     // allSettled so the evidence of BOTH services is recorded even when one fails.
     const settled = await Promise.allSettled([
@@ -185,6 +174,7 @@ const output = {
         // The rectangle the rail query used, recorded so the browser can verify
         // it interprets the same contract (and fail closed when it does not).
         ...(r.name === "rail" ? { extraction: extraction.RAIL_EXTRACTION_RECORD, retrieval: buildRetrievalRecord(railRetrievalEvidence) } : {}),
+        ...(r.name === "bike" && bikeRetrieval ? { retrieval: bikeRetrieval } : {}),
       },
     ])
   ),

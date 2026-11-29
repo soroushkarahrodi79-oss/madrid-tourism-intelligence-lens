@@ -24,7 +24,7 @@
       "count": 6
     },
     "bicimad": {
-      "live_source": "EMT Madrid - BiciMAD station geojson (https://datos.emtmadrid.es)",
+      "live_source": "EMT Madrid - BiciMAD station CSV (https://datos.emtmadrid.es)",
       "snapshot_captured": null,
       "snapshot_method": "No fallback snapshot exists for this layer. An earlier draft included approximate, hand-placed station coordinates; these were removed because they could not be verified against the official EMT Madrid dataset and this project does not invent or approximate analytical geospatial points. If the live BiciMAD source cannot be reached, the application reports the layer as UNAVAILABLE rather than showing invented or approximate station locations.",
       "exhaustive": false,

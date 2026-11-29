@@ -160,7 +160,7 @@
       "retrieved_at": null,
       "update_frequency": "NONE_DECLARED",
       "source_state": "NOT_DECLARED_BY_PUBLISHER",
-      "freshness_evidence": "retrieved_at is null in the registry and resolved at deploy from the rebuilt runtime_poi.json generatedAt (the committed snapshot's generatedAt was 2026-09-29T18:58:28.450Z). The station GeoJSON carries no period field, so reference_date and published_at are explicit nulls. No publisher cadence or definitive/provisional status is recorded.",
+      "freshness_evidence": "retrieved_at is null in the registry and resolved at deploy from the rebuilt runtime_poi.json generatedAt (the committed snapshot's generatedAt was 2026-09-29T18:58:28.450Z). The station CSV carries no period field, so reference_date and published_at are explicit nulls. No publisher cadence or definitive/provisional status is recorded.",
       "display_name": "BiciMAD stations",
       "authority": "EMT Madrid open data",
       "dataset_url": "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11",
@@ -174,7 +174,7 @@
       "evidence_type": "OBSERVED",
       "expected_spatial_scope": "madrid_city_area",
       "source_period_exposed_by_source": false,
-      "source_period_semantics": "Station network as published at the moment of retrieval. The station GeoJSON carries no period field.",
+      "source_period_semantics": "Station network as published at the moment of retrieval. The station CSV carries no period field. Records are station nodes, including those flagged NoAvailable and virtual stations; blank, inactive (Activate=0) and uncoordinated rows are excluded.",
       "unique_ids": true,
       "integrity_guardrail": {
         "min_count": 250,
