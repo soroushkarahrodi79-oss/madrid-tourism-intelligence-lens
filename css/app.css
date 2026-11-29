@@ -2597,17 +2597,49 @@ body.hist-compare-mode .hist-entry-actions,body.hist-compare-mode #histEntryNote
 .nl-command-output{margin-top:var(--s-2);min-width:0}
 .nl-command-output[hidden],.nl-command-actions[hidden],#nlCommandVoiceInstallRow[hidden]{display:none!important}
 .nl-command-interp{margin:0;padding:var(--s-2) var(--s-3);border:1px solid var(--chrome-divider);border-left:3px solid var(--chrome-mobile-control-open-border);border-radius:var(--r-small);background:var(--chrome-form-surface)}
-.nl-command-interp-title{margin:0 0 var(--s-1);font-size:var(--t-micro);font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--chrome-text-section)}
 .nl-command-interp p{margin:var(--s-1) 0 0;font-size:var(--t-label);line-height:1.45;overflow-wrap:anywhere}
+/* Command 2.0 Gate 1: structured reading (operation, geometry, official entity + code, radius). */
+.nl-command-spec{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--s-1) var(--s-3);margin:0 0 var(--s-1);font-size:var(--t-meta);line-height:1.4}
+.nl-command-spec dt{color:var(--chrome-text-section);font-weight:650;letter-spacing:.04em;text-transform:uppercase;font-size:var(--t-micro)}
+.nl-command-spec dd{margin:0;min-width:0;color:var(--chrome-text-control-strong);font-weight:600;overflow-wrap:anywhere}
+.nl-command-spec code,.nl-command-code-line code{padding:0 var(--s-1);border:1px solid var(--chrome-border);border-radius:var(--r-small);background:var(--chrome-control-group-surface);font-size:var(--t-micro);font-weight:650}
+.nl-command-interp .nl-command-effect{margin-top:var(--s-1);padding-top:var(--s-1);border-top:1px solid var(--chrome-divider);color:var(--chrome-text-control-caption);font-size:var(--t-meta)}
+.nl-command-interp .nl-command-effect+.nl-command-effect{border-top:0;padding-top:0}
+.nl-command-warning.nl-command-scope-warning{border-left:3px solid var(--chrome-mobile-control-open-border)}
+.nl-command-effects{margin-top:var(--s-2);font-size:var(--t-meta);line-height:1.45;color:var(--chrome-text-control-caption)}
+.nl-command-effects-title{margin:0;font-size:var(--t-micro);font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--chrome-text-section)}
+.nl-command-notes{margin:var(--s-1) 0 0;padding-left:var(--s-4)}
+.nl-command-notes li{margin:0;overflow-wrap:anywhere}
+.nl-command-code-line{margin:var(--s-2) 0 0;font-size:var(--t-meta);color:var(--chrome-text-control-caption)}
+.nl-command-remedy{margin-top:var(--s-2);width:100%}
+/* Voice state: a static label bound to the controller state (no animation, no pulse). */
+.nl-command-voice-state{display:inline-block;margin-right:var(--s-1);padding:0 var(--s-2);border:1px solid var(--chrome-border);border-radius:var(--r-small);background:var(--chrome-control-group-surface);color:var(--chrome-text-control-strong);font-size:var(--t-micro);font-weight:650;line-height:1.7;white-space:nowrap}
+.nl-command-voice-state:empty{display:none}
+.nl-command-voice-state[data-state="off"]{color:var(--chrome-text-control-caption);font-weight:500}
+.nl-command-voice-state[data-state="listening"],.nl-command-voice-state[data-state="finalizing"]{border-color:var(--chrome-mobile-control-open-border);box-shadow:0 0 0 1px var(--chrome-mobile-control-open-border)}
+.nl-command-keys{display:flex;flex-wrap:wrap;gap:var(--s-1) var(--s-3);margin:var(--s-2) 0 0;font-size:var(--t-micro);color:var(--chrome-text-control-caption)}
+.nl-command-keys:empty{display:none}
+.nl-command-keys kbd{display:inline-block;min-width:18px;box-sizing:border-box;padding:0 var(--s-1);border:1px solid var(--chrome-border);border-radius:var(--r-small);background:var(--chrome-control-group-surface);color:var(--chrome-text-control-strong);font:inherit;font-weight:650;text-align:center}
+.nl-command-catalog-note{margin:0 0 var(--s-2);font-size:var(--t-meta);line-height:1.45;color:var(--chrome-text-control-caption)}
+.nl-command-catalog-note:last-child{margin:var(--s-2) 0 0}
+.nl-command-op{padding:var(--s-2) var(--s-3);border:1px solid var(--chrome-border);border-radius:var(--r-small);min-width:0}
+.nl-command-op-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--s-1) var(--s-2);margin:0}
+.nl-command-op-name{font-weight:650;color:var(--chrome-text-control-strong);font-size:var(--t-label)}
+.nl-command-op-avail{font-size:var(--t-micro);font-weight:650;color:var(--chrome-text-control-caption);overflow-wrap:anywhere}
+.nl-command-op-avail:empty{display:none}
+.nl-command-op-avail[data-avail="ok"]{color:var(--chrome-text-control-strong)}
+.nl-command-op-avail[data-avail="ok"]::before{content:"● ";content:"● " / "";color:var(--chrome-mobile-control-open-border)}
+.nl-command-op-avail[data-avail="blocked"]::before,.nl-command-op-avail[data-avail="partial"]::before{content:"○ ";content:"○ " / ""}
+.nl-command-op-manual{margin:var(--s-1) 0 var(--s-2);font-size:var(--t-meta);line-height:1.4;color:var(--chrome-text-control-caption);overflow-wrap:anywhere}
 .nl-command-warning{margin:var(--s-2) 0 0;padding:var(--s-2) var(--s-3);border:1px solid var(--chrome-border);border-radius:var(--r-small);font-size:var(--t-meta);line-height:1.45;color:var(--chrome-text-control-strong);overflow-wrap:anywhere}
 .nl-command-choices{list-style:none;margin:var(--s-2) 0 0;padding:0;display:grid;gap:var(--s-2)}
 .nl-command-choices button{width:100%;text-align:left}
 .nl-command-actions{margin-top:var(--s-2)}
 .nl-command-examples{margin-top:var(--s-3);font-size:var(--t-meta)}
-.nl-command-examples>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--chrome-text-control-caption)}
+.nl-command-examples>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--chrome-text-control-strong);font-weight:650}
 .nl-command-examples>summary:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:2px}
-.nl-command-example-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-1)}
-.nl-command-example-list button{width:100%;min-height:44px;box-sizing:border-box;padding:var(--s-2) var(--s-3);text-align:left;border:1px solid var(--chrome-border);border-radius:var(--r-small);background:var(--chrome-control-group-surface);color:var(--chrome-text-control-value);font:inherit;font-size:var(--t-label);cursor:pointer;overflow-wrap:anywhere}
+.nl-command-example-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-2)}
+.nl-command-example-list button{width:100%;min-height:44px;box-sizing:border-box;padding:var(--s-2) var(--s-3);text-align:left;border:1px dashed var(--chrome-border);border-radius:var(--r-small);background:var(--chrome-control-group-surface);color:var(--chrome-text-control-value);font:inherit;font-size:var(--t-label);cursor:pointer;overflow-wrap:anywhere}
 .nl-command-example-list button:hover{border-color:var(--chrome-mobile-control-open-border)}
 .nl-command-example-list button:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.nl-command,.nl-command *{transition:none!important;animation:none!important}}
@@ -2618,6 +2650,10 @@ body.hist-compare-mode .hist-entry-actions,body.hist-compare-mode #histEntryNote
     max-height:calc(100vh - var(--header-chrome-top) - 140px - var(--safe-bottom));
     max-height:calc(100dvh - var(--header-chrome-top) - 140px - var(--safe-bottom))
   }
+  /* While a result is shown, the long scope and voice paragraphs give way to it (the voice
+     state label stays; the hint remains the Speak button's accessible description). */
+  .nl-command:not([data-state="idle"]) .nl-command-scope,
+  .nl-command:not([data-state="idle"]) .nl-command-voice-hint>span[data-i18n]{display:none}
 }
 /* Network Evidence Level 1 (Fase 1A, staging-gated; docs/NETWORK_EVIDENCE_V1.md).
    Same floating-panel geometry and chrome tokens as the PNOA comparison bar. */

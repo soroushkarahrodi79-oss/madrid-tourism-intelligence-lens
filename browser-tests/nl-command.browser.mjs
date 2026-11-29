@@ -467,3 +467,139 @@ test("on a phone, closing the panel (Escape or Close) returns focus to a control
   }
   assert.deepEqual(errors, []);
 });
+
+// ---------------------------------------------------------------- Command 2.0 Gate 1 (Command Center UX)
+
+// What the Spatial Command Core itself answers, through the gated seam, for commands that would
+// leave everything where it is. The catalog must show exactly this, never its own rule set.
+const coreAvailability = (page) => page.evaluate(() => {
+  const seam = window.__SPATIAL_COMMAND_TEST__;
+  const s = seam.state();
+  const code = (c) => { const r = seam.prepare({ version: 1, ...c }); return r.ok ? "OK" : r.error.code; };
+  const at = (l) => ({ type: "coordinates", lat: l.lat, lon: l.lon });
+  // The live state reports no Lens B while it is off. Any in-bounds point serves the probe there:
+  // the core's state refusals (LENS_B_NOT_ENABLED, ...) are decided before a location is resolved.
+  const lens = { A: s.lensA, B: s.lensB || s.lensA };
+  const merge = (a, b) => (a === b ? (a === "OK" ? "ok" : "blocked") : "partial");
+  return {
+    navigate_to_location: code({ action: "navigate_to_location", location: at(lens.A) }) === "OK" ? "ok" : "blocked",
+    set_lens_location: merge(...["A", "B"].map((w) => code({ action: "set_lens_location", lens: w, location: at(lens[w]) }))),
+    set_lens_radius: merge(...["A", "B"].map((w) => code({ action: "set_lens_radius", lens: w, radiusM: lens[w].radiusM }))),
+    compare_locations: code({ action: "compare_locations", a: { location: at(lens.A) }, b: { location: at(lens.B) } }) === "OK" ? "ok" : "blocked",
+  };
+});
+const catalog = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("#nlCommandExampleList [data-op]")].map((li) => [li.dataset.op, {
+  name: li.querySelector(".nl-command-op-name").textContent,
+  manual: li.querySelector(".nl-command-op-manual").textContent,
+  avail: li.querySelector(".nl-command-op-avail").dataset.avail,
+  availText: li.querySelector(".nl-command-op-avail").textContent,
+  buttons: li.querySelectorAll("button").length,
+}])));
+const availOf = (rows) => Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, v.avail]));
+
+test("Command Center: the catalog lists only the four implemented operations, with their manual equivalents and the core's own availability", async (t) => {
+  const { page, errors } = await openApp(t);
+  await openPanel(page);
+  assert.equal(await page.evaluate(() => document.getElementById("nlCommandExamples").open), true, "on a wide, tall screen the catalog starts expanded");
+  const before = await world(page);
+  let rows = await catalog(page);
+  assert.deepEqual(Object.keys(rows), ["navigate_to_location", "set_lens_location", "set_lens_radius", "compare_locations"]);
+  for (const row of Object.values(rows)) assert.equal(row.buttons, 1, "one example per operation, and nothing else operable");
+  assert.match(rows.navigate_to_location.manual, /View on map/);
+  assert.match(rows.set_lens_location.manual, /Analyze with Lens/);
+  assert.match(rows.set_lens_radius.manual, /100–5000 m in steps of 50 m/);
+  assert.match(rows.compare_locations.manual, /two circles, not boundaries/);
+  // PLACE mode: Lens B is off, so the core refuses Lens B commands. The catalog says so per Lens.
+  const expectedPlace = await coreAvailability(page);
+  assert.equal(expectedPlace.set_lens_radius, "partial");
+  assert.deepEqual(availOf(rows), expectedPlace);
+  assert.match(rows.set_lens_radius.availText, /Lens A: available · Lens B: off until a comparison enables it/);
+  // An example fills the field; nothing is interpreted or executed, nothing on the map moves.
+  await page.click("#nlCommandExampleList [data-op=compare_locations] button");
+  assert.equal(await page.inputValue("#nlCommandInput"), "Compare 500-meter circles in Barajas and Hortaleza");
+  assert.equal(await page.getAttribute("#nlCommandPanel", "data-state"), "idle");
+  assert.equal(await executeVisible(page), false);
+  assert.deepEqual(await world(page), before, "an example changes nothing");
+  // After a comparison the core accepts Lens B commands, and the catalog follows.
+  await interpret(page, "Compare 500-meter circles in Barajas and Hortaleza");
+  await page.click("#nlCommandExecute");
+  await frames(page);
+  rows = await catalog(page);
+  const expectedCompare = await coreAvailability(page);
+  assert.equal(expectedCompare.set_lens_radius, "ok");
+  assert.deepEqual(availOf(rows), expectedCompare);
+  assert.deepEqual(errors, []);
+});
+
+test("Command Center: the interpretation names the official entity, its code, the geometry and the radius, all from the plan", async (t) => {
+  const { page, errors } = await openApp(t);
+  await openPanel(page);
+  const spec = () => page.evaluate(() => [...document.querySelectorAll("#nlCommandOutput .nl-command-spec dt")].map((dt) => [dt.textContent, dt.nextElementSibling.textContent]));
+  await interpret(page, "Go to Barajas");
+  assert.deepEqual(await spec(), [["Operation", "Go to an official area"], ["Official area", "Official district · Barajas 21"], ["Geometry", "Camera framing — no analysis"]]);
+  await interpret(page, "Compare 500-meter circles in Barajas and Hortaleza");
+  assert.deepEqual(await spec(), [
+    ["Operation", "Compare two Lenses"],
+    ["Geometry", "Lens circle — not an administrative boundary"],
+    ["Lens A", "Official district · Barajas 21 · radius 500 m"],
+    ["Lens B", "Official district · Hortaleza 16 · radius 500 m"],
+  ]);
+  assert.match(await outputText(page), /NOT the complete official area/, "the scope warning is still stated");
+  assert.match(await outputText(page), /Workspace effects/);
+  await interpret(page, "Set Lens A radius to 750 m");
+  assert.deepEqual(await spec(), [["Operation", "Lens radius"], ["Geometry", "Lens circle — not an administrative boundary"], ["Lens A", "radius 750 m · centre unchanged"]]);
+  assert.deepEqual(errors, []);
+});
+
+test("Command Center: a refusal shows its code and one next step; neither changes the map", async (t) => {
+  const { page, errors } = await openApp(t);
+  await openPanel(page);
+  await page.evaluate(() => { document.getElementById("nlCommandExamples").open = false; });
+  const before = await world(page);
+  await interpret(page, "Make me a coffee");
+  assert.match(await outputText(page), /Refusal code: UNSUPPORTED_INSTRUCTION/);
+  assert.equal((await page.textContent("#nlCommandRemedy")).trim(), "Show supported commands");
+  await page.click("#nlCommandRemedy");
+  assert.equal(await page.evaluate(() => document.getElementById("nlCommandExamples").open), true);
+  assert.equal(await page.evaluate(() => document.activeElement.classList.contains("nl-command-example")), true, "focus moves to the first example");
+  assert.equal(await page.inputValue("#nlCommandInput"), "Make me a coffee", "the field is kept for editing");
+  await interpret(page, "Go to Narnia");
+  assert.match(await outputText(page), /UNKNOWN_ENTITY/);
+  assert.equal((await page.textContent("#nlCommandRemedy")).trim(), "Find the official name");
+  await page.click("#nlCommandRemedy");
+  await frames(page);
+  assert.equal(await page.locator("#nlCommandPanel").isHidden(), true, "the place finder replaces the panel");
+  assert.equal(await page.evaluate(() => document.getElementById("geoSearchPanel").dataset.open), "true");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "geoSearchQuery");
+  assert.deepEqual(await world(page), before, "no remedy changed the map");
+  assert.deepEqual(errors, []);
+});
+
+test("Command Center: 1440x900, 390x844 and 360x640 keep the panel inside the viewport, the reading and Execute reachable, and no page overflow", async (t) => {
+  for (const [width, height] of [[1440, 900], [390, 844], [360, 640]]) {
+    const { page, errors } = await openApp(t, { viewport: { width, height }, language: "es" });
+    const phone = width < 1021;
+    if (phone) { await page.click("#geoSearchToggle"); await page.click("#nlCommandFromFinder"); }
+    else await page.click("#nlCommandToggle");
+    await page.waitForSelector("#nlCommandPanel:not([hidden])");
+    assert.equal(await page.evaluate(() => document.getElementById("nlCommandExamples").open), !phone, `${width}: catalog expanded only where there is room`);
+    assert.match(await page.textContent("#nlCommandKeys"), /Intro interpretar.*Esc cerrar/);
+    await interpret(page, "Compara dos círculos de 500 metros en Barajas y Hortaleza");
+    const g = await page.evaluate(() => {
+      const r = (el) => el.getBoundingClientRect();
+      const panel = r(document.getElementById("nlCommandPanel"));
+      const exec = r(document.getElementById("nlCommandExecute"));
+      const status = r(document.getElementById("nlCommandStatus"));
+      return { panel: { left: panel.left, right: panel.right, top: panel.top, bottom: panel.bottom }, exec: { top: exec.top, bottom: exec.bottom, h: exec.height }, status: { top: status.top }, scrollW: document.documentElement.scrollWidth, innerW: window.innerWidth, innerH: window.innerHeight };
+    });
+    assert.ok(g.scrollW <= g.innerW, `${width}: no horizontal page overflow (${g.scrollW} > ${g.innerW})`);
+    assert.ok(g.panel.left >= 0 && g.panel.right <= g.innerW && g.panel.bottom <= g.innerH, `${width}: panel inside the viewport ${JSON.stringify(g.panel)}`);
+    assert.ok(g.status.top >= g.panel.top, `${width}: the status line is visible in the panel`);
+    if (height >= 800) assert.ok(g.exec.bottom <= g.panel.bottom && g.exec.top >= g.panel.top, `${width}: Execute is in view without scrolling ${JSON.stringify(g)}`);
+    assert.ok(g.exec.h >= 44, `${width}: Execute is a 44 px target`);
+    await page.click("#nlCommandExecute");
+    await frames(page);
+    assert.match(await statusText(page), /^Ejecutado:/);
+    assert.deepEqual(errors, []);
+  }
+});

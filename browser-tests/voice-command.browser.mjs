@@ -429,3 +429,27 @@ test("Gate 5: typing while the microphone is open ends the session; a late trans
   await frames(page);
   assert.equal(await page.inputValue("#nlCommandInput"), "Ve a Hortaleza");
 });
+
+// Command 2.0 Gate 1: a persistent voice state label bound to the controller (mock engine only;
+// this proves application behaviour, not recognition).
+test("Command Center: the voice state label follows the controller, and V is advertised only where voice can start", async (t) => {
+  const { page, errors } = await openApp(t);
+  await openPanel(page);
+  const chip = (p) => p.evaluate(() => { const c = document.getElementById("nlCommandVoiceState"); return { text: c.textContent, state: c.dataset.state }; });
+  assert.deepEqual(await chip(page), { text: "Voice idle", state: "idle" });
+  assert.match(await page.textContent("#nlCommandKeys"), /V hold to speak/);
+  await startViaButton(page);
+  assert.deepEqual(await chip(page), { text: "Listening", state: "listening" });
+  await page.click("#nlCommandMic");
+  await fire(page, "final", "Go to Barajas");
+  await frames(page);
+  assert.deepEqual(await chip(page), { text: "Voice idle", state: "idle" });
+  assert.match(await statusText(page), /nothing has changed yet/, "the transcript is interpreted, not executed");
+
+  const off = await openApp(t, { speech: false });
+  await openPanel(off.page);
+  assert.deepEqual(await chip(off.page), { text: "Voice unavailable", state: "off" });
+  assert.doesNotMatch(await off.page.textContent("#nlCommandKeys"), /hold to speak/);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(off.errors, []);
+});

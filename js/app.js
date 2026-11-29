@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261125-tmmanifest-v1";
-const AREA_PROFILE_MODULE_VERSION = "20261125-tmmanifest-v1";
-const REGISTRY_ASSET_VERSION = "20261125-tmmanifest-v1";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261126-cmdcenter-v1";
+const AREA_PROFILE_MODULE_VERSION = "20261126-cmdcenter-v1";
+const REGISTRY_ASSET_VERSION = "20261126-cmdcenter-v1";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -12577,6 +12577,161 @@ function nlCommandErrorText(code, extra = {}) {
   return shellTemplate(known ? key : "cmd.err.OTHER", params);
 }
 
+// ---- Command 2.0 Gate 1: catalog, availability, structured interpretation, remedies.
+// No second grammar and no second rule set: the catalog lists the four actions of the
+// Spatial Command Core, and availability is the core's OWN precondition check.
+const NL_COMMAND_OPS = ["navigate_to_location", "set_lens_location", "set_lens_radius", "compare_locations"];
+// Refusals that describe the current map state. Any other probe outcome is not shown,
+// so the catalog never states an availability it did not verify.
+const NL_COMMAND_STATE_CODES = new Set(["MODE_NOT_SUPPORTED", "LENS_B_NOT_ENABLED", "COMPARE_SCOPE_AMBITO", "HISTORICAL_COMPARISON_ACTIVE", "GEOMETRY_NOT_CIRCLE", "GEOMETRY_EDIT_IN_PROGRESS"]);
+
+// A read-only preparation of a command that would leave everything where it is (current
+// centres, radii, camera). It is never executed. "OK" | a state code | null (not verified).
+function nlCommandProbe(command) {
+  let prepared;
+  try { prepared = prepareSpatialCommandNow({ version: SPATIAL_COMMAND_VERSION, ...command }); } catch (error) { return null; }
+  if (prepared.ok) return "OK";
+  return prepared.error && NL_COMMAND_STATE_CODES.has(prepared.error.code) ? prepared.error.code : null;
+}
+
+function nlCommandAvailability() {
+  let ctx;
+  try { ctx = spatialCommandContext(); } catch (error) { return {}; }
+  const at = (w) => ({ type: "coordinates", lat: ctx.lenses[w].lat, lon: ctx.lenses[w].lon });
+  const perLens = (make) => ({ A: nlCommandProbe(make("A")), B: nlCommandProbe(make("B")) });
+  return {
+    navigate_to_location: { all: nlCommandProbe({ action: "navigate_to_location", location: at("A") }) },
+    set_lens_location: perLens((w) => ({ action: "set_lens_location", lens: w, location: at(w) })),
+    set_lens_radius: perLens((w) => ({ action: "set_lens_radius", lens: w, radiusM: ctx.lenses[w].radiusM })),
+    compare_locations: { all: nlCommandProbe({ action: "compare_locations", a: { location: at("A") }, b: { location: at("B") } }) },
+  };
+}
+
+// -> { text, state: "ok" | "blocked" | "partial" | "unknown" }
+function nlCommandAvailabilityText(avail) {
+  const word = (code) => (code === "OK" ? shellT("cmd.avail.okShort") : shellT("cmd.avail." + code));
+  const whole = (code) => (code === "OK" ? { text: shellT("cmd.avail.ok"), state: "ok" } : { text: shellTemplate("cmd.avail.blocked", { reason: word(code) }), state: "blocked" });
+  if (!avail) return { text: "", state: "unknown" };
+  if ("all" in avail) return avail.all ? whole(avail.all) : { text: "", state: "unknown" };
+  if (!avail.A || !avail.B) return { text: "", state: "unknown" };
+  if (avail.A === avail.B) return whole(avail.A);
+  return {
+    text: ["A", "B"].map((w) => `${nlCommandLens(w)}: ${word(avail[w])}`).join(" · "),
+    state: "partial",
+  };
+}
+
+// Updates the availability line of each catalog entry in place (focus is never moved).
+function nlCommandUpdateAvailability() {
+  const list = nlCommandNode("nlCommandExampleList");
+  const panel = nlCommandNode("nlCommandPanel");
+  if (!list || !panel || panel.hidden) return;
+  const avail = nlCommandAvailability();
+  for (const item of list.querySelectorAll("[data-op]")) {
+    const node = item.querySelector(".nl-command-op-avail");
+    const { text, state } = nlCommandAvailabilityText(avail[item.dataset.op]);
+    if (node.textContent !== text) node.textContent = text;
+    node.dataset.avail = state;
+  }
+}
+
+// The catalog: one entry per implemented operation, its manual equivalent, its availability
+// and one example that FILLS the field (never executes). Rebuilt only on init and on a
+// language change, so ordinary renders never destroy a focused example button.
+function nlCommandRenderCatalog() {
+  const list = nlCommandNode("nlCommandExampleList");
+  const input = nlCommandNode("nlCommandInput");
+  if (list && input) {
+    list.replaceChildren();
+    NL_COMMAND_OPS.forEach((op, index) => {
+      const n = index + 1;
+      const item = nlCommandEl("li", "nl-command-op");
+      item.dataset.op = op;
+      const head = nlCommandEl("p", "nl-command-op-head");
+      const name = nlCommandEl("span", "nl-command-op-name", shellT("cmd.op." + op));
+      name.id = "nlCommandOpName" + n;
+      const avail = nlCommandEl("span", "nl-command-op-avail");
+      avail.id = "nlCommandOpAvail" + n;
+      head.append(name, avail);
+      const manual = nlCommandEl("p", "nl-command-op-manual", shellTemplate("cmd.manual." + op, { min: LENS_RADIUS.minM, max: LENS_RADIUS.maxM, step: LENS_RADIUS.stepM }));
+      const example = shellT("cmd.example." + n);
+      const button = nlCommandEl("button", "nl-command-example", example);
+      button.type = "button";
+      button.setAttribute("aria-describedby", `${name.id} ${avail.id}`);
+      button.addEventListener("click", () => {
+        input.value = example;
+        nlCommandReset();
+        input.focus();
+      });
+      item.append(head, manual, button);
+      list.append(item);
+    });
+  }
+  const keys = nlCommandNode("nlCommandKeys");
+  if (keys) {
+    keys.replaceChildren();
+    const legend = [[shellT("cmd.keys.enterKey"), "cmd.keys.enter"], ["Esc", "cmd.keys.esc"]];
+    // V is shown only where push-to-talk can actually start.
+    if (nlCommand.voice) legend.push(["V", "cmd.keys.v"]);
+    for (const [key, label] of legend) {
+      const part = nlCommandEl("span");
+      part.append(nlCommandEl("kbd", "", key), " " + shellT(label));
+      keys.append(part);
+    }
+  }
+  nlCommandUpdateAvailability();
+}
+
+// Structured reading of a plan: operation, geometry and, per Lens or target, the official
+// entity (type, name, code) and the radius. Every value comes from the PLAN.
+function nlCommandSpec(description) {
+  const dl = nlCommandEl("dl", "nl-command-spec");
+  const row = (term, parts) => {
+    const dd = nlCommandEl("dd");
+    for (const part of parts) dd.append(part);
+    dl.append(nlCommandEl("dt", "", term), dd);
+  };
+  const area = (a, tail) => {
+    const args = nlCommandAreaArgs(a);
+    return [`${args.type} · ${args.name} `, nlCommandEl("code", "", args.code), ...(tail ? [" · " + tail] : [])];
+  };
+  row(shellT("cmd.spec.operation"), [shellT("cmd.op." + description.action)]);
+  if (description.action === "navigate_to_location") {
+    row(shellT("cmd.spec.target"), area(description.location));
+    row(shellT("cmd.spec.geometry"), [shellT("cmd.geom.camera")]);
+    return dl;
+  }
+  row(shellT("cmd.spec.geometry"), [shellT("cmd.geom.circle")]);
+  for (const r of description.rows) {
+    const radius = shellTemplate("cmd.spec.radius", { radius: r.radiusM });
+    row(nlCommandLens(r.lens), r.area ? area(r.area, radius) : [`${radius} · ${shellT("cmd.spec.centreKept")}`]);
+  }
+  return dl;
+}
+
+// The one next step offered for a refusal; nothing here executes or changes the map.
+function nlCommandRemedy(code) {
+  if (code === "GEOGRAPHY_NOT_READY" || code === "GEOGRAPHY_CHANGED") return "retry";
+  if (code === "UNKNOWN_ENTITY") return "openFinder";
+  return "showCatalog";
+}
+
+function nlCommandRunRemedy(remedy) {
+  const input = nlCommandNode("nlCommandInput");
+  if (remedy === "retry") {
+    nlCommandInterpret();
+    input.focus();
+  } else if (remedy === "openFinder") {
+    // The existing place finder; opening it closes this panel (shared corner).
+    setGeoSearchOpen(true);
+  } else {
+    const examples = nlCommandNode("nlCommandExamples");
+    examples.open = true;
+    const first = examples.querySelector(".nl-command-example");
+    if (first) first.focus();
+  }
+}
+
 function nlCommandSetView(view) {
   nlCommand.view = view;
   nlCommandRender();
@@ -12695,6 +12850,16 @@ function nlCommandRender() {
       for (const s of view.suggestions) list.append(nlCommandEl("li", "nl-command-warning", `${shellT("search.type." + s.type)} · ${s.name || s.code} (${s.code})`));
       output.append(list);
     }
+    // The refusal code, verbatim, and the one next step that fits it.
+    const code = nlCommandEl("p", "nl-command-code-line", shellT("cmd.spec.code") + ": ");
+    code.append(nlCommandEl("code", "", view.code));
+    output.append(code);
+    const remedy = nlCommandRemedy(view.code);
+    const remedyButton = nlCommandEl("button", "geo-search-action nl-command-remedy", shellT("cmd.action." + remedy));
+    remedyButton.type = "button";
+    remedyButton.id = "nlCommandRemedy";
+    remedyButton.dataset.remedy = remedy;
+    output.append(remedyButton);
   } else if (view.type === "choice" && nlCommand.result) {
     statusText = shellT("cmd.choice.title");
     state = "choice";
@@ -12709,7 +12874,8 @@ function nlCommandRender() {
     state = "clarify";
     if (view.description) {
       const block = nlCommandEl("div", "nl-command-interp");
-      for (const line of nlCommandLines(view.description)) block.append(nlCommandEl("p", "", line));
+      block.append(nlCommandSpec(view.description));
+      for (const line of nlCommandLines(view.description)) block.append(nlCommandEl("p", "nl-command-effect", line));
       output.append(block);
       const adopt = nlCommandEl("button", "geo-search-action geo-search-action-primary", shellT("cmd.clarify.adopt"));
       adopt.type = "button";
@@ -12723,12 +12889,22 @@ function nlCommandRender() {
     state = view.stale ? "stale" : "preview";
     statusText = view.stale ? shellT("cmd.stale") : shellT("cmd.previewTitle");
     nlCommand.shownFingerprint = nlCommand.fingerprint;
+    // The status line already says "nothing has changed yet"; the block carries the reading.
     const block = nlCommandEl("div", "nl-command-interp");
-    block.append(nlCommandEl("p", "nl-command-interp-title", shellT("cmd.previewTitle")));
-    for (const line of nlCommandLines(view.description)) block.append(nlCommandEl("p", "", line));
+    block.append(nlCommandSpec(view.description));
+    for (const line of nlCommandLines(view.description)) block.append(nlCommandEl("p", "nl-command-effect", line));
     output.append(block);
-    for (const note of view.description.notes) {
-      if (shellT("cmd.note." + note) !== "cmd.note." + note) output.append(nlCommandEl("p", "nl-command-warning", shellT("cmd.note." + note)));
+    // The scientific scope warning stays a prominent box; workspace side effects are a compact list.
+    const known = (note) => shellT("cmd.note." + note) !== "cmd.note." + note;
+    if (view.description.notes.includes("LENS_CIRCLE_NOT_AREA")) output.append(nlCommandEl("p", "nl-command-warning nl-command-scope-warning", shellT("cmd.note.LENS_CIRCLE_NOT_AREA")));
+    const effects = view.description.notes.filter((note) => note !== "LENS_CIRCLE_NOT_AREA" && known(note));
+    if (effects.length) {
+      const wrap = nlCommandEl("div", "nl-command-effects");
+      wrap.append(nlCommandEl("p", "nl-command-effects-title", shellT("cmd.spec.effects")));
+      const list = nlCommandEl("ul", "nl-command-notes");
+      for (const note of effects) list.append(nlCommandEl("li", "", shellT("cmd.note." + note)));
+      wrap.append(list);
+      output.append(wrap);
     }
     if (!view.description.changed) output.append(nlCommandEl("p", "nl-command-warning", shellT("cmd.noChange")));
     canExecute = true;
@@ -12753,22 +12929,16 @@ function nlCommandRender() {
   for (const button of output.querySelectorAll(".nl-command-choices button")) {
     button.addEventListener("click", () => nlCommandChoose(button.dataset.role, button.dataset.id));
   }
-  const examples = nlCommandNode("nlCommandExampleList");
-  if (examples) {
-    examples.replaceChildren();
-    for (let i = 1; i <= 4; i += 1) {
-      const item = nlCommandEl("li");
-      const button = nlCommandEl("button", "", shellT("cmd.example." + i));
-      button.type = "button";
-      button.addEventListener("click", () => {
-        const input = nlCommandNode("nlCommandInput");
-        input.value = shellT("cmd.example." + i);
-        nlCommandReset();
-        input.focus();
-      });
-      item.append(button);
-      examples.append(item);
-    }
+  const remedyButton = nlCommandNode("nlCommandRemedy");
+  if (remedyButton) remedyButton.addEventListener("click", () => nlCommandRunRemedy(remedyButton.dataset.remedy));
+  // An execution (or any state change) can change what is available next.
+  nlCommandUpdateAvailability();
+  // On short screens a result can start below the fold: bring its status line to the top of
+  // the panel (the panel scrolls, the page does not). Focus is not moved.
+  if (state !== "idle" && !panel.hidden) {
+    const last = showActions ? actions : !output.hidden ? output : status;
+    const box = panel.getBoundingClientRect();
+    if (last.getBoundingClientRect().bottom > box.bottom) panel.scrollTop += status.getBoundingClientRect().top - box.top - 8;
   }
   if (nlCommand.focusExecute && canExecute) { nlCommand.focusExecute = false; executeButton.focus(); }
 }
@@ -12789,6 +12959,16 @@ function nlCommandSetOpen(open, { restoreFocus = true } = {}) {
   }
   panel.hidden = !open;
   toggle.setAttribute("aria-expanded", String(Boolean(open)));
+  if (open) {
+    // The catalog is how the supported commands are discovered: shown expanded the first
+    // time on a screen with room for it; afterwards it keeps whatever the person chose.
+    const examples = nlCommandNode("nlCommandExamples");
+    if (!nlCommand.catalogShown && examples) {
+      nlCommand.catalogShown = true;
+      if (window.matchMedia && window.matchMedia("(min-width: 681px) and (min-height: 760px)").matches) examples.open = true;
+    }
+    nlCommandUpdateAvailability();
+  }
   if (open) nlCommandNode("nlCommandInput").focus();
   else if (restoreFocus) {
     // Return focus to the opener that is actually on screen: on phones and narrow headers the
@@ -12825,6 +13005,11 @@ function nlCommandInit() {
     else nlCommandSetOpen(false);
   });
   nlVoiceInit();
+  nlCommandRenderCatalog();
+  // The map can change while the panel is open (a click, a mode switch): availability is
+  // re-read whenever the person returns to the panel. It is a pure read of the core.
+  nlCommandNode("nlCommandPanel").addEventListener("focusin", nlCommandUpdateAvailability);
+  nlCommandNode("nlCommandPanel").addEventListener("pointerenter", nlCommandUpdateAvailability);
   nlCommandRender();
 }
 
@@ -12845,6 +13030,16 @@ function nlVoiceInit() {
   const say = (key, args = {}) => { last = { key, args }; status.textContent = key ? shellTemplate(key, { lang: nlVoiceLang(), ...args }) : ""; };
 
   const supported = Boolean(VI) && provider.supported;
+  // Command 2.0 Gate 1: a persistent, visible voice state bound to the real controller
+  // state ("idle" makes no claim that recognition will succeed; that is checked on start).
+  const chip = nlCommandNode("nlCommandVoiceState");
+  let chipState = supported ? "idle" : "off";
+  const showChip = () => {
+    if (!chip) return;
+    chip.dataset.state = chipState;
+    chip.textContent = shellT("cmd.voice.state." + chipState);
+  };
+  showChip();
   if (!supported) {
     mic.disabled = true;
     mic.setAttribute("aria-disabled", "true");
@@ -12857,6 +13052,8 @@ function nlVoiceInit() {
     onChange(detail) {
       const active = detail.state !== "idle";
       mic.dataset.state = detail.state;
+      chipState = detail.state;
+      showChip();
       mic.setAttribute("aria-pressed", String(detail.state === "listening" || detail.state === "finalizing"));
       nlCommandNode("nlCommandMicLabel").textContent = shellT(active ? "cmd.voice.stop" : "cmd.voice.speak");
       installRow.hidden = true;
@@ -12939,9 +13136,10 @@ function nlVoiceInit() {
   document.addEventListener("nl-command:refresh", () => {
     if (ptt && ptt.state !== "idle") ptt.cancel();
     if (last.key) say(last.key, last.args);
+    showChip();
   });
 }
-document.addEventListener("nl-command:refresh", nlCommandRender);
+document.addEventListener("nl-command:refresh", () => { nlCommandRenderCatalog(); nlCommandRender(); });
 document.addEventListener("nl-command:close", () => nlCommandSetOpen(false, { restoreFocus: false }));
 nlCommandInit();
 })();

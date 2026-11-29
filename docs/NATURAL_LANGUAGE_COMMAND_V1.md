@@ -148,6 +148,42 @@ closed by default and has **no chat history and no permanent sidebar**. Its only
 - Spanish and English follow the page language (`js/shell-copy.js`, `cmd.*` keys);
   a language change re-renders the same state and never re-executes.
 
+### 6.1 Command Center UX (Lens Command 2.0, Gate 1)
+
+A presentation layer over the same panel. **No grammar, contract, adapter or scientific
+semantics changed**; the four actions of `docs/SPATIAL_COMMAND_V1.md` remain the only commands.
+
+- **Catalog** (`#nlCommandExamples`): one entry per implemented action, with its manual
+  equivalent (View on map, Analyze with Lens, radius slider, Compare mode) and one example
+  that **fills the field and never executes**. Expanded the first time the panel opens on a
+  screen ≥ 681 × 760 px, collapsed on phones; afterwards it keeps the person's choice. What is
+  *not* a command (whole-boundary comparison, layers, historical imagery, Time Machine, export)
+  is stated as text only, never as an operable control.
+- **Availability** per entry is the Spatial Command Core's **own precondition check**: a
+  read-only `prepareSpatialCommand` of a command that would leave everything where it is
+  (current centres, radii and camera, as coordinates). It is never executed. Only
+  state refusals are shown (`MODE_NOT_SUPPORTED`, `LENS_B_NOT_ENABLED`, `COMPARE_SCOPE_AMBITO`,
+  `HISTORICAL_COMPARISON_ACTIVE`, `GEOMETRY_NOT_CIRCLE`, `GEOMETRY_EDIT_IN_PROGRESS`), per Lens
+  where they differ; any other outcome shows nothing. It is re-read when the panel opens, after
+  each render, and when focus or the pointer returns to the panel. It describes the map's state, not
+  whether a given place resolves (that is still decided at interpretation).
+- **Structured interpretation**: operation, geometry (camera framing — no analysis; or Lens
+  circle — not an administrative boundary) and, per Lens or target, official type · name ·
+  code · radius, all taken from the **plan**. The localized effect sentences, the
+  `LENS_CIRCLE_NOT_AREA` warning (still a prominent box) and the workspace side effects (as a
+  compact list) follow.
+- **Refusals** show their code verbatim and one next step that never changes the map:
+  *Show supported commands* (opens the catalog, focuses its first example), *Try again*
+  (`GEOGRAPHY_NOT_READY`, `GEOGRAPHY_CHANGED`: re-interprets the unchanged field), or *Find the
+  official name* (`UNKNOWN_ENTITY`: opens the existing place finder, which closes this panel).
+- **Voice state** (`#nlCommandVoiceState`): a static label bound to the push-to-talk
+  controller state (`off`, `idle`, `checking`, `requesting`, `listening`, `finalizing`). "Idle"
+  claims nothing about whether recognition will work; that is checked when it starts. The **V**
+  key legend (`#nlCommandKeys`) is shown only where push-to-talk can start.
+- **Small screens**: while a result is shown, the scope and voice paragraphs give way to it
+  (≤ 560 px; the hint stays the Speak button's accessible description) and the panel scrolls
+  its own status line into view. The page itself never scrolls horizontally.
+
 ## 7. Revalidation and failure semantics
 
 1. Interpretation and preview are pure reads (`prepareSpatialCommand`); a refusal
