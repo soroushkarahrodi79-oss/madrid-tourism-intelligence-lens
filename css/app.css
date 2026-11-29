@@ -2708,3 +2708,8 @@ body.hist-compare-mode .hist-entry-actions,body.hist-compare-mode #histEntryNote
 .net-ev-compare th,.net-ev-compare td{padding:var(--s-1);border-bottom:1px solid var(--chrome-border);text-align:left;vertical-align:top}
 .net-ev-compare td{font-variant-numeric:tabular-nums}
 .net-ev-compare tr[data-comparable="false"] td{font-style:italic}
+.net-ev-maplegend{margin:var(--s-1) 0;padding:0;list-style:none}
+.net-ev-maplegend li{display:flex;align-items:center;gap:var(--s-2);padding:var(--s-1) 0}
+.net-ev-swatch{display:inline-grid;flex:none;width:16px;height:16px}
+.net-ev-swatch svg{width:100%;height:100%}
+.net-ev-export[disabled]{opacity:.55;cursor:not-allowed}

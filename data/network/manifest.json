@@ -103,5 +103,10 @@
       "osm_state_date": "2026-11-16T17:20:19Z",
       "osm_archive_doi": null
     }
-  ]
+  ],
+  "summary": {
+    "path": "data/network/summary_1b.json",
+    "sha256": "17835231c0239ea80b11cbe575974656a6ab85ffb8cda2a9c511021acb122e1a",
+    "publication_status": "AGGREGATE_PUBLISHABLE"
+  }
 }

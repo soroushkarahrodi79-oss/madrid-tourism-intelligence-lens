@@ -5,7 +5,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { aggregateFromArtifact, summarize, verifyNetworkDossier } from "../js/network-evidence.js";
+import { aggregateFromArtifact, compareAggregates, summarize, verifyAggregateDossier, verifyNetworkDossier } from "../js/network-evidence.js";
+import { createHash } from "node:crypto";
 import { canonicalBytes, makeSecondSyntheticArtifact, makeSyntheticArtifact, syntheticManifest, syntheticManifestFor } from "../tests/fixtures/network-evidence-fixture.mjs";
 
 // Network Evidence Level 1 (Fase 1A) — staging-gated browser contract.
@@ -230,11 +231,91 @@ test("aggregate mode: without per-portal artifacts the card shows the published 
   const s = summarize(artifact, 500);
   assert.equal(Number(await count(page, "GAP")), s.gap);
   assert.equal(Number(await count(page, "NOT_EVALUABLE")), s.origins_not_evaluable);
-  assert.equal(await page.locator(".net-ev-inspector, .net-ev-export, .net-ev-gaplist").count(), 0);
+  // No per-portal surface in aggregate mode; the export is the aggregate dossier.
+  assert.equal(await page.locator(".net-ev-inspector, .net-ev-gaplist").count(), 0);
+  assert.equal(await page.locator(".net-ev-export").count(), 1);
   await page.locator('label[for="netEvT800"]').click();
   assert.equal(Number(await count(page, "GAP")), summarize(artifact, 800).gap);
   await page.locator('.net-ev-details[data-part="compare"] summary').click();
   await page.waitForFunction(() => (window.__NETWORK_EVIDENCE__.snapshot().comparison || []).length === 2);
+  await close(page);
+});
+
+// --- Fase 1C: public, aggregate-only release (previewed with ?networkEvidence=public) ---
+// Uses the REAL committed summary and the official barrio geometry (both publishable).
+const publicSummaryBytes = fs.readFileSync(path.join(ROOT, "data", "network", "summary_1b.json"));
+const publicSummary = JSON.parse(publicSummaryBytes.toString("utf8"));
+const publicSha = createHash("sha256").update(publicSummaryBytes).digest("hex");
+
+async function openPublic({ viewport = { width: 1366, height: 900 }, tamper = false } = {}) {
+  const context = await browser.newContext({ viewport, acceptDownloads: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  const requests = [];
+  page.on("request", (request) => requests.push(request.url()));
+  if (tamper) {
+    await page.route("**/data/network/summary_1b.json", (route) => route.fulfill({ contentType: "application/json", body: publicSummaryBytes.toString("utf8").replace('"gap": 465', '"gap": 466') }));
+  }
+  await page.goto(`http://127.0.0.1:${port}/?v=1&m=PLACE&lg=es&networkEvidence=public`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Boolean(window.__NETWORK_EVIDENCE__));
+  page.requests_ = requests;
+  page.context_ = context;
+  return page;
+}
+
+test("public release: official barrios, thematic classes, not-evaluated barrios, no per-portal request", async () => {
+  const page = await openPublic();
+  assert.match(await page.locator(".net-ev-rail-note").textContent(), /5 barrios de contraste/);
+  await page.locator(".net-ev-rail .switch").click();
+  await page.waitForFunction(() => window.__NETWORK_EVIDENCE__.snapshot().status === "AGGREGATE" && window.__NETWORK_EVIDENCE__.snapshot().drawnAreas);
+  const snap = await page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot());
+  assert.equal(snap.mode, "public");
+  assert.equal(snap.layerCount, 0, "no portal points");
+  assert.equal(snap.drawnAreas.studied, 5);
+  assert.equal(snap.drawnAreas.not_evaluated, 126);
+  assert.deepEqual(Object.keys(snap.drawnAreas.classes).sort(), publicSummary.areas.map((a) => a.area.id).sort());
+  assert.match(await page.locator(".net-ev-aggregate-note").textContent(), /no residentes|no es un porcentaje/);
+  const s = publicSummary.areas[0].by_threshold["500"];
+  assert.equal(Number(await count(page, "GAP")), s.gap);
+  assert.equal(Number(await count(page, "NOT_EVALUABLE")), s.origins_not_evaluable);
+  await page.locator('label[for="netEvABARRIO045"]').click();
+  await page.waitForFunction(() => window.__NETWORK_EVIDENCE__.snapshot().areaId === "BARRIO:045");
+  assert.equal(await page.locator(".net-ev-repr-note").count() > 0, true, "Lista representation warning");
+  await page.locator('label[for="netEvT800"]').click();
+  assert.equal(Number(await count(page, "GAP")), publicSummary.areas.find((a) => a.area.code === "045").by_threshold["800"].gap);
+  assert.equal(page.requests_.filter((url) => /data\/network\/local/.test(url)).length, 0, "the public release never requests per-portal data");
+  await close(page);
+});
+
+test("public release: comparison equals the model and the aggregate dossier verifies", async () => {
+  const page = await openPublic();
+  await turnOn(page);
+  await page.evaluate(() => window.__NETWORK_EVIDENCE__.openComparison());
+  await page.waitForFunction(() => (window.__NETWORK_EVIDENCE__.snapshot().comparison || []).length === 5);
+  assert.deepEqual(await page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot().comparison), compareAggregates(publicSummary.areas, 500));
+  const download = page.waitForEvent("download");
+  await page.locator(".net-ev-export").click();
+  assert.match((await download).suggestedFilename(), /^network-evidence-aggregate-113-500m\.json$/);
+  const dossier = await page.evaluate(() => window.__NETWORK_EVIDENCE_LAST_DOSSIER__);
+  assert.deepEqual(verifyAggregateDossier(dossier, publicSummary, publicSha), { ok: true, problems: [] });
+  await close(page);
+});
+
+test("public release: a summary that does not match its manifest fingerprint is never shown", async () => {
+  const page = await openPublic({ tamper: true });
+  await turnOn(page);
+  assert.equal(await page.locator(".net-ev-abstain").getAttribute("data-reason"), "FINGERPRINT");
+  assert.equal(await page.locator(".net-ev-rows").count(), 0);
+  await close(page);
+});
+
+test("public release on a phone: the selected barrio is framed above the card", async () => {
+  const page = await openPublic({ viewport: { width: 390, height: 844 } });
+  await turnOn(page);
+  await page.evaluate(() => window.__NETWORK_EVIDENCE__.selectArea("BARRIO:174"));
+  await page.waitForFunction(() => window.__NETWORK_EVIDENCE__.snapshot().areaId === "BARRIO:174" && window.__NETWORK_EVIDENCE__.snapshot().drawnAreas);
+  const box = await page.locator("#netEvPanel").boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 390);
   await close(page);
 });
 

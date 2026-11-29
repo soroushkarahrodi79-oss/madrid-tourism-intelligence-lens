@@ -338,3 +338,86 @@ Sigue en staging y desactivada por defecto. Añade:
 - el **modo agregado**: cuando no hay artefacto por portal (siempre, fuera de una build local), la tarjeta y la comparación leen `summary_1b.json` y no dibujan puntos.
 
 El modo agregado es la forma candidata de la versión pública.
+
+## 13. Fase 1C — versión pública (solo agregada)
+
+### 13.1 Qué se publica y cómo se activa
+
+| Pieza | Estado |
+|---|---|
+| Datos | `data/network/summary_1b.json`: 5 barrios × 3 umbrales, solo agregados. `manifest.json.summary.sha256` fija su huella y la tarjeta no muestra nada si no coincide |
+| Geometría | Los límites oficiales de barrio ya incluidos en Lens (`data/geography/madrid_admin.geojson`) |
+| Activación | `NETWORK_EVIDENCE_PUBLIC_ACTIVATED = false` en `js/app.js`. Un test lo fija a `false`: el merge no activa nada. La activación pública es una decisión aparte que consiste en cambiar esa constante |
+| Vista previa local | `?networkEvidence=public` en un host local o de LAN privada muestra exactamente lo que verá el público. El modo de staging por portal sigue siendo `?networkEvidence=1` |
+| Datos por portal | Nunca se solicitan en modo público. Los tests comprueban 0 peticiones a `data/network/local/` |
+
+### 13.2 Experiencia
+
+Recorrido: rail «Evidencia de investigación» → elegir barrio (selector o clic en el mapa) → encuadre automático de su geometría oficial → umbral 300/500/800 → recuentos con denominador, robustas/sensibles y no evaluables → leyenda → comparación de los cinco barrios → método y límites → exportar el dossier agregado.
+
+**Mapa temático:**
+
+| Elemento | Representación |
+|---|---|
+| Los 5 barrios estudiados | Relleno por la cuota de brecha (sobre los portales dentro en línea recta), en tres clases fijas: <20 %, 20–30 % y ≥30 % |
+| Lista † | Contorno discontinuo |
+| Barrio seleccionado | Borde grueso |
+| Los otros 126 barrios | Solo contorno, con tooltip «no evaluado». Nunca se pintan como «sin brecha» |
+
+Las clases son redondas, para lectura visual; el valor exacto siempre aparece en la tarjeta y en el tooltip. No hay puntos, rutas ni áreas de accesibilidad.
+
+### 13.3 Dossier agregado
+
+- Esquema `network-evidence-aggregate-dossier/1`: barrio, umbral, resultado, comparación de los cinco barrios, aptitud de la red, representación, nota sobre el indicador municipal, límites, atribución y huella del resumen.
+- Verificable con `node scripts/network_dossier_verify.mjs <dossier.json> data/network/summary_1b.json`.
+
+### 13.4 Licencias y publicación
+
+| Artefacto | Situación | Obligaciones |
+|---|---|---|
+| `summary_1b.json` (ya servido desde el merge de #240) | Agregados estadísticos: *Produced Work* según la guía de la OSMF | Atribución «© OpenStreetMap contributors» (enlace a /copyright) y Ayuntamiento de Madrid (CC BY 4.0), visibles en el mapa, la tarjeta y el dossier. ODbL 4.6: extracto de 113 en Zenodo; para los demás, método publicado (consulta *attic* + builder) hasta que se depositen |
+| Geometría de barrios | Oficial municipal, ya en Lens | Sin cambios |
+| `data/network/local/*` | En `.gitignore`. En producción devuelve 404 (comprobado el 29-nov-2026) | No se distribuyen |
+
+### 13.5 CSV histórico de #190: hallazgo y resolución propuesta (sin ejecutar)
+
+**Qué hay.** Producción sirve hoy (comprobado el 29-nov-2026):
+
+| Archivo | Respuesta | Tamaño | Contenido |
+|---|---|---:|---|
+| `research/network_accessibility_pilot/results/origin_facility_distances.csv` | HTTP 200 | 368 156 B | 2 651 filas: `cod_ndp`, dirección, coordenadas UTM y distancias derivadas de OSM |
+| `research/network_accessibility_pilot/viewer/data/portal_coordinates.csv` | HTTP 200 | 82 197 B | Coordenadas de portales para el visor |
+| `research/network_accessibility_pilot/viewer/` | HTTP 200 | — | Visor de investigación que consume ambos archivos |
+
+- Procedencia: piloto #190 (commit `f6bb74d`), con su `ATTRIBUTION.md`.
+- Licencias de origen: callejero e IDB en CC BY 4.0; distancias calculadas sobre OSM (ODbL 1.0).
+- En su momento se clasificó como *Produced Work*, con la incertidumbre documentada.
+
+**Problema.** Es exactamente la clase de artefacto (tabla sistemática por portal con valores derivados de OSM) que el criterio D2 actual mantiene solo en local. Las guías de la OSMF no resuelven si es *Produced Work* o *Derivative/Collective Database*. **Esta clasificación exige interpretación jurídica especializada**, y no la doy aquí.
+
+**Opciones, de menor a mayor intervención (ninguna ejecutada):**
+
+1. **Retirarlo del despliegue sin tocar Git.** Excluir del artefacto de Pages `research/network_accessibility_pilot/results/*.csv` y `viewer/data/` (cambio en el paso de *build* de `deploy-pages.yml`). El visor dejaría de funcionar en Pages y seguiría funcionando en local. Reduce la distribución web, pero **no despublica**: el repositorio público y su historial siguen conteniendo los archivos.
+2. **Tratarlo como base ODbL explícita.** Declarar esos dos CSV como base de datos bajo ODbL 1.0, con atribución y oferta. Requiere confirmar que incluir datos CC BY 4.0 en una base ODbL es compatible: **consulta jurídica**.
+3. **Sustituirlo en HEAD por agregados.** Eliminar los archivos de la rama principal (no del historial) y adaptar el visor. Requiere tu autorización expresa.
+
+**Recomendación.** Aplicar ya la opción 1, que es proporcionada, reversible y coherente con D2. Pedir una consulta especializada (por ejemplo, al Licensing Working Group de la OSMF) para decidir entre la opción 2 y la 3. No reescribir el historial.
+
+### 13.6 Depósito en Zenodo (recomendación; no realizado)
+
+Un registro *Dataset*, versión 1.0.0, titulado «Madrid Urban Evidence Lens — Network Evidence 1B: OpenStreetMap extracts at 2026-11-16T17:20:19Z», con:
+
+- **Archivos** (comprimidos con gzip):
+  - los 4 extractos viarios nuevos (`osm_highway_extract` de 174, 052, 115 y 045; entre 7,3 y 9,4 MB cada uno sin comprimir);
+  - los 5 extractos de barreras (`osm_barriers_area` de 113, 174, 052, 115 y 045; entre 0,8 y 2,4 MB cada uno);
+  - un `README` con cada consulta *attic*, la fecha de estado y el SHA-256 de cada archivo sin comprimir.
+- **Licencia en el campo estructurado:** `ODbL-1.0`. Así se corrige el fallo del registro de 2026-11-16, que solo la declara en el texto.
+- **Atribución:** «© OpenStreetMap contributors».
+- **Identificadores relacionados:** el commit del repositorio que construye los artefactos.
+- **Exclusiones:** no se depositan artefactos por portal ni otros datos municipales.
+
+Coste: 0 €. Requiere tu cuenta de Zenodo.
+
+### 13.7 Command
+
+No se integra. Las acciones tipadas de `SPATIAL_COMMAND_V1.md` son un contrato cerrado sin acción de «pregunta de evidencia», y la mínima útil («muestra la brecha en Lista a 500 m») necesita una acción nueva. Queda aplazada al Nivel 2, con el contrato propuesto en §10.

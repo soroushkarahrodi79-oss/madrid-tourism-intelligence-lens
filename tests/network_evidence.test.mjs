@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import test from "node:test";
 import {
-  buildNetworkDossier, compareAreas, describePortal, portalsInClass, summarize, validateArtifact, verifyNetworkDossier,
+  buildAggregateDossier, buildNetworkDossier, compareAggregates, compareAreas, describePortal, gapShareClass, validateSummary, verifyAggregateDossier, portalsInClass, summarize, validateArtifact, verifyNetworkDossier,
 } from "../js/network-evidence.js";
 import { canonicalBytes, makeSyntheticArtifact, syntheticManifest } from "./fixtures/network-evidence-fixture.mjs";
 
@@ -92,11 +92,14 @@ test("committed manifest is identities only and points at a git-ignored path", (
 test("staging gate is fail-closed: public-host predicate AND explicit flag; module loads only inside it", () => {
   const app = fs.readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   // The predicate is proven false for public hosts (incl. *.github.io) in tests/ac_p0_12_runner.test.mjs.
-  assert.match(app, /const NETWORK_EVIDENCE_ENABLED = isLoopbackOrPrivateLanHost\(window\.location\.hostname\) && new URLSearchParams\(window\.location\.search\)\.get\("networkEvidence"\) === "1";/);
+  assert.match(app, /const NETWORK_EVIDENCE_STAGING = isLoopbackOrPrivateLanHost\(window\.location\.hostname\) && \(NETWORK_EVIDENCE_QUERY === "1" \|\| NETWORK_EVIDENCE_QUERY === "public"\);/);
+  assert.match(app, /const NETWORK_EVIDENCE_ENABLED = NETWORK_EVIDENCE_PUBLIC_ACTIVATED \|\| NETWORK_EVIDENCE_STAGING;/);
+  // Production activation is a separate owner decision: it ships OFF.
+  assert.match(app, /const NETWORK_EVIDENCE_PUBLIC_ACTIVATED = false;/);
   const imports = [...app.matchAll(/network-evidence-view\.js/g)];
   assert.equal(imports.length, 1, "one dynamic import of the view");
   assert.match(app, /if \(NETWORK_EVIDENCE_ENABLED\) \{\s*import\(moduleUrl\("network-evidence-view\.js"/);
-  assert.match(app, /function networkEvidenceKeepFlag\(url\) \{\s*if \(!NETWORK_EVIDENCE_ENABLED\) return url;/);
+  assert.match(app, /function networkEvidenceKeepFlag\(url\) \{\s*if \(!NETWORK_EVIDENCE_STAGING\) return url;/);
   const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.doesNotMatch(html, /network-evidence/, "nothing in the static page");
 });
@@ -152,4 +155,44 @@ test("every locally built area validates and matches its manifest fingerprint", 
   });
   const rows = compareAreas(artifacts, 500);
   for (const row of rows) assert.equal(row.origins_total, row.origins_evaluable + row.origins_not_evaluable, row.area.id);
+});
+
+test("public release: the committed summary is aggregate-only, matches its manifest fingerprint and partitions every pair", () => {
+  const bytes = fs.readFileSync(new URL("../data/network/summary_1b.json", import.meta.url));
+  const manifest = JSON.parse(fs.readFileSync(new URL("../data/network/manifest.json", import.meta.url), "utf8"));
+  const sha = createHash("sha256").update(bytes).digest("hex");
+  assert.equal(manifest.summary.sha256, sha);
+  const summary = validateSummary(JSON.parse(bytes.toString("utf8")));
+  assert.deepEqual(summary.areas.map((a) => a.area.code), ["113", "174", "052", "115", "045"]);
+  let pairs = 0;
+  for (const t of [300, 500, 800]) {
+    for (const row of compareAggregates(summary.areas, t)) {
+      pairs += 1;
+      assert.equal(row.in_both + row.gap + row.outside, row.origins_evaluable, `${row.area.code} ${t}`);
+      assert.equal(row.gap_robust + row.gap_sensitive, row.gap);
+    }
+  }
+  assert.equal(pairs, 15);
+  const lista = compareAggregates(summary.areas, 500).find((r) => r.area.code === "045");
+  assert.equal(lista.representation, "SEPARATE_PAVEMENTS");
+  assert.equal(lista.representation_differs, true);
+  const tampered = JSON.parse(bytes.toString("utf8"));
+  tampered.areas[0].portals = [];
+  assert.throws(() => validateSummary(tampered), /per-record/);
+});
+
+test("public release: the aggregate dossier re-derives from the summary and refuses a wrong fingerprint", () => {
+  const bytes = fs.readFileSync(new URL("../data/network/summary_1b.json", import.meta.url));
+  const summary = JSON.parse(bytes.toString("utf8"));
+  const sha = createHash("sha256").update(bytes).digest("hex");
+  const dossier = buildAggregateDossier({ summary, summarySha256: sha, areaId: "BARRIO:174", thresholdM: 300, exportedAt: "2026-11-29T00:00:00Z" });
+  assert.equal(dossier.result.area.code, "174");
+  assert.equal(dossier.comparison.rows.length, 5);
+  assert.match(dossier.municipal_indicator_note, /not a municipal standard/);
+  assert.ok(dossier.limits.some((l) => /not residents/.test(l)));
+  assert.deepEqual(verifyAggregateDossier(dossier, summary, sha), { ok: true, problems: [] });
+  assert.equal(verifyAggregateDossier(dossier, summary, "0".repeat(64)).ok, false);
+  const forged = clone(dossier); forged.result.gap += 1;
+  assert.equal(verifyAggregateDossier(forged, summary, sha).ok, false);
+  assert.deepEqual([gapShareClass(19.99), gapShareClass(20), gapShareClass(30), gapShareClass(null)], ["LOW", "MID", "HIGH", null]);
 });

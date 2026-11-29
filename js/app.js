@@ -3031,20 +3031,32 @@ const P0A_ENABLED = isLoopbackOrPrivateLanHost(window.location.hostname) && new 
 // modules are never fetched and nothing is added to the DOM. The flag is not a
 // licence control: the per-portal artifact is kept out of the repository and the
 // deployment (git-ignored data/network/local/), which is what keeps it unpublished.
-const NETWORK_EVIDENCE_ENABLED = isLoopbackOrPrivateLanHost(window.location.hostname) && new URLSearchParams(window.location.search).get("networkEvidence") === "1";
-const NETWORK_EVIDENCE_MODULE_VERSION = "20261129-net-ev-1a";
+//
+// PUBLIC ACTIVATION (Fase 1C). The public release is aggregate-only: published
+// per-barrio statistics on the official barrio geometry, never per-portal data.
+// It ships OFF. Turning it on for every visitor is a separate, explicit owner
+// decision made by flipping this one constant (tests/network_evidence.test.mjs
+// pins it to false until that decision is recorded).
+const NETWORK_EVIDENCE_PUBLIC_ACTIVATED = false;
+const NETWORK_EVIDENCE_QUERY = new URLSearchParams(window.location.search).get("networkEvidence");
+// Local staging only: "1" = per-portal staging (local artifacts); "public" =
+// preview of exactly what the public release shows (aggregates only).
+const NETWORK_EVIDENCE_STAGING = isLoopbackOrPrivateLanHost(window.location.hostname) && (NETWORK_EVIDENCE_QUERY === "1" || NETWORK_EVIDENCE_QUERY === "public");
+const NETWORK_EVIDENCE_ENABLED = NETWORK_EVIDENCE_PUBLIC_ACTIVATED || NETWORK_EVIDENCE_STAGING;
+const NETWORK_EVIDENCE_MODE = NETWORK_EVIDENCE_STAGING && NETWORK_EVIDENCE_QUERY === "1" ? "local" : "public";
+const NETWORK_EVIDENCE_MODULE_VERSION = "20261129-net-ev-1c";
 // Keep the staging flag in the ADDRESS BAR across K11's canonical rewrites so a
-// reload stays in the same staging session. Only when the gate is already ON
-// (so never on a public host); the copied share link never carries it.
+// reload stays in the same staging session. Only for local staging (never on a
+// public host); the copied share link never carries it.
 function networkEvidenceKeepFlag(url) {
-  if (!NETWORK_EVIDENCE_ENABLED) return url;
+  if (!NETWORK_EVIDENCE_STAGING) return url;
   const next = new URL(url);
-  next.searchParams.set("networkEvidence", "1");
+  next.searchParams.set("networkEvidence", NETWORK_EVIDENCE_QUERY);
   return next.href;
 }
 if (NETWORK_EVIDENCE_ENABLED) {
   import(moduleUrl("network-evidence-view.js", NETWORK_EVIDENCE_MODULE_VERSION)).then((module) => {
-    window.__NETWORK_EVIDENCE__ = module.mountNetworkEvidence({ map, L, getDeploymentCommit: histDeploymentCommit });
+    window.__NETWORK_EVIDENCE__ = module.mountNetworkEvidence({ map, L, getDeploymentCommit: histDeploymentCommit, mode: NETWORK_EVIDENCE_MODE });
   }).catch((error) => console.error("network evidence failed to load", error));
 }
 

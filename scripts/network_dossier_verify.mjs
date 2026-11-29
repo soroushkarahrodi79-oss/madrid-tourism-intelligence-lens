@@ -4,7 +4,7 @@
 // dossier is what js/network-evidence.js computes from that artifact.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { verifyNetworkDossier } from "../js/network-evidence.js";
+import { AGGREGATE_DOSSIER_SCHEMA, verifyAggregateDossier, verifyNetworkDossier } from "../js/network-evidence.js";
 
 const [dossierPath, artifactArg] = process.argv.slice(2);
 if (!dossierPath) {
@@ -15,6 +15,7 @@ const dossier = JSON.parse(fs.readFileSync(dossierPath, "utf8"));
 const artifactPath = artifactArg || dossier.verification.artifacts[0].path;
 const bytes = fs.readFileSync(artifactPath);
 const sha = createHash("sha256").update(bytes).digest("hex");
-const result = verifyNetworkDossier(dossier, JSON.parse(bytes.toString("utf8")), sha);
+const verify = dossier.schema === AGGREGATE_DOSSIER_SCHEMA ? verifyAggregateDossier : verifyNetworkDossier;
+const result = verify(dossier, JSON.parse(bytes.toString("utf8")), sha);
 console.log(JSON.stringify({ artifact: artifactPath, sha256: sha, ...result }, null, 2));
 process.exit(result.ok ? 0 : 1);
