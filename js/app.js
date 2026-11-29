@@ -3025,6 +3025,29 @@ const haloRegressionLocal = isLoopbackOrPrivateLanHost(window.location.hostname)
 // activating P0-a for real users remains a separate, explicit owner decision.
 const P0A_ENABLED = isLoopbackOrPrivateLanHost(window.location.hostname) && new URLSearchParams(window.location.search).get("p0aStaging") === "1";
 
+// NETWORK EVIDENCE STAGING GATE (Fase 1A, docs/NETWORK_EVIDENCE_V1.md). OFF by
+// default everywhere. ON needs the same loopback/private-LAN host predicate as
+// P0-a AND ?networkEvidence=1, so no public host can activate it. When OFF the
+// modules are never fetched and nothing is added to the DOM. The flag is not a
+// licence control: the per-portal artifact is kept out of the repository and the
+// deployment (git-ignored data/network/local/), which is what keeps it unpublished.
+const NETWORK_EVIDENCE_ENABLED = isLoopbackOrPrivateLanHost(window.location.hostname) && new URLSearchParams(window.location.search).get("networkEvidence") === "1";
+const NETWORK_EVIDENCE_MODULE_VERSION = "20261129-net-ev-1a";
+// Keep the staging flag in the ADDRESS BAR across K11's canonical rewrites so a
+// reload stays in the same staging session. Only when the gate is already ON
+// (so never on a public host); the copied share link never carries it.
+function networkEvidenceKeepFlag(url) {
+  if (!NETWORK_EVIDENCE_ENABLED) return url;
+  const next = new URL(url);
+  next.searchParams.set("networkEvidence", "1");
+  return next.href;
+}
+if (NETWORK_EVIDENCE_ENABLED) {
+  import(moduleUrl("network-evidence-view.js", NETWORK_EVIDENCE_MODULE_VERSION)).then((module) => {
+    window.__NETWORK_EVIDENCE__ = module.mountNetworkEvidence({ map, L, getDeploymentCommit: histDeploymentCommit });
+  }).catch((error) => console.error("network evidence failed to load", error));
+}
+
 if (haloRegressionRequested && haloRegressionLocal) {
   window.__HALO_REGRESSION__ = Object.freeze({
     fixture: Object.freeze({
@@ -10482,7 +10505,7 @@ function k11ScheduleUrlCommit() {
 function k11CommitUrlState() {
   if (k11.suppress) return;
   try {
-    const url = buildShareUrl(window.location.href, k11CurrentState());
+    const url = networkEvidenceKeepFlag(buildShareUrl(window.location.href, k11CurrentState()));
     // An unchanged URL is not written. Chromium treats every replaceState as a
     // same-document navigation, and one landing while a Back traversal is still
     // pending cancels it — so a redundant write after load (e.g. on a refreshed
@@ -10521,7 +10544,7 @@ async function k11CopyShareLink() {
     return false;
   }
   const url = buildShareUrl(window.location.href, linkState);
-  try { window.history.replaceState(window.history.state, "", url); } catch (error) { /* non-fatal */ }
+  try { window.history.replaceState(window.history.state, "", networkEvidenceKeepFlag(url)); } catch (error) { /* non-fatal */ }
   let ok = false;
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(url); ok = true; }
