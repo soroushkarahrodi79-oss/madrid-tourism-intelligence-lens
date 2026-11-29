@@ -58,6 +58,14 @@ const NL_COMMAND_REASON = Object.freeze({
   CONTRADICTORY_PARAMETERS: "CONTRADICTORY_PARAMETERS",
   COMPARE_KIND_UNSPECIFIED: "COMPARE_KIND_UNSPECIFIED",
   INVALID_COMMAND: "INVALID_COMMAND",
+  UNKNOWN_LAYER: "UNKNOWN_LAYER",
+  UNKNOWN_BASEMAP: "UNKNOWN_BASEMAP",
+  LENS_A_ALWAYS_ON: "LENS_A_ALWAYS_ON",
+  AMBIGUOUS_COORDINATES: "AMBIGUOUS_COORDINATES",
+  INVALID_COORDINATES_FORMAT: "INVALID_COORDINATES_FORMAT",
+  COORDINATES_ORDER: "COORDINATES_ORDER",
+  COORDINATES_OUT_OF_BOUNDS: "COORDINATES_OUT_OF_BOUNDS",
+  UNDO_NOT_AVAILABLE: "UNDO_NOT_AVAILABLE",
 });
 
 // ------------------------------------------------------------------ text helpers
@@ -261,6 +269,138 @@ const NL_RADIUS_ALLOWED = new Set(["a", "al", "to", "en", "at", "de", "del", "of
 
 const NL_COMPARE_VERB = /^(?:compara|comparar|comparame|comparen|contrasta|contrastar|compare|comparing)\s+(.+)$/;
 const NL_BOUNDARY_WORDS = /\b(?:distritos|barrios|ambitos|districts|neighbou?rhoods|limites|boundaries|areas administrativas|administrative|poblacion|population|hoteles|hotels)\b/;
+
+// ------------------------------------------------------------------ cartographic controls (version 2)
+//
+// A CLOSED vocabulary for controls that already exist. Layer words map only to the ten
+// catalog ids; a word that is not listed never becomes a layer.
+
+const NL_LAYER_WORDS = Object.freeze({
+  museum: ["museo", "museos", "museum", "museums"],
+  stay: ["hoteles", "alojamientos", "alojamiento", "hoteles y alojamientos", "hotels", "stays", "accommodation", "hotels and stays", "hotels & stays"],
+  bike: ["bicimad", "estaciones de bicimad", "bicimad stations"],
+  rail: ["metro", "cercanias", "metro y cercanias", "metro & cercanias", "metro and cercanias", "estaciones de metro", "estaciones de cercanias", "metro stations", "rail", "rail stations"],
+  info: ["informacion turistica", "oficinas de turismo", "puntos de informacion turistica", "tourist info", "tourist information"],
+  licences: ["licencias", "licencias urbanisticas", "licences", "licenses", "urban licences", "urban licenses", "granted urban licences"],
+  pedestrian: ["peatones", "contadores peatonales", "aforos peatonales", "pedestrians", "pedestrian counters"],
+  park: ["parques", "parques principales", "parks", "principal parks"],
+  hospitality: ["hosteleria", "contexto de hosteleria", "hosteleria y actividad comercial", "hospitality", "hospitality context"],
+  heat: ["hati", "piloto termico", "capa termica", "thermal pilot", "hati thermal pilot"],
+});
+
+const NL_MODE_WORDS = Object.freeze({ lugar: "PLACE", place: "PLACE", comparacion: "COMPARE", comparar: "COMPARE", compare: "COMPARE", comparison: "COMPARE", ciudad: "CITY", city: "CITY" });
+const NL_BASEMAP_WORDS = Object.freeze({
+  satelite: "satellite", satellite: "satellite",
+  calles: "light", callejero: "light", claro: "light", street: "light", streets: "light", light: "light",
+  oscuro: "dark", dark: "dark",
+});
+
+const NL_LAYER_ON = "activa|activar|muestra|mostrar|muestrame|ensename|enciende|encender|ver|visualiza|pon|anade|show me|show|display|enable|turn on|switch on|view|add";
+const NL_LAYER_OFF = "oculta|ocultar|desactiva|desactivar|apaga|apagar|quita|quitar|esconde|esconder|hide|disable|turn off|switch off|remove";
+const NL_LAYER_COMMAND = new RegExp("^(" + NL_LAYER_ON + "|" + NL_LAYER_OFF + ")\\s+(.+)$");
+const NL_LAYER_OFF_VERB = new RegExp("^(?:" + NL_LAYER_OFF + ")$");
+const NL_LAYER_PREFIX = /^(?:(?:el|la|los|las|the)\s+)?(?:(capas?|layer)\s+(?:(?:de|del|of)\s+)?)?(?:(?:el|la|los|las|the)\s+)?/;
+const NL_LAYER_SUFFIX = /\s+layers?$/;
+
+const NL_MODE_COMMAND = /^(?:cambia|cambiar|pasa|pasar|activa|activar|vuelve|volver|ve|entra|switch back|switch|change|go back|go|return|enter|activate|set)\s+(?:(?:al|a|en|to|into)\s+)?(?:(?:el|the)\s+)?(?:modo\s+(?:de\s+)?([a-z]+)|([a-z]+)\s+mode)$/;
+const NL_BASEMAP_COMMAND = /^(?:cambia|cambiar|pon|poner|usa|usar|activa|activar|muestra|mostrar|switch|change|use|set|show)\s+(?:(?:al|a|el|to|the)\s+)*(?:(?:mapa base|mapa de fondo|mapa|base map|basemap)(?:\s+(?:de\s+)?(.+?))?|(.+?)\s+(?:base map|basemap|map))$/;
+const NL_BASEMAP_EXPLICIT = /\b(?:mapa base|mapa de fondo|base map|basemap)\b/;
+const NL_LENS_ON = /^(?:activa|activar|habilita|habilitar|enciende|enable|activate|turn on|switch on)\s+(?:(?:la|the)\s+)?(?:lens|lente)[\s-]+([ab])$/;
+const NL_LENS_OFF = /^(?:desactiva|desactivar|deshabilita|apaga|quita|disable|deactivate|turn off|switch off|remove)\s+(?:(?:la|the)\s+)?(?:lens|lente)[\s-]+([ab])$/;
+const NL_LENS_SELECT = /^(?:selecciona|seleccionar|elige|select|choose|switch to|cambia a)\s+(?:(?:la|the)\s+)?(?:lens|lente)[\s-]+([ab])$/;
+const NL_UNDO = /^(?:deshaz|deshacer|undo)(?:\s.*)?$/;
+const NL_ENGLISH_VERB = /^(?:show|display|enable|turn|switch|view|add|hide|disable|remove|change|go|return|enter|activate|set|use|select|choose|deactivate|undo)\b/;
+
+// A command with no place to resolve: validated by the contract, then ready.
+function nlReady(language, command) {
+  const validated = nlValidate(command);
+  if (!validated.ok) return nlReject(NL_COMMAND_REASON.INVALID_COMMAND, { language, contractError: validated.error });
+  const draft = { language, action: command.action, places: [], sides: {}, needsKind: false };
+  return Object.freeze({ language, action: command.action, draft, status: NL_COMMAND_STATUS.READY, command: validated.command });
+}
+
+// -> a result, or null when the text is not a cartographic control (it then goes on to
+// the version-1 grammar, so "Muéstrame Barajas" stays a navigation).
+function nlParseCartographic(t) {
+  const language = NL_ENGLISH_VERB.test(t) ? "en" : "es";
+  const carto = (command) => nlReady(language, { version: 2, ...command });
+  if (NL_UNDO.test(t)) return nlReject(NL_COMMAND_REASON.UNDO_NOT_AVAILABLE, { language });
+
+  let m = NL_LENS_ON.exec(t);
+  if (m) return carto(m[1] === "b" ? { action: "set_lens_b", enabled: true } : { action: "select_lens", lens: "A" });
+  m = NL_LENS_OFF.exec(t);
+  if (m) return m[1] === "b" ? carto({ action: "set_lens_b", enabled: false }) : nlReject(NL_COMMAND_REASON.LENS_A_ALWAYS_ON, { language });
+  m = NL_LENS_SELECT.exec(t);
+  if (m) return carto({ action: "select_lens", lens: m[1].toUpperCase() });
+
+  m = NL_MODE_COMMAND.exec(t);
+  if (m) {
+    const word = m[1] || m[2];
+    return Object.prototype.hasOwnProperty.call(NL_MODE_WORDS, word)
+      ? carto({ action: "set_mode", mode: NL_MODE_WORDS[word] })
+      : nlReject(NL_COMMAND_REASON.UNSUPPORTED_INSTRUCTION, { language });
+  }
+
+  m = NL_BASEMAP_COMMAND.exec(t);
+  if (m) {
+    const word = (m[1] || m[2] || "").replace(/^(?:el|la|the)\s+/, "");
+    if (Object.prototype.hasOwnProperty.call(NL_BASEMAP_WORDS, word)) return carto({ action: "set_basemap", basemap: NL_BASEMAP_WORDS[word] });
+    // "mapa base X" names a base map that does not exist; "centra el mapa en X" goes on.
+    if (NL_BASEMAP_EXPLICIT.test(t)) return nlReject(NL_COMMAND_REASON.UNKNOWN_BASEMAP, { language });
+  }
+
+  m = NL_LAYER_COMMAND.exec(t);
+  if (m) {
+    const prefix = NL_LAYER_PREFIX.exec(m[2]);
+    let object = m[2].slice(prefix[0].length);
+    const explicit = Boolean(prefix[1]) || NL_LAYER_SUFFIX.test(object);
+    object = object.replace(NL_LAYER_SUFFIX, "");
+    const layer = Object.keys(NL_LAYER_WORDS).find((id) => NL_LAYER_WORDS[id].includes(object));
+    if (layer) return carto({ action: "set_layer", layer, visible: !NL_LAYER_OFF_VERB.test(m[1]) });
+    if (explicit) return nlReject(NL_COMMAND_REASON.UNKNOWN_LAYER, { language });
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------ coordinates
+//
+// "latitude, longitude" in decimal degrees with a decimal POINT, in that order. Read from
+// the text before sentence punctuation is stripped, so separators are not lost. Nothing is
+// reordered or reinterpreted: a decimal comma is ambiguous, a swapped pair is refused.
+// Recognised only when the object starts with a number or the word "coordinates" is used.
+const NL_COORD_WORD = /^(?:(?:las|the)\s+)?(?:coordenadas|coordinates)\b\s*:?\s*/;
+const NL_COORD_NUMERIC = /^[-+(]?\s*\d/;
+const NL_COORD_NAV = new RegExp("^(?:" + NL_NAV_VERBS + ")\\s+(?:(?:a|al|to|en|at)\\s+)?(.+)$");
+const NL_COORD_LENS = new RegExp("^(?:" + NL_LOC_VERBS + ")\\s+(?:(?:el|la|the)\\s+)?" + NL_LENS + "\\s+(?:en|a|al|to|in|at|on)\\s+(.+)$");
+const NL_COORD_PAIR = /^\(?\s*([-+]?\d{1,3}\.\d+)\s*(?:[,;]\s*|\s+)([-+]?\d{1,3}\.\d+)\s*\)?$/;
+
+function nlParseCoordinates(raw) {
+  let text = nlFold(raw).replace(/[‐-―−]/g, "-").replace(/[¿¡?!]/g, " ").replace(/\.+$/, "").replace(/\s+/g, " ").trim();
+  text = nlStripCourtesy(text);
+  const lensMatch = NL_COORD_LENS.exec(text);
+  const navMatch = lensMatch ? null : NL_COORD_NAV.exec(text);
+  if (!lensMatch && !navMatch) return null;
+  let tail = (lensMatch ? lensMatch[2] : navMatch[1]).trim();
+  const worded = NL_COORD_WORD.test(tail);
+  tail = tail.replace(NL_COORD_WORD, "");
+  if (!worded && !NL_COORD_NUMERIC.test(tail)) return null;
+  // A radius is not a coordinate pair ("pon lens a a 800 metros" stays what it was).
+  if (nlFindRadii(tail).found.length) return null;
+  const language = /^(?:go|show|take|navigate|zoom|pan|center|centre|focus|view|display|set|move|place|put|position|locate|shift|relocate)\b/.test(text) ? "en" : "es";
+  const pair = NL_COORD_PAIR.exec(tail);
+  if (!pair) return nlReject(/\d,\d/.test(tail) ? NL_COMMAND_REASON.AMBIGUOUS_COORDINATES : NL_COMMAND_REASON.INVALID_COORDINATES_FORMAT, { language });
+  const lat = Number(pair[1]);
+  const lon = Number(pair[2]);
+  const command = lensMatch
+    ? { version: 1, action: "set_lens_location", lens: lensMatch[1].toUpperCase(), location: { type: "coordinates", lat, lon } }
+    : { version: 1, action: "navigate_to_location", location: { type: "coordinates", lat, lon } };
+  const validated = nlValidate(command);
+  if (!validated.ok && validated.error.code === "COORDINATES_OUT_OF_BOUNDS") {
+    const swapped = nlValidate({ ...command, location: { type: "coordinates", lat: lon, lon: lat } }).ok;
+    return nlReject(swapped ? NL_COMMAND_REASON.COORDINATES_ORDER : NL_COMMAND_REASON.COORDINATES_OUT_OF_BOUNDS, { language });
+  }
+  return nlReady(language, command);
+}
 
 // ------------------------------------------------------------------ drafts
 
@@ -468,6 +608,12 @@ function parseNaturalCommand(text, options) {
   const compare = NL_COMPARE_VERB.exec(t);
   if (compare) return nlParseCompare(compare[1], search);
 
+  const coordinates = nlParseCoordinates(text);
+  if (coordinates) return coordinates;
+
+  const cartographic = nlParseCartographic(t);
+  if (cartographic) return cartographic;
+
   if (NL_RADIUS_WORD.test(t)) return nlParseRadiusIntent(t);
 
   const location = NL_LOC.exec(t);
@@ -547,6 +693,11 @@ function describeNaturalCommandPlan(plan) {
     return { lens: which, area: area ? { id: area.id, type: area.type, name: area.name } : null, radiusM: plan.target.lenses[which].radiusM };
   };
   const common = { action: plan.action, notes: [...plan.notes], changed: plan.changed };
+  if (plan.before) return { ...common, kind: "carto", command: plan.command, before: plan.before, target: plan.target };
+  // A typed coordinate has no official area; the preview states the pair itself.
+  const point = plan.command.location && plan.command.location.type === "coordinates" ? { lat: plan.command.location.lat, lon: plan.command.location.lon } : null;
+  if (point && plan.action === "navigate_to_location") return { ...common, kind: "camera", location: null, point };
+  if (point) return { ...common, kind: "lens", point, rows: [lensRow(plan.command.lens)], mode: plan.target.mode };
   if (plan.action === "navigate_to_location") return { ...common, kind: "camera", location: plan.resolved.location };
   if (plan.action === "set_lens_location") return { ...common, kind: "lens", rows: [lensRow(plan.command.lens)], mode: plan.target.mode };
   if (plan.action === "set_lens_radius") return { ...common, kind: "lens", rows: [{ lens: plan.command.lens, area: null, radiusM: plan.command.radiusM }], mode: plan.target.mode };
@@ -558,7 +709,7 @@ function describeNaturalCommandPlan(plan) {
 function naturalCommandFingerprint(prepared) {
   if (!prepared || !prepared.ok) return "error:" + (prepared && prepared.error ? prepared.error.code + ":" + (prepared.error.field || "") : "none");
   const plan = prepared.plan;
-  return JSON.stringify({ command: plan.command, changed: plan.changed, notes: plan.notes, resolved: plan.resolved, target: plan.target });
+  return JSON.stringify({ command: plan.command, changed: plan.changed, notes: plan.notes, resolved: plan.resolved, before: plan.before, target: plan.target });
 }
 
 if (typeof module !== "undefined" && module.exports) {

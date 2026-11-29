@@ -85,6 +85,49 @@ Rejected:
 | `location: { "type": "coordinates", "lat": 0, "lon": 0 }` | `COORDINATES_OUT_OF_BOUNDS` |
 | `set_lens_radius` on `"B"` in PLACE | `LENS_B_NOT_ENABLED` |
 
+## 2b. Cartographic controls (`version: 2`, Command 2.0 Gate 2)
+
+A separate protocol version. A `version: 1` command means exactly what it did before; each
+action belongs to one version, and the wrong pairing is `UNSUPPORTED_VERSION`.
+
+| `action` | Fields | Manual equivalent |
+|---|---|---|
+| `set_mode` | `mode`: `PLACE` \| `COMPARE` \| `CITY` | Mode buttons (`js/modes.js` transition rules) |
+| `set_lens_b` | `enabled`: boolean | On: "+ Enable Lens B" (opens COMPARE). Off: leaving COMPARE, to PLACE |
+| `select_lens` | `lens`: `A` \| `B` | Lens A / Lens B buttons |
+| `set_layer` | `layer`, `visible` | The rail switch's own click. `layer` is one of `EVIDENCE_URL_LAYERS`: `museum info stay bike rail pedestrian park heat hospitality licences` |
+| `set_basemap` | `basemap`: `light` \| `satellite` \| `dark` | The base-map selector's own change, with its fallback and attribution |
+
+Preconditions and refusals:
+
+- Historical imagery comparison active: every command is `HISTORICAL_COMPARISON_ACTIVE`.
+- A polygon draft or vertex edit: mode and Lens commands are `GEOMETRY_EDIT_IN_PROGRESS`.
+  Confirmed polygons are kept (`DRAWN_SHAPES_KEPT`).
+- `select_lens`: `MODE_NOT_SUPPORTED` in CITY, `LENS_B_NOT_ENABLED`, `COMPARE_SCOPE_AMBITO`.
+- `set_layer`: showing needs data (`LAYER_UNAVAILABLE`, or `LAYER_NOT_READY` while loading);
+  hiding is always possible. Visibility and data availability are distinct: a hidden layer is
+  not unloaded, and a first show of the licence register loads it (`LAYER_LOADS_DATA`).
+- New structure codes: `INVALID_MODE`, `INVALID_LAYER`, `INVALID_BASEMAP`.
+
+The plan carries `before` and `target`, and both are in the preview fingerprint, so a change by
+hand after the preview requires renewed confirmation. Side-effect notes: `LENS_B_WILL_BE_ENABLED`,
+`LENS_B_WILL_BE_DISABLED`, `LEAVES_COMPARE_MODE`, `METRIC_FOCUS_CLEARED`, `BASELINE_DISCARDED`,
+`AMBITO_COMPARISON_HIDDEN`, `PLANNING_EXPLORER_CLEARED`, `DRAWN_SHAPES_KEPT`,
+`LAYER_DISPLAY_ONLY`, `LAYER_CONTEXT_ONLY`, `LAYER_RAIL_INCLUDES_CERCANIAS`,
+`LAYER_HATI_RESEARCH`, `LAYER_PEDESTRIAN_READING`, `LAYER_LICENCE_REGISTER`,
+`LAYER_LOADS_DATA`, `BASEMAP_DISPLAY_ONLY`, `BASEMAP_SERVES_OSM`, `PNOA_COVERS_BASEMAP`.
+
+Execution is verified (mode, Lens state, switch state or selected base map) and rolled back on
+fault. For a mode change the snapshot also restores the locked comparison metric; if the
+planning-explorer selection was cleared and cannot be restored, `rolledBack` is `false`.
+
+**Undo is HOLD.** No `undo` command exists. The pre-execution snapshot is enough for fault
+rollback inside one synchronous call, not for a later user-initiated undo: it would have to
+prove that nothing changed by hand since (polygons and drafts, a newly captured
+radius-sensitivity baseline, metric focus, explorer and ámbito selections, layers, camera),
+and it cannot restore the explorer selection a mode change clears. Restoring it could
+overwrite later manual work.
+
 ## 3. Integration architecture
 
 ```
@@ -199,7 +242,9 @@ Execution: `EXECUTION_FAILED`, `EXECUTION_STATE_MISMATCH`.
 
 - Polygons cannot be created, moved or resized by command; Lenses holding one
   refuse location/radius commands.
-- No command switches comparison scope, layers, language, PNOA or export.
+- No command switches comparison scope, language, PNOA, historical imagery or export.
+- No undo (see §2b).
+- `set_layer` cannot separate Metro from Cercanías: they are one layer.
 - Area commands need the geographic-search module and indices loaded
   (`GEOGRAPHY_NOT_READY` otherwise; nothing is queued).
 - Rollback restores mode, Lens B state, centres, radii, active Lens and a

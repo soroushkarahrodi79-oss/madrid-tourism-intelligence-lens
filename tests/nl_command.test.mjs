@@ -80,7 +80,7 @@ test("A. intent recognition — unsupported instructions abstain without a comma
     ["¿Cuántos hoteles hay en Barajas?", R.UNSUPPORTED_INSTRUCTION],
     ["What is the best district to open a hotel?", R.UNSUPPORTED_INSTRUCTION],
     ["borra todo", R.UNSUPPORTED_INSTRUCTION],
-    ["activa la capa de licencias", R.UNSUPPORTED_INSTRUCTION],
+    ["activa el análisis de licencias", R.UNSUPPORTED_INSTRUCTION],
     ["exporta el informe", R.UNSUPPORTED_INSTRUCTION],
     ["Ve a Barajas y coloca Lens A en Hortaleza", R.UNSUPPORTED_INSTRUCTION], // a compound instruction is never split
     ["Coloca Lens A en Chamartín con radio 500 metros", R.UNSUPPORTED_INSTRUCTION],
@@ -505,4 +505,87 @@ test("Gate 5: spoken Spanish measures — closed unambiguous forms only, exact c
   assert.equal(parse("Quiero ir a Hortaleza").status, ST.READY);
   assert.equal(parse("Enséñame Chamartín").status, ST.READY);
   assert.equal(parse("Mueve la lente B a Hortaleza").status, ST.READY);
+});
+
+// ------------------------------------------------------------------ cartographic controls (version 2)
+
+const v2 = (action, fields) => ({ version: 2, action, ...fields });
+const point = { type: "coordinates", lat: 40.4168, lon: -3.7038 };
+
+test("G. cartographic controls: Spanish and English parse to the declared version-2 commands", () => {
+  const corpus = [
+    ["Cambia al modo ciudad.", v2("set_mode", { mode: "CITY" })],
+    ["Activa el modo comparación", v2("set_mode", { mode: "COMPARE" })],
+    ["Vuelve al modo lugar", v2("set_mode", { mode: "PLACE" })],
+    ["Switch to city mode", v2("set_mode", { mode: "CITY" })],
+    ["Go back to place mode", v2("set_mode", { mode: "PLACE" })],
+    ["Activa la lente B", v2("set_lens_b", { enabled: true })],
+    ["Desactiva la lente B", v2("set_lens_b", { enabled: false })],
+    ["Enable Lens B", v2("set_lens_b", { enabled: true })],
+    ["Selecciona la lente A", v2("select_lens", { lens: "A" })],
+    ["Select Lens B", v2("select_lens", { lens: "B" })],
+    ["Activa la lente A", v2("select_lens", { lens: "A" })],
+    ["Activa la capa de BiciMAD", v2("set_layer", { layer: "bike", visible: true })],
+    ["Oculta la capa de museos", v2("set_layer", { layer: "museum", visible: false })],
+    ["Muestra las estaciones de metro", v2("set_layer", { layer: "rail", visible: true })],
+    ["Show the BiciMAD layer", v2("set_layer", { layer: "bike", visible: true })],
+    ["Hide museums", v2("set_layer", { layer: "museum", visible: false })],
+    ["activa la capa de licencias", v2("set_layer", { layer: "licences", visible: true })],
+    ["Cambia a mapa satélite", v2("set_basemap", { basemap: "satellite" })],
+    ["Cambia al mapa base de calles", v2("set_basemap", { basemap: "light" })],
+    ["Switch to the satellite base map", v2("set_basemap", { basemap: "satellite" })],
+    ["Usa el mapa base oscuro", v2("set_basemap", { basemap: "dark" })],
+  ];
+  for (const [text, command] of corpus) {
+    const result = parse(text);
+    assert.equal(result.status, ST.READY, `${text} -> ${result.status} ${result.reason}`);
+    assert.deepEqual(result.command, command, text);
+  }
+});
+
+test("G. typed coordinates are used exactly, in latitude-longitude order, as version-1 commands", () => {
+  const nav = { version: 1, action: "navigate_to_location", location: point };
+  const lens = { version: 1, action: "set_lens_location", lens: "A", location: point };
+  for (const [text, command] of [
+    ["Ve a las coordenadas 40.4168, -3.7038", nav],
+    ["Go to coordinates 40.4168, -3.7038", nav],
+    ["ve a 40.4168 -3.7038.", nav],
+    ["Ve a las coordenadas 40.4168; −3.7038", nav],
+    ["Sitúa la lente A en 40.4168, -3.7038", lens],
+    ["Set Lens A to 40.4168, -3.7038", lens],
+  ]) assert.deepEqual(parse(text).command, command, text);
+});
+
+test("G. ambiguous, swapped, out-of-window and unknown cartographic input is refused without a command", () => {
+  for (const [text, reason] of [
+    ["ve a -3.7038, 40.4168", R.COORDINATES_ORDER],
+    ["ve a 40,4168, -3,7038", R.AMBIGUOUS_COORDINATES],
+    ["ve a 40,4168 -3,7038", R.AMBIGUOUS_COORDINATES],
+    ["ve a las coordenadas 40.4168", R.INVALID_COORDINATES_FORMAT],
+    ["ve a las coordenadas 40 -3", R.INVALID_COORDINATES_FORMAT],
+    ["ve a las coordenadas cuarenta", R.INVALID_COORDINATES_FORMAT],
+    ["ve a 40.4168 N, 3.7038 W", R.INVALID_COORDINATES_FORMAT],
+    ["ve a 0.0, 0.0", R.COORDINATES_OUT_OF_BOUNDS],
+    ["ve a 40.4168, 3.7038", R.COORDINATES_OUT_OF_BOUNDS],
+    ["activa la capa de farmacias", R.UNKNOWN_LAYER],
+    ["activa la capa de museos y metro", R.UNKNOWN_LAYER],
+    ["cambia al mapa base topográfico", R.UNKNOWN_BASEMAP],
+    ["cambia al mapa base PNOA", R.UNKNOWN_BASEMAP],
+    ["desactiva la lente A", R.LENS_A_ALWAYS_ON],
+    ["cambia al modo análisis", R.UNSUPPORTED_INSTRUCTION],
+    ["deshaz el último comando", R.UNDO_NOT_AVAILABLE],
+    ["undo", R.UNDO_NOT_AVAILABLE],
+    ["cambia al modo ciudad y oculta los museos", R.UNSUPPORTED_INSTRUCTION],
+  ]) {
+    const result = parse(text);
+    assert.equal(result.status, ST.REJECTED, `${text} -> ${result.status}`);
+    assert.equal(result.reason, reason, text);
+    assert.equal(result.command, undefined, text);
+  }
+});
+
+test("G. the cartographic grammar does not take over navigation sentences", () => {
+  for (const text of ["Muéstrame el distrito de Hortaleza", "Show me the Hortaleza district", "Centra el mapa en Barajas", "Ve a Barajas"]) {
+    assert.equal(parse(text).command?.action, "navigate_to_location", text);
+  }
 });

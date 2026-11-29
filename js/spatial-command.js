@@ -39,6 +39,20 @@ const SPATIAL_COMMAND_ACTIONS = Object.freeze([
   "compare_locations",
 ]);
 
+// Cartographic controls (Command 2.0 Gate 2). A SEPARATE protocol version, so a
+// version-1 command means exactly what it meant before: each action belongs to
+// exactly one version, and the wrong pairing is refused.
+const SPATIAL_COMMAND_CARTO_VERSION = 2;
+const SPATIAL_COMMAND_CARTO_ACTIONS = Object.freeze([
+  "set_mode",
+  "set_lens_b",
+  "select_lens",
+  "set_layer",
+  "set_basemap",
+]);
+// The values of #basemapSelect. PNOA, historical and 3D imagery are not base maps.
+const SPATIAL_COMMAND_BASEMAPS = Object.freeze(["light", "satellite", "dark"]);
+
 const SPATIAL_COMMAND_STATUS = Object.freeze({
   APPLIED: "applied",
   NO_CHANGE: "no_change",
@@ -65,6 +79,9 @@ const SPATIAL_COMMAND_ERROR = Object.freeze({
   RADIUS_OUT_OF_RANGE: "RADIUS_OUT_OF_RANGE",
   RADIUS_OFF_STEP: "RADIUS_OFF_STEP",
   INVALID_ZOOM: "INVALID_ZOOM",
+  INVALID_MODE: "INVALID_MODE",
+  INVALID_LAYER: "INVALID_LAYER",
+  INVALID_BASEMAP: "INVALID_BASEMAP",
   UNSUPPORTED_FIELD_COMBINATION: "UNSUPPORTED_FIELD_COMBINATION",
   // application state
   ZOOM_OUT_OF_RANGE: "ZOOM_OUT_OF_RANGE",
@@ -78,6 +95,8 @@ const SPATIAL_COMMAND_ERROR = Object.freeze({
   HISTORICAL_COMPARISON_ACTIVE: "HISTORICAL_COMPARISON_ACTIVE",
   GEOMETRY_NOT_CIRCLE: "GEOMETRY_NOT_CIRCLE",
   GEOMETRY_EDIT_IN_PROGRESS: "GEOMETRY_EDIT_IN_PROGRESS",
+  LAYER_UNAVAILABLE: "LAYER_UNAVAILABLE",
+  LAYER_NOT_READY: "LAYER_NOT_READY",
   // execution
   EXECUTION_FAILED: "EXECUTION_FAILED",
   EXECUTION_STATE_MISMATCH: "EXECUTION_STATE_MISMATCH",
@@ -96,6 +115,25 @@ const SPATIAL_COMMAND_NOTE = Object.freeze({
   // A moved centre invalidates a captured radius-sensitivity baseline (the app's
   // own rule); the command does not keep or fake it.
   CENTRE_MOVED: "CENTRE_MOVED",
+  // Cartographic side effects, each one something the manual control also does.
+  LENS_B_WILL_BE_ENABLED: "LENS_B_WILL_BE_ENABLED",
+  LENS_B_WILL_BE_DISABLED: "LENS_B_WILL_BE_DISABLED",
+  LEAVES_COMPARE_MODE: "LEAVES_COMPARE_MODE",
+  METRIC_FOCUS_CLEARED: "METRIC_FOCUS_CLEARED",
+  BASELINE_DISCARDED: "BASELINE_DISCARDED",
+  AMBITO_COMPARISON_HIDDEN: "AMBITO_COMPARISON_HIDDEN",
+  PLANNING_EXPLORER_CLEARED: "PLANNING_EXPLORER_CLEARED",
+  DRAWN_SHAPES_KEPT: "DRAWN_SHAPES_KEPT",
+  LAYER_DISPLAY_ONLY: "LAYER_DISPLAY_ONLY",
+  LAYER_CONTEXT_ONLY: "LAYER_CONTEXT_ONLY",
+  LAYER_RAIL_INCLUDES_CERCANIAS: "LAYER_RAIL_INCLUDES_CERCANIAS",
+  LAYER_HATI_RESEARCH: "LAYER_HATI_RESEARCH",
+  LAYER_PEDESTRIAN_READING: "LAYER_PEDESTRIAN_READING",
+  LAYER_LICENCE_REGISTER: "LAYER_LICENCE_REGISTER",
+  LAYER_LOADS_DATA: "LAYER_LOADS_DATA",
+  BASEMAP_DISPLAY_ONLY: "BASEMAP_DISPLAY_ONLY",
+  BASEMAP_SERVES_OSM: "BASEMAP_SERVES_OSM",
+  PNOA_COVERS_BASEMAP: "PNOA_COVERS_BASEMAP",
 });
 
 const SPATIAL_COMMAND_LENSES = Object.freeze(["A", "B"]);
@@ -114,6 +152,9 @@ const SPATIAL_COMMAND_FIT = Object.freeze({ paddingPx: 32, maxZoom: 15 });
 // centre may occupy). In the browser both are classic scripts loaded earlier.
 const SPATIAL_COMMAND_RADIUS = typeof LENS_RADIUS !== "undefined" ? LENS_RADIUS : require("./lens.js").LENS_RADIUS;
 const SPATIAL_COMMAND_BOUNDS = typeof LENS_SPATIAL_BOUNDS !== "undefined" ? LENS_SPATIAL_BOUNDS : require("./evidence-url.js").LENS_SPATIAL_BOUNDS;
+// The layer catalog and the mode list are likewise the app's own.
+const SPATIAL_COMMAND_LAYERS = typeof EVIDENCE_URL_LAYERS !== "undefined" ? EVIDENCE_URL_LAYERS : require("./evidence-url.js").EVIDENCE_URL_LAYERS;
+const SPATIAL_COMMAND_MODES = typeof MODES !== "undefined" ? MODES : require("./modes.js").MODES;
 
 // Exact field sets per action. Anything else is UNKNOWN_FIELD.
 const SPATIAL_COMMAND_FIELDS = Object.freeze({
@@ -121,6 +162,11 @@ const SPATIAL_COMMAND_FIELDS = Object.freeze({
   set_lens_location: Object.freeze({ required: ["version", "action", "lens", "location"], optional: [] }),
   set_lens_radius: Object.freeze({ required: ["version", "action", "lens", "radiusM"], optional: [] }),
   compare_locations: Object.freeze({ required: ["version", "action", "a", "b"], optional: [] }),
+  set_mode: Object.freeze({ required: ["version", "action", "mode"], optional: [] }),
+  set_lens_b: Object.freeze({ required: ["version", "action", "enabled"], optional: [] }),
+  select_lens: Object.freeze({ required: ["version", "action", "lens"], optional: [] }),
+  set_layer: Object.freeze({ required: ["version", "action", "layer", "visible"], optional: [] }),
+  set_basemap: Object.freeze({ required: ["version", "action", "basemap"], optional: [] }),
 });
 const SPATIAL_COMMAND_SIDE_FIELDS = Object.freeze({ required: ["location"], optional: ["radiusM"] });
 const SPATIAL_COMMAND_LOCATION_FIELDS = Object.freeze({
@@ -212,12 +258,16 @@ function validateSpatialCommand(input) {
   if (!spatialCommandIsRecord(input)) return spatialCommandError(SPATIAL_COMMAND_ERROR.INVALID_COMMAND, null);
   if (!spatialCommandOwn(input, "version") || input.version === undefined) return spatialCommandError(SPATIAL_COMMAND_ERROR.MISSING_FIELD, "version");
   if (typeof input.version !== "number") return spatialCommandError(SPATIAL_COMMAND_ERROR.INVALID_TYPE, "version");
-  if (input.version !== SPATIAL_COMMAND_VERSION) return spatialCommandError(SPATIAL_COMMAND_ERROR.UNSUPPORTED_VERSION, "version", { supported: [SPATIAL_COMMAND_VERSION] });
+  const versions = [SPATIAL_COMMAND_VERSION, SPATIAL_COMMAND_CARTO_VERSION];
+  if (!versions.includes(input.version)) return spatialCommandError(SPATIAL_COMMAND_ERROR.UNSUPPORTED_VERSION, "version", { supported: versions });
   if (!spatialCommandOwn(input, "action") || input.action === undefined) return spatialCommandError(SPATIAL_COMMAND_ERROR.MISSING_FIELD, "action");
-  if (typeof input.action !== "string" || !SPATIAL_COMMAND_ACTIONS.includes(input.action)) {
+  const carto = SPATIAL_COMMAND_CARTO_ACTIONS.includes(input.action);
+  if (typeof input.action !== "string" || (!carto && !SPATIAL_COMMAND_ACTIONS.includes(input.action))) {
     return spatialCommandError(SPATIAL_COMMAND_ERROR.UNKNOWN_ACTION, "action");
   }
   const action = input.action;
+  const version = carto ? SPATIAL_COMMAND_CARTO_VERSION : SPATIAL_COMMAND_VERSION;
+  if (input.version !== version) return spatialCommandError(SPATIAL_COMMAND_ERROR.UNSUPPORTED_VERSION, "version", { supported: [version] });
   const fieldError = spatialCommandCheckFields(input, SPATIAL_COMMAND_FIELDS[action], "");
   if (fieldError) return fieldError;
 
@@ -247,6 +297,28 @@ function validateSpatialCommand(input) {
     const radiusError = spatialCommandCheckRadius(input.radiusM, "radiusM");
     if (radiusError) return radiusError;
     return Object.freeze({ ok: true, command: Object.freeze({ version: SPATIAL_COMMAND_VERSION, action, lens: input.lens, radiusM: input.radiusM }) });
+  }
+
+  if (carto) {
+    const accept = (fields) => Object.freeze({ ok: true, command: Object.freeze({ version, action, ...fields }) });
+    if (action === "set_mode") {
+      if (!SPATIAL_COMMAND_MODES.includes(input.mode)) return spatialCommandError(SPATIAL_COMMAND_ERROR.INVALID_MODE, "mode");
+      return accept({ mode: input.mode });
+    }
+    if (action === "set_lens_b") {
+      if (typeof input.enabled !== "boolean") return spatialCommandError(SPATIAL_COMMAND_ERROR.INVALID_TYPE, "enabled");
+      return accept({ enabled: input.enabled });
+    }
+    if (action === "select_lens") {
+      return spatialCommandCheckLens(input.lens, "lens") || accept({ lens: input.lens });
+    }
+    if (action === "set_layer") {
+      if (!SPATIAL_COMMAND_LAYERS.includes(input.layer)) return spatialCommandError(SPATIAL_COMMAND_ERROR.INVALID_LAYER, "layer");
+      if (typeof input.visible !== "boolean") return spatialCommandError(SPATIAL_COMMAND_ERROR.INVALID_TYPE, "visible");
+      return accept({ layer: input.layer, visible: input.visible });
+    }
+    if (!SPATIAL_COMMAND_BASEMAPS.includes(input.basemap)) return spatialCommandError(SPATIAL_COMMAND_ERROR.INVALID_BASEMAP, "basemap");
+    return accept({ basemap: input.basemap });
   }
 
   // compare_locations — BOTH sides are fully validated before anything returns ok.
@@ -281,6 +353,9 @@ function validateSpatialCommand(input) {
 //   lenses             { A: { lat, lon, radiusM, geometry: "CIRCLE"|"POLYGON", editing }, B: {…} }
 //   camera             { lat, lon, zoom }
 //   zoomRange          { min, max }
+//   (version 2) layers { <id>: { visible, availability: "OK"|"UNAVAILABLE"|"NOT_READY",
+//                        loadsOnShow } }, basemap { requested, keyless, pnoa },
+//                      baselineCaptured, metricFocus, planningExplorerSelected, drawnShapes
 //   resolveArea(id) -> { status: "OK", type, name, point: { lat, lon, method } | null,
 //                        bounds: { south, west, north, east } }
 //                    | { status: "NOT_READY" } | { status: "NOT_FOUND" }
@@ -343,6 +418,8 @@ function planSpatialCommand(command, context) {
       target: Object.freeze({ camera: Object.freeze({ view: Object.freeze({ lat: command.location.lat, lon: command.location.lon, zoom }) }) }),
     }) });
   }
+
+  if (SPATIAL_COMMAND_CARTO_ACTIONS.includes(command.action)) return planCartographicCommand(command, ctx);
 
   // ----- Lens actions. Every precondition, for EVERY side, is checked before a
   // target is built, so a refusal on B can never leave A changed.
@@ -434,6 +511,115 @@ function planSpatialCommand(command, context) {
   }) });
 }
 
+// Version-2 planning. `before` and `target` state exactly what is current and what is
+// proposed; nothing here computes a reading.
+function planCartographicCommand(command, ctx) {
+  const notes = [];
+  const note = (code) => notes.push(SPATIAL_COMMAND_NOTE[code]);
+  const done = (kind, before, target) => {
+    const proposed = kind === "mode" ? { mode: target.mode, activeLens: target.activeLens, lensBEnabled: target.lensBEnabled } : target;
+    const changed = JSON.stringify(before) !== JSON.stringify(proposed);
+    return Object.freeze({ ok: true, plan: Object.freeze({
+      action: command.action, command, kind, changed,
+      // As in version 1, operation notes vanish when nothing changes; a scope fact does not.
+      notes: Object.freeze(changed ? notes : notes.filter((code) => code === SPATIAL_COMMAND_NOTE.LAYER_RAIL_INCLUDES_CERCANIAS)),
+      resolved: Object.freeze({}),
+      before: Object.freeze(before), target: Object.freeze(target),
+    }) });
+  };
+
+  if (command.action === "set_layer") {
+    const id = command.layer;
+    const layer = ctx.layers ? ctx.layers[id] : null;
+    if (!layer) return spatialCommandError(SPATIAL_COMMAND_ERROR.LAYER_UNAVAILABLE, "layer");
+    // Hiding is always possible; showing needs something to show.
+    if (command.visible && !layer.visible && layer.availability !== "OK") {
+      return spatialCommandError(layer.availability === "NOT_READY" ? SPATIAL_COMMAND_ERROR.LAYER_NOT_READY : SPATIAL_COMMAND_ERROR.LAYER_UNAVAILABLE, "layer");
+    }
+    if (["museum", "stay", "bike", "rail", "info"].includes(id)) note("LAYER_DISPLAY_ONLY");
+    if (id === "park" || id === "hospitality") note("LAYER_CONTEXT_ONLY");
+    if (id === "rail") note("LAYER_RAIL_INCLUDES_CERCANIAS");
+    if (id === "heat") {
+      note("LAYER_HATI_RESEARCH");
+      // HATI visibility is part of the evidence contract of a captured baseline.
+      if (ctx.baselineCaptured) note("BASELINE_DISCARDED");
+    }
+    if (id === "pedestrian") note("LAYER_PEDESTRIAN_READING");
+    if (id === "licences") note("LAYER_LICENCE_REGISTER");
+    if (command.visible && layer.loadsOnShow) note("LAYER_LOADS_DATA");
+    return done("layer", { layer: id, visible: Boolean(layer.visible) }, { layer: id, visible: command.visible });
+  }
+
+  if (command.action === "set_basemap") {
+    const current = ctx.basemap || {};
+    note("BASEMAP_DISPLAY_ONLY");
+    if (current.keyless && command.basemap !== "satellite") note("BASEMAP_SERVES_OSM");
+    if (current.pnoa) note("PNOA_COVERS_BASEMAP");
+    return done("basemap", { basemap: current.requested }, { basemap: command.basemap });
+  }
+
+  // Mode, Lens B and active Lens. A draft or vertex edit is never disturbed.
+  const lenses = ctx.lenses || {};
+  if (SPATIAL_COMMAND_LENSES.some((w) => lenses[w] && lenses[w].editing)) {
+    return spatialCommandError(SPATIAL_COMMAND_ERROR.GEOMETRY_EDIT_IN_PROGRESS, null);
+  }
+  const before = { mode: ctx.mode, activeLens: ctx.activeLens, lensBEnabled: Boolean(ctx.lensBEnabled) };
+  const after = { ...before };
+
+  if (command.action === "select_lens") {
+    if (ctx.mode === "CITY") return spatialCommandError(SPATIAL_COMMAND_ERROR.MODE_NOT_SUPPORTED, null, { mode: ctx.mode });
+    if (command.lens === "B" && !ctx.lensBEnabled) return spatialCommandError(SPATIAL_COMMAND_ERROR.LENS_B_NOT_ENABLED, "lens");
+    if (ctx.mode === "COMPARE" && ctx.compareScope === "AMBITO") return spatialCommandError(SPATIAL_COMMAND_ERROR.COMPARE_SCOPE_AMBITO, null);
+    after.activeLens = command.lens;
+  } else if (command.action === "set_mode") {
+    after.mode = command.mode;
+    // The mode controller's own rule (js/modes.js planModeTransition).
+    if (command.mode !== before.mode) {
+      if (command.mode === "COMPARE") after.lensBEnabled = true;
+      else if (before.mode === "COMPARE") after.lensBEnabled = false;
+    }
+  } else if (command.enabled && !before.lensBEnabled) {
+    // The manual "+ Enable Lens B" button enters Compare.
+    after.mode = "COMPARE";
+    after.lensBEnabled = true;
+  } else if (!command.enabled && before.lensBEnabled) {
+    // By hand, Lens B is switched off by leaving Compare.
+    after.lensBEnabled = false;
+    if (before.mode === "COMPARE") after.mode = "PLACE";
+  }
+
+  const enabling = after.lensBEnabled && !before.lensBEnabled;
+  const disabling = !after.lensBEnabled && before.lensBEnabled;
+  if (enabling) after.activeLens = "B";
+  if (disabling) after.activeLens = "A";
+
+  if (after.mode !== before.mode) {
+    note("MODE_CHANGED");
+    if (before.mode === "COMPARE") note("LEAVES_COMPARE_MODE");
+    if (before.mode === "COMPARE" && ctx.compareScope === "AMBITO") note("AMBITO_COMPARISON_HIDDEN");
+    if (before.mode === "PLACE" && ctx.planningExplorerSelected) note("PLANNING_EXPLORER_CLEARED");
+  }
+  const radiusOf = (w) => (lenses[w] ? lenses[w].radiusM : null);
+  let radiusB = radiusOf("B");
+  if (enabling) {
+    note("LENS_B_WILL_BE_ENABLED");
+    if (!ctx.lensBInitialized) {
+      radiusB = radiusOf("A");
+      note("LENS_B_RADIUS_FROM_LENS_A");
+    }
+  }
+  if (disabling) {
+    note("LENS_B_WILL_BE_DISABLED");
+    if (ctx.metricFocus) note("METRIC_FOCUS_CLEARED");
+    if (ctx.baselineCaptured) note("BASELINE_DISCARDED");
+  }
+  if ((enabling || disabling) && ctx.drawnShapes) note("DRAWN_SHAPES_KEPT");
+  if (after.activeLens !== before.activeLens) note("ACTIVE_LENS_CHANGED");
+
+  const lensOf = (w, radiusM) => Object.freeze({ lat: lenses[w] ? lenses[w].lat : null, lon: lenses[w] ? lenses[w].lon : null, radiusM });
+  return done("mode", before, { ...after, lenses: Object.freeze({ A: lensOf("A", radiusOf("A")), B: lensOf("B", radiusB) }) });
+}
+
 // prepareSpatialCommand(input, context) — stages 1 and 2 in one call. Pure.
 function prepareSpatialCommand(input, context) {
   const validated = validateSpatialCommand(input);
@@ -448,9 +634,9 @@ function buildSpatialCommandReceipt({ input, prepared, status, error = null, sta
   const plan = prepared && prepared.ok ? prepared.plan : null;
   let action = null;
   if (plan) action = plan.action;
-  else if (spatialCommandIsRecord(input) && typeof input.action === "string" && SPATIAL_COMMAND_ACTIONS.includes(input.action)) action = input.action;
+  else if (spatialCommandIsRecord(input) && typeof input.action === "string" && (SPATIAL_COMMAND_ACTIONS.includes(input.action) || SPATIAL_COMMAND_CARTO_ACTIONS.includes(input.action))) action = input.action;
   const receipt = {
-    version: SPATIAL_COMMAND_VERSION,
+    version: SPATIAL_COMMAND_CARTO_ACTIONS.includes(action) ? SPATIAL_COMMAND_CARTO_VERSION : SPATIAL_COMMAND_VERSION,
     action,
     status,
     command: plan ? plan.command : null,
@@ -467,6 +653,10 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     SPATIAL_COMMAND_VERSION,
     SPATIAL_COMMAND_ACTIONS,
+    SPATIAL_COMMAND_CARTO_VERSION,
+    SPATIAL_COMMAND_CARTO_ACTIONS,
+    SPATIAL_COMMAND_BASEMAPS,
+    SPATIAL_COMMAND_LAYERS,
     SPATIAL_COMMAND_STATUS,
     SPATIAL_COMMAND_ERROR,
     SPATIAL_COMMAND_NOTE,
