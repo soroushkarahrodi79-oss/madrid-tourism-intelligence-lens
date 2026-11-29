@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadAllLayers, parseCrtmStations, crtmStationQuery } from "../js/data.js";
+import { loadAllLayers, parseCrtmStations, crtmStationQuery, parseBiciMadCsv } from "../js/data.js";
 
 const snapshotPOI = {
   museum: [{ id: "m1", name: "Test Museum", lat: 40.41, lon: -3.69 }],
@@ -149,4 +149,61 @@ test("CRTM query is bounded to central Madrid and requests WGS84 GeoJSON", () =>
   assert.match(url, /inSR=4326/);
   assert.match(url, /outSR=4326/);
   assert.match(url, /f=geojson/);
+});
+
+const biciCsv = (...rows) => "\uFEFF" + ["Activate;Address;PosicionSTR;Name;NoAvailable;Number;TotalBases;IT_VIRTUAL", ...rows].join("\r\n") + "\r\n";
+
+test("parseBiciMadCsv: reads lon/lat order, keeps NoAvailable and virtual nodes, records every exclusion", () => {
+  const { points, report } = parseBiciMadCsv(biciCsv(
+    "1;Sol;-3.7054 40.4164;1 - Sol;True;1;23;0",
+    "1;V;-3.6923 40.4204;8012 - Virtual;False;8012;40;1",
+    "1;A;-3.70 40.42;106A - A;False;106A;24;0",
+    "1;C;;96 - Sin posicion;False;96;27;0",
+    "1;S;40.42 -3.70;97 - Swapped;False;97;27;0",
+    "0;I;-3.70 40.42;98 - Inactive;False;98;27;0",
+    ";;;;;;;"
+  ), "published");
+  assert.deepEqual(points.map((p) => p.id), ["bike-published-1", "bike-published-8012", "bike-published-106A"]);
+  assert.deepEqual([points[0].lat, points[0].lon], [40.4164, -3.7054]);
+  assert.deepEqual(report.excluded.map((e) => e.reason), ["invalid_coordinates", "invalid_coordinates", "inactive", "blank_row"]);
+  assert.equal(report.sourceRows, 7);
+  assert.equal(report.unavailableAtRetrieval, 1);
+  assert.equal(report.virtualStations, 1);
+});
+
+test("parseBiciMadCsv: fails closed on schema, identifier and state drift", () => {
+  const ok = "1;Sol;-3.7054 40.4164;1 - Sol;False;1;23;0";
+  assert.throws(() => parseBiciMadCsv("<html>404</html>"), /header/);
+  assert.throws(() => parseBiciMadCsv(biciCsv(ok, ok)), /duplicate/);
+  assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace(";1;23", ";;23"))), /Number/);
+  assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace("False", "maybe"))), /state code/);
+  assert.throws(() => parseBiciMadCsv(biciCsv(ok + ";x")), /columns/);
+});
+
+test("parseBiciMadCsv: quoted fields keep delimiters, line breaks and escaped quotes", () => {
+  const { points, report } = parseBiciMadCsv(biciCsv(
+    '1;"Calle A; 3\r\nbajo";-3.7054 40.4164;"1 - Sol; ""Norte""";False;1;23;0',
+    '1;"\tPlaza";"-3.70 40.42";2 - Plaza;False;2;24;"0"'
+  ));
+  assert.deepEqual(points.map((p) => p.name), ['1 - Sol; "Norte"', "2 - Plaza"]);
+  assert.deepEqual([points[1].lat, points[1].lon], [40.42, -3.7]);
+  assert.equal(report.sourceRows, 2);
+  assert.deepEqual(report.excluded, []);
+});
+
+test("parseBiciMadCsv: rejects malformed quoting and any header other than the exact column set", () => {
+  const ok = "1;Sol;-3.7054 40.4164;1 - Sol;False;1;23;0";
+  assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace("Sol;", '"Sol;'))), /quoting/);
+  assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace("1 - Sol", '1 - "Sol"'))), /quoting/);
+  assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace("Sol;", '"Sol"x;'))), /quoting/);
+  const header = "Activate;Address;PosicionSTR;Name;NoAvailable;Number;TotalBases;IT_VIRTUAL";
+  for (const bad of [
+    header + ";Number",
+    header.replace("TotalBases", "Number"),
+    header + ";Extra",
+    header.replace(";TotalBases", ""),
+    header.replace("Name", "name"),
+  ]) {
+    assert.throws(() => parseBiciMadCsv(bad + "\r\n" + ok), /header/, bad);
+  }
 });

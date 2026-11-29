@@ -6,7 +6,7 @@
 const LIVE_SOURCES = {
   museums: "https://datos.madrid.es/dataset/201132-0-museos/resource/201132-2-museos-json/download/201132-2-museos-json.json",
   info: "https://datos.madrid.es/dataset/201105-0-informacion-turismo/resource/201105-0-informacion-turismo-json/download/201105-0-informacion-turismo-json.json",
-  bikes: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/105ce5df-793f-4e0a-a88e-5d3b3f024a5d/download/bikestationbicimad_geojson.json",
+  bikes: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv",
   metroStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M4_Red/FeatureServer/0/query",
   cercaniasStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M5_Red/FeatureServer/0/query",
   overpass: "https://overpass.kumi.systems/api/interpreter",
@@ -46,24 +46,77 @@ function parseMadridOpenData(data, type) {
     .filter(Boolean);
 }
 
-function parseBiciMad(data) {
-  return (data.features || [])
-    .map((f, i) => {
-      const c = f.geometry?.coordinates || [];
-      const p = f.properties || {};
-      const lon = Number(c[0]);
-      const lat = Number(c[1]);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-      return {
-        id: `bike-live-${i}`,
-        type: "bike",
-        name: cleanText(p.name || p.address || `BiciMAD ${p.number || ""}`),
-        lat,
-        lon,
-        provenance: "live",
-      };
-    })
-    .filter(Boolean);
+// EMT station CSV (";"-separated). Shared with scripts/build_runtime_poi.mjs.
+// A record is a station node: NoAvailable (temporary state at retrieval) and
+// IT_VIRTUAL stations are kept, never read as bikes or docks available.
+// Excluded: blank rows, Activate=0 and rows without usable coordinates. Anything
+// else unexpected (columns, identifier, state code) rejects the whole layer.
+const BICIMAD_COLUMNS = ["Activate", "Address", "PosicionSTR", "Name", "NoAvailable", "Number", "TotalBases", "IT_VIRTUAL"];
+
+// ";"-separated with RFC 4180 quoting: a quoted field may hold ";", line breaks and
+// "" for a quote. A stray or unterminated quote rejects the file.
+function splitSemicolonCsv(text) {
+  const field = /(?:"((?:[^"]|"")*)"|([^";\r\n]*))(;|\r?\n|$)/y;
+  const records = [];
+  let cells = [];
+  while (field.lastIndex < text.length || cells.length) {
+    const match = field.exec(text);
+    if (!match) throw new Error(`BiciMAD CSV: malformed quoting in record ${records.length + 1}`);
+    cells.push(match[1] === undefined ? match[2] : match[1].replace(/""/g, '"'));
+    if (match[3] !== ";") {
+      if (cells.length > 1 || cells[0] !== "") records.push(cells);
+      cells = [];
+    }
+  }
+  return records;
+}
+
+function parseBiciMadCsv(text, provenance = "live") {
+  const [header, ...rows] = splitSemicolonCsv(String(text).replace(/^\uFEFF/, ""));
+  // Exactly these columns, each once, in any order: equal length plus every name present.
+  if (!header || header.length !== BICIMAD_COLUMNS.length || !BICIMAD_COLUMNS.every((c) => header.includes(c))) {
+    throw new Error("BiciMAD CSV: unexpected header");
+  }
+
+  const points = [];
+  const excluded = [];
+  const seen = new Set();
+  let unavailableAtRetrieval = 0;
+  let virtualStations = 0;
+
+  rows.forEach((cells, i) => {
+    const row = i + 2;
+    if (cells.every((c) => !c.trim())) {
+      excluded.push({ row, number: null, reason: "blank_row" });
+      return;
+    }
+    if (cells.length !== header.length) throw new Error(`BiciMAD CSV: row ${row} has ${cells.length} columns`);
+    const get = (name) => cells[header.indexOf(name)].trim();
+
+    const number = get("Number");
+    if (!/^\d+[A-Z]?$/.test(number) || seen.has(number)) throw new Error(`BiciMAD CSV: invalid or duplicate Number on row ${row}`);
+    seen.add(number);
+    if (!["0", "1"].includes(get("Activate")) || !["True", "False"].includes(get("NoAvailable")) || !["0", "1"].includes(get("IT_VIRTUAL"))) {
+      throw new Error(`BiciMAD CSV: unknown state code on row ${row}`);
+    }
+    if (get("Activate") === "0") {
+      excluded.push({ row, number, reason: "inactive" });
+      return;
+    }
+
+    // PosicionSTR is "longitude latitude" (WGS84); the bounds also catch a swapped pair.
+    const [lon, lat, extra] = get("PosicionSTR").split(/\s+/).map(Number);
+    if (extra !== undefined || !(lat > 40.2 && lat < 40.7 && lon > -4 && lon < -3.4)) {
+      excluded.push({ row, number, reason: "invalid_coordinates" });
+      return;
+    }
+
+    if (get("NoAvailable") === "True") unavailableAtRetrieval += 1;
+    if (get("IT_VIRTUAL") === "1") virtualStations += 1;
+    points.push({ id: `bike-${provenance}-${number}`, type: "bike", name: cleanText(get("Name") || `BiciMAD ${number}`), lat, lon, provenance });
+  });
+
+  return { points, report: { sourceRows: rows.length, excluded, unavailableAtRetrieval, virtualStations } };
 }
 
 function parseCrtmStations(data, mode, provenance = "live") {
@@ -122,13 +175,13 @@ function parseOverpassStays(d) {
     .filter(Boolean);
 }
 
-async function fetchJSON(url, timeoutMs = 8000) {
+async function fetchJSON(url, timeoutMs = 8000, read = "json") {
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
     const r = await fetch(url, controller ? { signal: controller.signal } : undefined);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return r.json();
+    return await r[read]();
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -185,7 +238,7 @@ async function loadAllLayers(snapshotPOI, runtimePOI = {}) {
     loadLayer("info", "info", () =>
       fetchJSON(LIVE_SOURCES.info).then((d) => parseMadridOpenData(d, "info"))
     ),
-    loadLayer("bikes", "bike", () => fetchJSON(LIVE_SOURCES.bikes).then(parseBiciMad)),
+    loadLayer("bikes", "bike", () => fetchJSON(LIVE_SOURCES.bikes, 8000, "text").then((csv) => parseBiciMadCsv(csv).points)),
     loadLayer("rail", "rail", async () => {
       const [metro, cercanias] = await Promise.all([
         fetchJSON(crtmStationQuery(LIVE_SOURCES.metroStations)).then((d) => parseCrtmStations(d, "metro")),
@@ -223,7 +276,7 @@ if (typeof module !== "undefined" && module.exports) {
     snapshotFor,
     publishedFor,
     parseMadridOpenData,
-    parseBiciMad,
+    parseBiciMadCsv,
     parseCrtmStations,
     crtmStationQuery,
     parseOverpassStays,
