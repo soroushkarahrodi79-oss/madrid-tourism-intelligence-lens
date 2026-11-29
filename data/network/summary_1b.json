@@ -7,7 +7,7 @@
   "© OpenStreetMap contributors (ODbL 1.0) — https://www.openstreetmap.org/copyright",
   "Ayuntamiento de Madrid — Portal de datos abiertos, callejero 213605 y IDB 200215 (CC BY 4.0)"
  ],
- "odbl_4_6": "Derivative databases: 113 archived at 10.5281/zenodo.24288645; every area reproducible from OpenStreetMap by its attic query (fixed state date) and scripts/build_network_evidence.py.",
+ "odbl_4_6": "OSM highway extract for 113: 10.5281/zenodo.24288645; highway extracts for 174, 052, 115 and 045 and barrier extracts for all five areas: 10.5281/zenodo.24664797. Exact attic queries and fixed OSM state date are recorded per area; builder: scripts/build_network_evidence.py.",
  "representativeness": "Five barrios: one reference and four contrasts chosen by a pre-registered rule. Not a sample of Madrid.",
  "areas": [
   {
@@ -26,7 +26,8 @@
    "osm_state_date": "2026-11-16T17:20:19Z",
    "osm_reproduction": {
     "attic_query": "[out:json][timeout:900][date:\"2026-11-16T17:20:19Z\"];way(40.373931,-3.759517,40.420115,-3.696278)[\"highway\"];(._;>;);out body qt;",
-    "archive_doi": "10.5281/zenodo.24288645"
+    "archive_doi": "10.5281/zenodo.24288645",
+    "barrier_archive_doi": "10.5281/zenodo.24664797"
    },
    "ledger": {
     "origins_measured": 2636,
@@ -158,7 +159,8 @@
    "osm_state_date": "2026-11-16T17:20:19Z",
    "osm_reproduction": {
     "attic_query": "[out:json][timeout:900][date:\"2026-11-16T17:20:19Z\"];way(40.331315,-3.712499,40.379127,-3.662316)[\"highway\"];(._;>;);out body qt;",
-    "archive_doi": null
+    "archive_doi": "10.5281/zenodo.24664797",
+    "barrier_archive_doi": "10.5281/zenodo.24664797"
    },
    "ledger": {
     "origins_measured": 1412,
@@ -290,7 +292,8 @@
    "osm_state_date": "2026-11-16T17:20:19Z",
    "osm_reproduction": {
     "attic_query": "[out:json][timeout:900][date:\"2026-11-16T17:20:19Z\"];way(40.422863,-3.697833,40.467686,-3.641955)[\"highway\"];(._;>;);out body qt;",
-    "archive_doi": null
+    "archive_doi": "10.5281/zenodo.24664797",
+    "barrier_archive_doi": "10.5281/zenodo.24664797"
    },
    "ledger": {
     "origins_measured": 1009,
@@ -422,7 +425,8 @@
    "osm_state_date": "2026-11-16T17:20:19Z",
    "osm_reproduction": {
     "attic_query": "[out:json][timeout:900][date:\"2026-11-16T17:20:19Z\"];way(40.358264,-3.769425,40.402757,-3.709021)[\"highway\"];(._;>;);out body qt;",
-    "archive_doi": null
+    "archive_doi": "10.5281/zenodo.24664797",
+    "barrier_archive_doi": "10.5281/zenodo.24664797"
    },
    "ledger": {
     "origins_measured": 1670,
@@ -554,7 +558,8 @@
    "osm_state_date": "2026-11-16T17:20:19Z",
    "osm_reproduction": {
     "attic_query": "[out:json][timeout:900][date:\"2026-11-16T17:20:19Z\"];way(40.413778,-3.698542,40.452017,-3.650495)[\"highway\"];(._;>;);out body qt;",
-    "archive_doi": null
+    "archive_doi": "10.5281/zenodo.24664797",
+    "barrier_archive_doi": "10.5281/zenodo.24664797"
    },
    "ledger": {
     "origins_measured": 506,

@@ -88,9 +88,12 @@ Optional tests: unit tests use the Node built-in runner (`node --test tests/<nam
 | [`docs/PRODUCT_SEMANTICS.md`](docs/PRODUCT_SEMANTICS.md) | the vocabulary that keeps the citizen and analyst readings honest |
 | [`docs/CLAIMS_AND_LIMITATIONS.md`](docs/CLAIMS_AND_LIMITATIONS.md) | what the project does and does not claim |
 | [`docs/DATA_PROVENANCE.md`](docs/DATA_PROVENANCE.md) | every dataset's source, licence and vintage |
+| [`docs/NETWORK_EVIDENCE_V1.md`](docs/NETWORK_EVIDENCE_V1.md) | Network Evidence Level 1 method, scope and limits |
 | [`docs/GATE_K_URBAN_DECISION_WORKSPACE.md`](docs/GATE_K_URBAN_DECISION_WORKSPACE.md) | current scope, product boundary and next direction |
 | [`docs/INFORMATION_ARCHITECTURE_V2.md`](docs/INFORMATION_ARCHITECTURE_V2.md) | Place / Compare / City, scope-and-freshness rail, evidence drawer |
 | [`docs/EVIDENCE_EXPORT.md`](docs/EVIDENCE_EXPORT.md) | shareable URLs and the five-file export bundle |
+
+Network Evidence Level 1 preserves its historical OSM inputs in two version-specific Zenodo datasets: [San Isidro road network](https://doi.org/10.5281/zenodo.24288645) and [four comparison-area road networks plus five barrier extracts](https://doi.org/10.5281/zenodo.24664797). The public aggregate view remains disabled pending a separate activation decision; per-portal results are not part of these deposits.
 
 The sections below are the full reference. The two longest are collapsed; expand what you need.
 

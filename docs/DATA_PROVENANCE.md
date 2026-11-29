@@ -1091,21 +1091,16 @@ approval-rate semantics or dataset 133556. Full contract:
 
 ## Network Evidence (`data/network/manifest.json`; per-portal artifact NOT published)
 
-Fase 1A, staging-gated and local only (`docs/NETWORK_EVIDENCE_V1.md`). The committed manifest
-holds identities, the SHA-256 of the per-area artifact and its publication status (`LOCAL_ONLY`).
-It carries no OSM-derived value. The per-portal artifact (`data/network/local/`, git-ignored) is built by
-`scripts/build_network_evidence.py` from the Network Accessibility pilot's archived inputs:
+Fases 1A–1C use the OSM state 2026-11-16T17:20:19Z for five Madrid barrios. The committed manifest holds identities, publication status and the SHA-256 of each local per-area artifact. These per-portal artifacts remain in git-ignored `data/network/local/`; their ODbL classification is unresolved. The source inputs also include callejero 213605 and IDB register 200215 (municipal CC BY 4.0). The OSM state date comes from the pinned Overpass attic query, not the `timestamp_osm_base` field returned by the Overpass server.
 
-- callejero 213605 (CC BY 4.0);
-- IDB register 200215 (CC BY 4.0, SHA-256 `92c0366b…`, `Last-Modified` 2026-11-15);
-- the OSM extract `timestamp_osm_base` 2026-11-16T17:20:19Z (ODbL 1.0, Zenodo 10.5281/zenodo.24288645).
+The historical OSM extracts are archived as version-specific datasets:
 
-It is not published because the ODbL classification of per-record derived distances is unresolved.
+- [San Isidro road-network extract, 1.0.0](https://doi.org/10.5281/zenodo.24288645).
+- [Four comparison-area road-network and five barrier extracts, 1.0.0](https://doi.org/10.5281/zenodo.24664797). The latter includes San Isidro's barrier extract.
 
-Fase 1B adds four contrast barrios (174, 052, 115, 045) at the same OSM state (Overpass attic queries at
-2026-11-16T17:20:19Z) and `data/network/summary_1b.json`: aggregate statistics per barrio and threshold only
-(no coordinates, ids or per-record values), published with OSM (ODbL) and municipal (CC BY 4.0) attribution.
-Area selection: `data/network/area_selection_1b.json`; IDB register review: `data/network/idb_source_review.json`.
+Both records attribute © OpenStreetMap contributors and identify ODbL 1.0. The newer record uses Zenodo's normalized license identifier `odc-odbl`. The older record has a structured ODbL rights statement without a normalized license identifier in its public API response.
+
+`data/network/summary_1b.json` contains aggregate statistics only (no coordinates, ids or per-record values), with OSM and municipal attribution. Its SHA-256 is pinned in `data/network/manifest.json`. The aggregate dossier carries the source DOIs and summary fingerprint. Area selection: `data/network/area_selection_1b.json`; IDB register review: `data/network/idb_source_review.json`. Archiving the OSM inputs does not settle the licensing of per-portal distances, derived graphs or dossiers with individual records.
 
 ## Base maps
 

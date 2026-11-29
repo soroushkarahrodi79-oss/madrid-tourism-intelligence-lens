@@ -278,6 +278,10 @@ test("public release: official barrios, thematic classes, not-evaluated barrios,
   const s = publicSummary.areas[0].by_threshold["500"];
   assert.equal(Number(await count(page, "GAP")), s.gap);
   assert.equal(Number(await count(page, "NOT_EVALUABLE")), s.origins_not_evaluable);
+  assert.deepEqual(await page.locator('.net-ev-details[data-part="method"] a[href^="https://doi.org/"]').evaluateAll((links) => links.map((link) => link.getAttribute("href"))), [
+    "https://doi.org/10.5281/zenodo.24288645",
+    "https://doi.org/10.5281/zenodo.24664797",
+  ]);
   await page.locator('label[for="netEvABARRIO045"]').click();
   await page.waitForFunction(() => window.__NETWORK_EVIDENCE__.snapshot().areaId === "BARRIO:045");
   assert.equal(await page.locator(".net-ev-repr-note").count() > 0, true, "Lista representation warning");
@@ -298,6 +302,8 @@ test("public release: comparison equals the model and the aggregate dossier veri
   assert.match((await download).suggestedFilename(), /^network-evidence-aggregate-113-500m\.json$/);
   const dossier = await page.evaluate(() => window.__NETWORK_EVIDENCE_LAST_DOSSIER__);
   assert.deepEqual(verifyAggregateDossier(dossier, publicSummary, publicSha), { ok: true, problems: [] });
+  assert.equal(dossier.reproduction.archive_doi, "10.5281/zenodo.24288645");
+  assert.equal(dossier.reproduction.barrier_archive_doi, "10.5281/zenodo.24664797");
   await close(page);
 });
 

@@ -133,7 +133,7 @@ No es asesoramiento jurídico.
 
 | Artefacto | Contenido | Lectura | Decisión |
 |---|---|---|---|
-| Extracto OSM (Overpass) | Datos OSM | *Derivative Database* | Solo caché local + Zenodo ODbL (10.5281/zenodo.24288645), como en el piloto |
+| Extractos OSM (Overpass) | Datos OSM | *Derivative Database* | Caché local y dos depósitos ODbL: viario de 113 en `10.5281/zenodo.24288645`; viario de 174/052/115/045 y barreras de los cinco barrios en `10.5281/zenodo.24664797` |
 | Grafo filtrado | Red derivada de OSM | *Derivative Database* | Nunca se escribe a disco ni se publica |
 | Registros municipales (callejero 213605, IDB 200215) | CC BY 4.0 | Atribución | Citados en el artefacto, la tarjeta y el export |
 | `data/network/local/*.json` | Por portal: distancia por red, clases, indicios | **Incierta.** Las directrices no tratan valores derivados por registro. *Trivial Transformations* (en fase de propuesta) exige «ninguna otra fuente», y aquí intervienen fuentes municipales. *Collective Database* extiende el *share-alike* a lo «derivado de datos OSM» | **Solo local, no publicado** (`.gitignore`). El *flag* **no** es la restricción: lo es que el archivo no está en el repositorio ni en el despliegue |
@@ -145,11 +145,11 @@ No es asesoramiento jurídico.
 Atribución en el mapa (mientras la capa está activa): «Red peatonal: © OpenStreetMap (ODbL)», con enlace a `openstreetmap.org/copyright`.
 El crédito completo, que incluye las fuentes municipales, está en la tarjeta y en cada export.
 
-**Hallazgo previo a esta PR (no modificado aquí).** El despliegue público ya sirve
-`research/network_accessibility_pilot/results/origin_facility_distances.csv`: HTTP 200, 368 156 B, comprobado el 29-nov-2026.
+**Hallazgo histórico previo a #243.** El despliegue público servía
+`research/network_accessibility_pilot/results/origin_facility_distances.csv`: HTTP 200, 368 156 B, comprobado el 29-nov-2026. Tras #243, esa URL devuelve HTTP 404 (30-nov-2026).
 Es una tabla por portal con distancias derivadas de OSM, publicada con el piloto (#190) bajo una lectura
 de *Produced Work* con incertidumbre documentada en su `ATTRIBUTION.md`. Es inconsistente con el criterio D2 actual
-(«si es incierto, solo local»). Retirarla o mantenerla es una decisión del propietario, pendiente.
+(«si es incierto, solo local»). Sigue en el repositorio público aunque ya no se sirve desde Pages; su tratamiento definitivo está pendiente.
 
 **Desbloqueo (Fase 1B/1C):** hace falta una de estas dos cosas: una lectura experta que clasifique la tabla por portal, o publicar esos ficheros como base de datos ODbL 1.0 separada (atribución, licencia y oferta de la base).
 La segunda requiere comprobar que la combinación con CC BY 4.0 es compatible: CC BY 4.0 permite redistribuir con atribución, pero conviene confirmarlo antes de publicar.
@@ -324,9 +324,9 @@ Protocolo de §11: 29 casos, revisados visualmente sobre ortofoto PNOA por el ag
 Por qué el resumen es publicable:
 - Una estadística agregada es *Produced Work* según la guía de la OSMF.
 - Lleva atribución a OSM y a las fuentes municipales.
-- La oferta de la base derivada que exige ODbL 4.6 queda cubierta por el archivo en Zenodo para San Isidro y, para los cinco barrios, por el método publicado (consulta *attic* + builder).
+- Los extractos OSM de los cinco barrios están ofertados en Zenodo bajo ODbL; las consultas *attic* y el builder completan la trazabilidad del método.
 
-**Acción recomendada al propietario:** depositar en Zenodo los cuatro extractos nuevos, como se hizo con San Isidro, para ofrecer la base derivada además del método.
+**Archivo completado el 29-nov-2026:** los cuatro extractos viarios nuevos y los cinco de barreras están en [Zenodo 10.5281/zenodo.24664797](https://doi.org/10.5281/zenodo.24664797), además del viario de San Isidro en [10.5281/zenodo.24288645](https://doi.org/10.5281/zenodo.24288645).
 
 ### 12.5 Interfaz
 
@@ -375,13 +375,13 @@ Las clases son redondas, para lectura visual; el valor exacto siempre aparece en
 
 | Artefacto | Situación | Obligaciones |
 |---|---|---|
-| `summary_1b.json` (ya servido desde el merge de #240) | Agregados estadísticos: *Produced Work* según la guía de la OSMF | Atribución «© OpenStreetMap contributors» (enlace a /copyright) y Ayuntamiento de Madrid (CC BY 4.0), visibles en el mapa, la tarjeta y el dossier. ODbL 4.6: extracto de 113 en Zenodo; para los demás, método publicado (consulta *attic* + builder) hasta que se depositen |
+| `summary_1b.json` (ya servido desde el merge de #240) | Agregados estadísticos: *Produced Work* según la lectura documentada; la clasificación jurídica de otros productos sigue abierta | Atribución «© OpenStreetMap contributors» (enlace a /copyright) y Ayuntamiento de Madrid (CC BY 4.0), visibles en el mapa, la tarjeta y el dossier. Los insumos OSM están archivados en `10.5281/zenodo.24288645` y `10.5281/zenodo.24664797`; se conservan consulta *attic* y builder para reproducibilidad |
 | Geometría de barrios | Oficial municipal, ya en Lens | Sin cambios |
 | `data/network/local/*` | En `.gitignore`. En producción devuelve 404 (comprobado el 29-nov-2026) | No se distribuyen |
 
-### 13.5 CSV histórico de #190: hallazgo y resolución propuesta (sin ejecutar)
+### 13.5 CSV histórico de #190: hallazgo y resolución posterior
 
-**Qué hay.** Producción sirve hoy (comprobado el 29-nov-2026):
+**Situación anterior a #243.** Producción servía estos recursos el 29-nov-2026:
 
 | Archivo | Respuesta | Tamaño | Contenido |
 |---|---|---:|---|
@@ -395,28 +395,19 @@ Las clases son redondas, para lectura visual; el valor exacto siempre aparece en
 
 **Problema.** Es exactamente la clase de artefacto (tabla sistemática por portal con valores derivados de OSM) que el criterio D2 actual mantiene solo en local. Las guías de la OSMF no resuelven si es *Produced Work* o *Derivative/Collective Database*. **Esta clasificación exige interpretación jurídica especializada**, y no la doy aquí.
 
-**Opciones, de menor a mayor intervención (ninguna ejecutada):**
+**Opciones consideradas entonces, de menor a mayor intervención:**
 
 1. **Retirarlo del despliegue sin tocar Git.** Excluir del artefacto de Pages `research/network_accessibility_pilot/results/*.csv` y `viewer/data/` (cambio en el paso de *build* de `deploy-pages.yml`). El visor dejaría de funcionar en Pages y seguiría funcionando en local. Reduce la distribución web, pero **no despublica**: el repositorio público y su historial siguen conteniendo los archivos.
 2. **Tratarlo como base ODbL explícita.** Declarar esos dos CSV como base de datos bajo ODbL 1.0, con atribución y oferta. Requiere confirmar que incluir datos CC BY 4.0 en una base ODbL es compatible: **consulta jurídica**.
 3. **Sustituirlo en HEAD por agregados.** Eliminar los archivos de la rama principal (no del historial) y adaptar el visor. Requiere tu autorización expresa.
 
-**Recomendación.** Aplicar ya la opción 1, que es proporcionada, reversible y coherente con D2. Pedir una consulta especializada (por ejemplo, al Licensing Working Group de la OSMF) para decidir entre la opción 2 y la 3. No reescribir el historial.
+**Situación actual.** Se aplicó la opción 1 mediante #243. Sigue pendiente una consulta especializada (por ejemplo, al Licensing Working Group de la OSMF) para decidir el tratamiento del CSV en el repositorio. No reescribir el historial.
 
-### 13.6 Depósito en Zenodo (recomendación; no realizado)
+**Estado posterior:** #243 aplicó la exclusión solo al artefacto de Pages. El 30-nov-2026, la URL pública de `origin_facility_distances.csv` devuelve HTTP 404 mientras Lens y `viewer/data/portal_coordinates.csv` devuelven HTTP 200. El CSV de distancias permanece en el repositorio público y su historial; la retirada de Pages no resuelve su clasificación jurídica.
 
-Un registro *Dataset*, versión 1.0.0, titulado «Madrid Urban Evidence Lens — Network Evidence 1B: OpenStreetMap extracts at 2026-11-16T17:20:19Z», con:
+### 13.6 Depósito en Zenodo (realizado el 29-nov-2026)
 
-- **Archivos** (comprimidos con gzip):
-  - los 4 extractos viarios nuevos (`osm_highway_extract` de 174, 052, 115 y 045; entre 7,3 y 9,4 MB cada uno sin comprimir);
-  - los 5 extractos de barreras (`osm_barriers_area` de 113, 174, 052, 115 y 045; entre 0,8 y 2,4 MB cada uno);
-  - un `README` con cada consulta *attic*, la fecha de estado y el SHA-256 de cada archivo sin comprimir.
-- **Licencia en el campo estructurado:** `ODbL-1.0`. Así se corrige el fallo del registro de 2026-11-16, que solo la declara en el texto.
-- **Atribución:** «© OpenStreetMap contributors».
-- **Identificadores relacionados:** el commit del repositorio que construye los artefactos.
-- **Exclusiones:** no se depositan artefactos por portal ni otros datos municipales.
-
-Coste: 0 €. Requiere tu cuenta de Zenodo.
+El registro *Dataset* 1.0.0 [10.5281/zenodo.24664797](https://doi.org/10.5281/zenodo.24664797) contiene cuatro extractos viarios, cinco de barreras, `README.md`, `SHA256SUMS` y `zenodo_metadata.json` (12 archivos, 5 017 899 B). El DOI conceptual `10.5281/zenodo.24664796` identifica la serie de versiones y no sustituye al DOI 1.0.0 para reproducir este análisis. La licencia estructurada del nuevo registro es ODbL 1.0 (`odc-odbl` en el vocabulario de Zenodo) y la atribución es «© OpenStreetMap contributors». El registro se vincula como suplemento, no como nueva versión, del viario de San Isidro. No contiene datos por portal ni registros municipales.
 
 ### 13.7 Command
 
@@ -436,16 +427,15 @@ No se integra. Las acciones tipadas de `SPATIAL_COMMAND_V1.md` son un contrato c
 - Network Evidence (vista previa pública) muestra 5 barrios estudiados y 126 no evaluados;
 - el visor de investigación del piloto avisa de que la tabla está retenida en el sitio público y sigue funcionando en local (smoke 5/5).
 
-Tras el próximo despliegue autorizado, hay que comprobar en producción que el CSV devuelve 404.
+Verificación de producción del 30-nov-2026: la URL del CSV excluido devuelve HTTP 404; la portada de Lens y `viewer/data/portal_coordinates.csv` devuelven HTTP 200. Esto verifica la retirada de Pages, no la del repositorio Git ni su historial.
 
 **Resumen agregado** (`summary_1b.json`):
 - Contiene estadísticas por barrio, sin valores por registro: lectura de *Produced Work*.
 - Lleva atribución OSM y municipal (mapa, tarjeta, dossier, archivo).
-- Para ODbL 4.6 se ofrece el **método** (consulta *attic* y fecha en el propio resumen, más el builder publicado) y, para San Isidro, el extracto en Zenodo.
-- Al depositar el paquete de §14.1 se añadirá su DOI.
-- La suficiencia del «método» sin depósito es una de las preguntas al LWG.
+- Los extractos OSM están preservados en los DOI de versión `10.5281/zenodo.24288645` (viario de 113) y `10.5281/zenodo.24664797` (viario de los cuatro contrastes y barreras de los cinco barrios), además de conservarse el método mediante consulta *attic* y builder.
+- La clasificación de las tablas por portal, grafos derivados y dossiers individuales sigue pendiente de consulta al LWG.
 
-### 14.1 Paquete Zenodo (preparado, NO publicado)
+### 14.1 Paquete Zenodo (publicado y verificado)
 
 - `scripts/prepare_zenodo_network_evidence_1b.py` genera el paquete en local (`data/network/local/zenodo-1b/`, ignorado por Git):
   - 4 extractos viarios nuevos (174, 052, 115, 045) y 5 extractos de barreras;
@@ -455,16 +445,19 @@ Tras el próximo despliegue autorizado, hay que comprobar en producción que el 
   - el SHA-256 de cada extracto coincide con el registrado en su artefacto de 1B;
   - cada archivo contiene solo elementos OSM;
   - incluye el aviso ODbL de Overpass.
-- Licencia: `ODbL-1.0` en el campo estructurado; el contenido individual, DbCL 1.0. Atribución: «© OpenStreetMap contributors».
-- **Pendiente de quien deposita:**
-  - completar `creators`;
-  - confirmar el identificador de licencia en el vocabulario de Zenodo en el momento del depósito;
-  - corregir el campo estructurado de licencia del registro 10.5281/zenodo.24288645.
+- [DOI de versión 1.0.0: `10.5281/zenodo.24664797`](https://doi.org/10.5281/zenodo.24664797). DOI conceptual: `10.5281/zenodo.24664796`; usar el DOI de versión para huellas y reconstrucción.
+- Los 12 archivos publicados coinciden por tamaño y MD5 con el paquete verificado; los nueve gzip se descomprimen y sus SHA-256, comprimidos y sin comprimir, coinciden con `SHA256SUMS` y los artefactos 1B.
+- Licencia ODbL 1.0 en el campo estructurado (`odc-odbl`); contenido individual DbCL 1.0. Atribución: «© OpenStreetMap contributors». Creador: Soroush Karahrodi, Universidad Complutense de Madrid.
+- El registro anterior declara ODbL mediante un derecho estructurado con título y enlace, pero su respuesta pública no expone un identificador normalizado de licencia. Una normalización de sus metadatos sería separada y no exige nueva versión ni modificación de archivos.
 
 ### 14.2 Consulta al LWG de la OSMF (borrador, NO enviado)
 
-`docs/OSMF_LWG_CONSULTATION_DRAFT.md` plantea cinco preguntas: la tabla por portal, las estadísticas agregadas (y ODbL 4.6), las redes derivadas, los dossiers y la combinación con CC BY 4.0. No incluye datos personales.
+`docs/OSMF_LWG_CONSULTATION_DRAFT.md` plantea cinco preguntas: la tabla por portal, las estadísticas agregadas (y ODbL 4.6), las redes derivadas, los dossiers y la combinación con CC BY 4.0. Cita ambos DOI de versión. No incluye datos personales y no se ha enviado.
 
 ### 14.3 Activación
 
-`NETWORK_EVIDENCE_PUBLIC_ACTIVATED` sigue en `false`; un test lo fija. La activación requiere aprobación expresa.
+**AGGREGATE_RELEASE_READY = YES**, limitado a la vista agregada de cinco barrios. Los dos archivos OSM están publicados con DOI de versión; las huellas de los nueve extractos de 1B coinciden; el resumen y el dossier apuntan a sus fuentes; el CSV histórico devuelve 404 en Pages; y las pruebas de la interfaz pública pasan sin solicitar datos por portal. Esta valoración aplica la lectura documentada de las estadísticas como *Produced Work*; no constituye una resolución jurídica sobre los datos por portal.
+
+**Obligaciones pendientes:** resolver la clasificación y el tratamiento del CSV histórico aún presente en el repositorio público; consultar al LWG sobre tablas por portal, grafos y dossiers individuales antes de distribuirlos; mantener la atribución OSM y municipal y la oferta de los extractos. Normalizar el identificador de licencia del registro antiguo sería una mejora de metadatos, separada de la activación agregada.
+
+**Recomendación:** activar públicamente solo la vista agregada en una decisión y despliegue posteriores, conservando el bloqueo de datos por portal. `NETWORK_EVIDENCE_PUBLIC_ACTIVATED` sigue en `false` en esta PR; aquí no se activa ni despliega.
