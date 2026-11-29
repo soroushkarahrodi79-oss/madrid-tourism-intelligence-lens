@@ -1,0 +1,151 @@
+{
+  "schema": "network-evidence-idb-review/1",
+  "source": {
+    "dataset": "https://datos.madrid.es/dataset/200215-0-instalaciones-deportivas",
+    "title": "Deportes. Instalaciones deportivas básicas municipales",
+    "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    "metadata_modified": "2026-11-15T19:31:39.882000",
+    "declared_update_frequency": "https://publications.europa.eu/resource/authority/frequency/DAILY",
+    "resource": "https://datos.madrid.es/dataset/200215-0-instalaciones-deportivas/resource/200215-1-instalaciones-deportivas-json/download/200215-0-instalaciones-deportivas.json",
+    "resource_last_modified": "Sun, 15 Nov 2026 19:31:51 GMT",
+    "retrieved_at": "2026-11-16T17:21:02Z",
+    "sha256": "92c0366b09caf021e450cea065a2fd15fa3281d41139f8a97355da98a47a7166",
+    "catalogue_statement": "about 475 basic installations, usually free use, one sport each (e.g. a football or basketball court); distinct from the ~70 municipal sports centres (dataset 200186)"
+  },
+  "identity": {
+    "rows": 606,
+    "unique_ids": 606,
+    "unique_titles": 606,
+    "unique_detail_pages": 606,
+    "type_distribution": {
+      "InstalacionesDeportivasBasicas": 182,
+      "CamposEstadiosFutbol": 97,
+      "PistaFutbolSala": 73,
+      "PistasPatinaje": 68,
+      "PistaBolosPetancaCalvaChito": 62,
+      "Calistenia": 35,
+      "CircuitoVida": 10,
+      "CircuitoBMX": 10,
+      "PistasTenisBadminton": 10,
+      "PistaVoleibol": 9,
+      "PistasPadel": 8,
+      "Frontones": 8,
+      "PistasAtletismo": 5,
+      "CircuitosFooting": 5,
+      "TenisMesa": 5,
+      "CamposHockey": 5,
+      "CentrosEspaciosDeporte": 3,
+      "Embarcaderos": 3,
+      "CircuitosCiclismo": 2,
+      "PistaPolideportiva": 1,
+      "PistaPickleball": 1,
+      "CuboGym": 1,
+      "Rocodromo": 1,
+      "CanchasBaloncesto": 1,
+      "CamposGolf": 1
+    }
+  },
+  "grouping": {
+    "by_identical_coordinate": {
+      "groups": 590,
+      "rows_in_shared_groups": 32,
+      "largest_group": 2,
+      "size_histogram": {
+        "1": 574,
+        "2": 16
+      }
+    },
+    "by_street_address": {
+      "groups": 580,
+      "rows_in_shared_groups": 45,
+      "largest_group": 6,
+      "size_histogram": {
+        "1": 561,
+        "2": 15,
+        "3": 3,
+        "6": 1
+      }
+    },
+    "by_base_name": {
+      "groups": 586,
+      "rows_in_shared_groups": 36,
+      "largest_group": 4,
+      "size_histogram": {
+        "1": 570,
+        "2": 13,
+        "3": 2,
+        "4": 1
+      }
+    },
+    "base_name_rule": "title folded to ASCII upper case with a trailing roman/arabic numeral or single-letter suffix removed",
+    "spread_m_within_shared_base_names": {
+      "groups": 16,
+      "median": 445.6,
+      "max": 1484.9
+    }
+  },
+  "geometry": {
+    "rows_without_coordinates": 0,
+    "rows_inside_municipality": 605,
+    "rows_with_coordinates": 606,
+    "rows_within_1m_of_an_official_portal": 140,
+    "rows_within_5m_of_an_official_portal": 186,
+    "meaning": "A coordinate that coincides with an address portal is address-derived geocoding: it is a representative point, not a surveyed entrance. No access or entrance geometry is published."
+  },
+  "coverage": {
+    "rows_by_polygon_district": {
+      "HORTALEZA": 71,
+      "USERA": 53,
+      "FUENCARRAL - EL PARDO": 52,
+      "CARABANCHEL": 47,
+      "PUENTE DE VALLECAS": 43,
+      "VILLA DE VALLECAS": 37,
+      "LATINA": 36,
+      "VILLAVERDE": 34,
+      "CIUDAD LINEAL": 31,
+      "SAN BLAS - CANILLEJAS": 28,
+      "MORATALAZ": 27,
+      "BARAJAS": 26,
+      "MONCLOA - ARAVACA": 25,
+      "ARGANZUELA": 23,
+      "CHAMARTIN": 17,
+      "RETIRO": 14,
+      "VICALVARO": 11,
+      "CENTRO": 11,
+      "TETUAN": 10,
+      "SALAMANCA": 7,
+      "CHAMBERI": 2,
+      "null": 1
+    },
+    "declared_district_missing": 22,
+    "declared_vs_polygon_district_mismatches": 1,
+    "mismatch_examples": [
+      {
+        "id": "5567512",
+        "declared": "USERA",
+        "polygon": "PUENTE DE VALLECAS"
+      }
+    ]
+  },
+  "sensitivity_san_isidro": {
+    "portals": 2651,
+    "catchment_rows": 38,
+    "catchment_access_points": 38,
+    "catchment_installations_by_base_name": 38,
+    "straight_line_class_changes": {
+      "300": {
+        "rows_vs_access_points": 0,
+        "installation_representative_vs_access_points": 0
+      },
+      "500": {
+        "rows_vs_access_points": 0,
+        "installation_representative_vs_access_points": 0
+      },
+      "800": {
+        "rows_vs_access_points": 0,
+        "installation_representative_vs_access_points": 0
+      }
+    },
+    "reading": "Collapsing identical coordinates cannot change a nearest distance (same point). Collapsing rows to one point per base name moves the representative point and can change classes; the count above measures how much."
+  }
+}

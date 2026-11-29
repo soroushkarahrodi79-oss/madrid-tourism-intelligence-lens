@@ -159,3 +159,71 @@ La segunda requiere comprobar que la combinación con CC BY 4.0 es compatible: C
 No se integra en la Fase 1A. Las cuatro acciones de `SPATIAL_COMMAND_V1.md` no tienen una acción de «pregunta de evidencia», y añadirla cambia un contrato cerrado.
 Contrato propuesto para cuando exista necesidad: `{ action: "ask_evidence_question", questionId: "NETWORK_PROXIMITY_GAP", area: { type: "official_area", id: "BARRIO:113" }, thresholdM: 300|500|800 }`.
 Debe rechazar con `NO_NETWORK_COVERAGE` fuera de las áreas del manifiesto, y con `ranking` cualquier frase del tipo «¿qué barrio es más accesible?».
+
+## 11. Fase 1B — prerregistro (commiteado antes de calcular cualquier distancia de red nueva)
+
+**Pregunta de decisión.** ¿Para qué ámbitos y con qué forma (por portal o agregada) puede publicarse una primera versión pública de la Brecha de proximidad?
+
+**Selección territorial.** La regla está en `scripts/select_network_evidence_areas.py` (docstring `RULE`) y es fija:
+
+- Universo: los 131 barrios oficiales.
+- Elegibilidad:
+  - E1 (borde): el barrio más 1 000 m queda dentro del municipio, porque IDB y callejero son municipales.
+  - E2 (datos): al menos 500 portales y al menos 5 puntos IDB a ≤1 000 m.
+  - E3: excluye San Isidro, que queda como referencia.
+- Ejes:
+  - B: km por km² de ferrocarril, autovía/trunk y cauce mapeados a nivel.
+  - F: puntos IDB por km² en el barrio más 1 000 m.
+- Celdas 2×2: B alto (≥ p75) o B nulo, por F ≥ o < mediana.
+- En cada celda se elige el barrio con densidad de portales (M) más próxima a la mediana. Así la morfología se mantiene aproximadamente constante.
+- Si una celda queda vacía, hay menos barrios y se justifica.
+- Ninguna entrada de la regla es una distancia ni un resultado. La muestra **no es representativa de Madrid**.
+
+**Comparabilidad.**
+
+- Una sola vintage OSM: `2026-11-16T17:20:19Z`, mediante consultas Overpass *attic*.
+- Las mismas ediciones de callejero e IDB.
+- El mismo filtro, las mismas variantes y los mismos criterios A1–A3.
+- Un barrio que no cumple A1–A3 se declara «red no apta» y sale de la comparación.
+- Antes de usar consultas *attic* se compara una *attic* de San Isidro con el extracto archivado en Zenodo. Si no coinciden los elementos, se documenta y se decide antes de continuar.
+
+**Muestra de validación** (a 500 m, por barrio, semilla `20261129`, orden por `sha256(semilla:id)`):
+
+| Estrato | Casos por barrio |
+|---|---|
+| Brecha robusta | 3 |
+| Brecha sensible | 1 |
+| Dentro por ambos | 1 |
+| No evaluable | 1 |
+
+Si un estrato tiene menos casos que los indicados, se revisan todos los que haya.
+
+**Cómo se revisa.** Revisión visual por el agente sobre PNOA 2023 (servicio WMS del IGN/SCNE, CC BY 4.0). Cada panel muestra la recta y el camino modelizado.
+
+**Resultados posibles de la revisión:**
+
+| Caso | Resultados |
+|---|---|
+| Brecha | `CONSISTENT_WITH_VISIBLE_BARRIER` · `MISSING_LINK_SUSPECTED` (conexión visible que la red no tiene) · `NOT_DETERMINABLE` |
+| Dentro por ambos | `NO_ISSUE_VISIBLE` · `NOT_DETERMINABLE` |
+| No evaluable | `DATA_LIMITATION` · `PHYSICAL_ISOLATION_VISIBLE` · `NOT_DETERMINABLE` |
+
+La ortofoto no demuestra el acceso legal, los horarios ni la apertura de puertas. **No hay verificación de campo** y no se declarará.
+
+**Niveles de explicación de barreras:**
+
+| Nivel | Qué lo establece |
+|---|---|
+| Indicio | Intersección geométrica de la recta con una infraestructura mapeada a nivel |
+| Evidencia documentada | Indicio + elemento visible en PNOA en la revisión |
+| Validación independiente | Solo con observación de campo (no disponible en 1B) |
+| No determinable | El resto |
+
+Calle del Tercio (`foot=no` + `sidewalk=both`) se conserva como **caso negativo de referencia**: nunca debe producir un indicio.
+
+**Decisión de producto que se tomará con estos resultados.**
+
+1. Qué barrios cumplen A1–A3 y son comparables.
+2. Si la sensibilidad metodológica (brechas sensibles / brechas) cambia entre barrios.
+3. Si las brechas revisadas son mayoritariamente `NOT_DETERMINABLE` o `MISSING_LINK_SUSPECTED`. En ese caso, el producto público debe presentarse como «discrepancia modelizada», no como diagnóstico de barreras.
+4. Qué artefactos pueden publicarse (§9).
