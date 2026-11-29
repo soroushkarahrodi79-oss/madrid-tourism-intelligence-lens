@@ -5,8 +5,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { summarize, verifyNetworkDossier } from "../js/network-evidence.js";
-import { canonicalBytes, makeSyntheticArtifact, syntheticManifest } from "../tests/fixtures/network-evidence-fixture.mjs";
+import { aggregateFromArtifact, summarize, verifyNetworkDossier } from "../js/network-evidence.js";
+import { canonicalBytes, makeSecondSyntheticArtifact, makeSyntheticArtifact, syntheticManifest, syntheticManifestFor } from "../tests/fixtures/network-evidence-fixture.mjs";
 
 // Network Evidence Level 1 (Fase 1A) — staging-gated browser contract.
 // Every figure on screen here comes from a SYNTHETIC FIXTURE served by route
@@ -47,6 +47,8 @@ async function open({ flag = true, viewport = { width: 1366, height: 900 }, arti
   page.on("request", (request) => requests.push(request.url()));
   // Never let a locally built real artifact leak into the test: always the fixture.
   await page.route("**/data/network/manifest.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(manifest) }));
+  // No aggregate summary here, so a missing artifact must abstain (the committed summary is never read).
+  await page.route("**/data/network/summary_1b.json", (route) => route.fulfill({ status: 404, body: "Not found" }));
   await page.route("**/data/network/local/**", (route) => {
     if (artifactMode === "missing") return route.fulfill({ status: 404, body: "Not found" });
     const body = artifactMode === "tampered" ? Buffer.from(bytes.toString("utf8").replace('"gap":2', '"gap":3')) : bytes;
@@ -175,6 +177,64 @@ test("phone viewport: the card stays inside the screen and its controls are reac
   await page.locator(".net-ev-close").click();
   assert.equal(await page.locator("#netEvPanel").isHidden(), true);
   assert.equal(await page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot().layerCount), 0);
+  await close(page);
+});
+
+// --- Fase 1B: several areas, territorial comparison, aggregate (public-candidate) mode ---
+const second = makeSecondSyntheticArtifact();
+const secondBytes = canonicalBytes(second);
+const multiManifest = syntheticManifestFor([{ artifact, bytes }, { artifact: second, bytes: secondBytes }]);
+const summary = { schema: "network-evidence-summary/1", publication_status: "AGGREGATE_PUBLISHABLE",
+  areas: [aggregateFromArtifact(artifact), aggregateFromArtifact(second)] };
+
+async function openMulti({ perPortal = true, viewport = { width: 1366, height: 900 } } = {}) {
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  await page.route("**/data/network/manifest.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(multiManifest) }));
+  await page.route("**/data/network/summary_1b.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(summary) }));
+  await page.route("**/data/network/local/**", (route) => {
+    if (!perPortal) return route.fulfill({ status: 404, body: "Not found" });
+    const body = route.request().url().includes("barrio-174") ? secondBytes : bytes;
+    return route.fulfill({ contentType: "application/json", body });
+  });
+  await page.goto(`http://127.0.0.1:${port}/?v=1&m=PLACE&lg=es&networkEvidence=1`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Boolean(window.__NETWORK_EVIDENCE__));
+  page.context_ = context;
+  return page;
+}
+
+test("several areas: the selector switches area, and the comparison repeats each area's own counts", async () => {
+  const page = await openMulti();
+  await turnOn(page);
+  assert.equal(await page.locator(".net-ev-areas input").count(), 2);
+  await page.locator('label[for="netEvABARRIO174"]').click();
+  await page.waitForFunction(() => window.__NETWORK_EVIDENCE__.snapshot().areaId === "BARRIO:174" && window.__NETWORK_EVIDENCE__.snapshot().status === "READY");
+  assert.match(await page.locator(".net-ev-scope").textContent(), /Los Rosales \(fixture\)/);
+  await page.locator('.net-ev-details[data-part="compare"] summary').click();
+  await page.waitForFunction(() => (window.__NETWORK_EVIDENCE__.snapshot().comparison || []).length === 2);
+  const rows = await page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot().comparison);
+  assert.deepEqual(rows.map((r) => [r.area.code, r.comparable, r.gap]), [["113", true, summarize(artifact, 500).gap], ["174", true, summarize(second, 500).gap]]);
+  assert.equal(await page.locator('.net-ev-compare tr[data-area="174"]').count(), 1);
+  assert.match(await page.locator(".net-ev-compare caption").textContent(), /500 m/);
+  await close(page);
+});
+
+test("aggregate mode: without per-portal artifacts the card shows the published aggregates and draws no points", async () => {
+  const page = await openMulti({ perPortal: false });
+  await turnOn(page);
+  const snap = await page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot());
+  assert.equal(snap.status, "AGGREGATE");
+  assert.equal(snap.layerCount, 0);
+  assert.match(await page.locator(".net-ev-aggregate-note").textContent(), /sin detalle por portal/);
+  const s = summarize(artifact, 500);
+  assert.equal(Number(await count(page, "GAP")), s.gap);
+  assert.equal(Number(await count(page, "NOT_EVALUABLE")), s.origins_not_evaluable);
+  assert.equal(await page.locator(".net-ev-inspector, .net-ev-export, .net-ev-gaplist").count(), 0);
+  await page.locator('label[for="netEvT800"]').click();
+  assert.equal(Number(await count(page, "GAP")), summarize(artifact, 800).gap);
+  await page.locator('.net-ev-details[data-part="compare"] summary').click();
+  await page.waitForFunction(() => (window.__NETWORK_EVIDENCE__.snapshot().comparison || []).length === 2);
   await close(page);
 });
 

@@ -2702,3 +2702,9 @@ body.hist-compare-mode .hist-entry-actions,body.hist-compare-mode #histEntryNote
 @media(max-width:850px){
   .net-ev{left:calc(var(--s-2) + var(--safe-left));right:calc(var(--s-2) + var(--safe-right));width:auto;max-height:52dvh}
 }
+.net-ev-areas label{min-width:0}
+.net-ev-compare{width:100%;margin:var(--s-1) 0;border-collapse:collapse;font-size:var(--t-micro)}
+.net-ev-compare caption{text-align:left;padding-bottom:var(--s-1)}
+.net-ev-compare th,.net-ev-compare td{padding:var(--s-1);border-bottom:1px solid var(--chrome-border);text-align:left;vertical-align:top}
+.net-ev-compare td{font-variant-numeric:tabular-nums}
+.net-ev-compare tr[data-comparable="false"] td{font-style:italic}

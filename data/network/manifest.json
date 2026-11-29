@@ -1,10 +1,13 @@
 {
   "schema": "network-evidence-manifest/1",
   "note": "Identities and publication status only. Contains no OSM-derived values.",
+  "osm_state_date": "2026-11-16T17:20:19Z",
   "areas": [
     {
       "id": "BARRIO:113",
       "name": "San Isidro",
+      "district": "Carabanchel",
+      "role": "reference",
       "category": "IDB_200215",
       "thresholds_m": [
         300,
@@ -12,13 +15,93 @@
         800
       ],
       "artifact_path": "data/network/local/barrio-113-idb.json",
-      "artifact_sha256": "98815627d5aced317b156b3d6e183f84ecff89f2633d36bbbba2c65ffedc0e81",
-      "artifact_bytes": 1072115,
+      "artifact_sha256": "432654283762df12e4eb0437801a7630166ebf078fd85151d0f6bbeae0cc5c39",
+      "artifact_bytes": 1086892,
       "publication_status": "LOCAL_ONLY",
       "publication_blocker": "ODbL classification of per-portal derived values unresolved (docs/NETWORK_EVIDENCE_V1.md, Licencias).",
-      "rebuild": "PILOT_CACHE=<pilot cache> python scripts/build_network_evidence.py",
-      "osm_base": "2026-11-16T17:20:19Z",
+      "rebuild": "PILOT_CACHE=<pilot cache> python scripts/build_network_evidence.py --area 113",
+      "osm_state_date": "2026-11-16T17:20:19Z",
       "osm_archive_doi": "10.5281/zenodo.24288645"
+    },
+    {
+      "id": "BARRIO:174",
+      "name": "Los Rosales",
+      "district": "Villaverde",
+      "role": "contrast",
+      "category": "IDB_200215",
+      "thresholds_m": [
+        300,
+        500,
+        800
+      ],
+      "artifact_path": "data/network/local/barrio-174-idb.json",
+      "artifact_sha256": "db70ef68fe115d7be728d81c645a68a093eb831f774418e724d527e22f2ae44b",
+      "artifact_bytes": 736864,
+      "publication_status": "LOCAL_ONLY",
+      "publication_blocker": "ODbL classification of per-portal derived values unresolved (docs/NETWORK_EVIDENCE_V1.md, Licencias).",
+      "rebuild": "PILOT_CACHE=<pilot cache> python scripts/build_network_evidence.py --area 174",
+      "osm_state_date": "2026-11-16T17:20:19Z",
+      "osm_archive_doi": null
+    },
+    {
+      "id": "BARRIO:052",
+      "name": "Prosperidad",
+      "district": "Chamartín",
+      "role": "contrast",
+      "category": "IDB_200215",
+      "thresholds_m": [
+        300,
+        500,
+        800
+      ],
+      "artifact_path": "data/network/local/barrio-052-idb.json",
+      "artifact_sha256": "fa52b6e277c4a632b3329eb640ca1283082bdb40e81e36b8db79f3b831885273",
+      "artifact_bytes": 447518,
+      "publication_status": "LOCAL_ONLY",
+      "publication_blocker": "ODbL classification of per-portal derived values unresolved (docs/NETWORK_EVIDENCE_V1.md, Licencias).",
+      "rebuild": "PILOT_CACHE=<pilot cache> python scripts/build_network_evidence.py --area 052",
+      "osm_state_date": "2026-11-16T17:20:19Z",
+      "osm_archive_doi": null
+    },
+    {
+      "id": "BARRIO:115",
+      "name": "Puerta Bonita",
+      "district": "Carabanchel",
+      "role": "contrast",
+      "category": "IDB_200215",
+      "thresholds_m": [
+        300,
+        500,
+        800
+      ],
+      "artifact_path": "data/network/local/barrio-115-idb.json",
+      "artifact_sha256": "95da7fbe4d8133cad4dad0ee08ee5ce09887f3e886bb2070fb54e5fd2cb3dca4",
+      "artifact_bytes": 712988,
+      "publication_status": "LOCAL_ONLY",
+      "publication_blocker": "ODbL classification of per-portal derived values unresolved (docs/NETWORK_EVIDENCE_V1.md, Licencias).",
+      "rebuild": "PILOT_CACHE=<pilot cache> python scripts/build_network_evidence.py --area 115",
+      "osm_state_date": "2026-11-16T17:20:19Z",
+      "osm_archive_doi": null
+    },
+    {
+      "id": "BARRIO:045",
+      "name": "Lista",
+      "district": "Salamanca",
+      "role": "contrast",
+      "category": "IDB_200215",
+      "thresholds_m": [
+        300,
+        500,
+        800
+      ],
+      "artifact_path": "data/network/local/barrio-045-idb.json",
+      "artifact_sha256": "d263cd3ff75c4cbb2ff7d5b9ed405de67b5922f2f11f4a4e860209532f7c4eaf",
+      "artifact_bytes": 292773,
+      "publication_status": "LOCAL_ONLY",
+      "publication_blocker": "ODbL classification of per-portal derived values unresolved (docs/NETWORK_EVIDENCE_V1.md, Licencias).",
+      "rebuild": "PILOT_CACHE=<pilot cache> python scripts/build_network_evidence.py --area 045",
+      "osm_state_date": "2026-11-16T17:20:19Z",
+      "osm_archive_doi": null
     }
   ]
 }

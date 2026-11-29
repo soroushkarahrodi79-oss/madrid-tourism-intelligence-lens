@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import test from "node:test";
 import {
-  buildNetworkDossier, describePortal, portalsInClass, summarize, validateArtifact, verifyNetworkDossier,
+  buildNetworkDossier, compareAreas, describePortal, portalsInClass, summarize, validateArtifact, verifyNetworkDossier,
 } from "../js/network-evidence.js";
 import { canonicalBytes, makeSyntheticArtifact, syntheticManifest } from "./fixtures/network-evidence-fixture.mjs";
 
@@ -117,4 +117,39 @@ test("real San Isidro artifact reproduces the published pilot and its fingerprin
   assert.deepEqual(artifact.ledger, { origins_measured: 2636, origins_not_snapped: 9, origins_snapped: 2642, origins_total: 2651, origins_unreachable: 6 });
   assert.equal(artifact.fitness.strict_pedestrian.measured_pct_of_total, 23.84);
   assert.equal(artifact.fitness.strict_pedestrian.ledger.origins_snapped, 897);
+});
+
+test("territorial comparison abstains for a different OSM state or an unfit network, never ranks", () => {
+  const base = makeSyntheticArtifact();
+  const other = clone(makeSyntheticArtifact());
+  other.area = { ...other.area, id: "BARRIO:174", code: "174", name: "Otro (fixture)" };
+  const later = clone(makeSyntheticArtifact());
+  later.area = { ...later.area, id: "BARRIO:052", code: "052" };
+  later.network.osm_state_date = "2026-11-29T00:00:00Z";
+  later.network.timestamp_osm_base = "2026-11-29T00:00:00Z";
+  const unfit = clone(makeSyntheticArtifact());
+  unfit.area = { ...unfit.area, id: "BARRIO:115", code: "115" };
+  unfit.fitness.verdict = "NOT_FIT";
+  const rows = compareAreas([base, other, later, unfit], 500);
+  assert.deepEqual(rows.map((r) => r.comparable), [true, true, false, false]);
+  assert.deepEqual(rows[2].reasons, ["OSM_STATE_DIFFERS"]);
+  assert.deepEqual(rows[3].reasons, ["NETWORK_NOT_FIT"]);
+  const s = summarize(base, 500);
+  assert.equal(rows[0].gap, s.gap);
+  assert.equal(rows[0].sensitive_share_of_gap_pct, 50);
+  assert.equal(rows[0].not_evaluable_pct, Math.round((10000 * s.origins_not_evaluable) / s.origins_total) / 100);
+  assert.ok(!("rank" in rows[0]));
+});
+
+const localManifestPath = new URL("../data/network/manifest.json", import.meta.url);
+test("every locally built area validates and matches its manifest fingerprint", { skip: !fs.existsSync(new URL("../data/network/local/barrio-174-idb.json", import.meta.url)) && "Fase 1B artifacts not built here" }, () => {
+  const manifest = JSON.parse(fs.readFileSync(localManifestPath, "utf8"));
+  assert.deepEqual(manifest.areas.map((a) => a.id), ["BARRIO:113", "BARRIO:174", "BARRIO:052", "BARRIO:115", "BARRIO:045"]);
+  const artifacts = manifest.areas.map((area) => {
+    const bytes = fs.readFileSync(new URL(`../${area.artifact_path}`, import.meta.url));
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), area.artifact_sha256, area.id);
+    return validateArtifact(JSON.parse(bytes.toString("utf8")));
+  });
+  const rows = compareAreas(artifacts, 500);
+  for (const row of rows) assert.equal(row.origins_total, row.origins_evaluable + row.origins_not_evaluable, row.area.id);
 });

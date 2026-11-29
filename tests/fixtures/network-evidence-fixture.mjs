@@ -70,3 +70,25 @@ export function syntheticManifest(bytes) {
     }],
   };
 }
+
+// A second synthetic area (same OSM state and category) for the multi-area UI.
+export function makeSecondSyntheticArtifact() {
+  const artifact = makeSyntheticArtifact();
+  artifact.area = { ...artifact.area, id: "BARRIO:174", code: "174", name: "Los Rosales (fixture)", district: "Villaverde", role: "contrast (fixture)" };
+  artifact.portals = artifact.portals.map((p) => ({ ...p, lat: p.lat - 0.04 }));
+  artifact.facilities = artifact.facilities.map((f) => ({ ...f, lat: f.lat - 0.04 }));
+  return artifact;
+}
+
+export function syntheticManifestFor(entries) {
+  return {
+    schema: "network-evidence-manifest/1",
+    osm_state_date: "2026-11-16T17:20:19Z",
+    areas: entries.map(({ artifact, bytes }) => ({
+      id: artifact.area.id, name: artifact.area.name, district: artifact.area.district, category: "IDB_200215", thresholds_m: [300, 500, 800],
+      artifact_path: `data/network/local/barrio-${artifact.area.code}-idb.json`,
+      artifact_sha256: createHash("sha256").update(bytes).digest("hex"),
+      artifact_bytes: bytes.length, publication_status: "LOCAL_ONLY", rebuild: "synthetic",
+    })),
+  };
+}
