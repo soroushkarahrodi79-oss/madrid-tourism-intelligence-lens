@@ -21,7 +21,8 @@
       "publication_blocker": "ODbL classification of per-portal derived values unresolved (docs/NETWORK_EVIDENCE_V1.md, Licencias).",
       "rebuild": "PILOT_CACHE=<pilot cache> python scripts/build_network_evidence.py --area 113",
       "osm_state_date": "2026-11-16T17:20:19Z",
-      "osm_archive_doi": "10.5281/zenodo.24288645"
+      "osm_archive_doi": "10.5281/zenodo.24288645",
+      "barrier_archive_doi": "10.5281/zenodo.24664797"
     },
     {
       "id": "BARRIO:174",
@@ -41,7 +42,8 @@
       "publication_blocker": "ODbL classification of per-portal derived values unresolved (docs/NETWORK_EVIDENCE_V1.md, Licencias).",
       "rebuild": "PILOT_CACHE=<pilot cache> python scripts/build_network_evidence.py --area 174",
       "osm_state_date": "2026-11-16T17:20:19Z",
-      "osm_archive_doi": null
+      "osm_archive_doi": "10.5281/zenodo.24664797",
+      "barrier_archive_doi": "10.5281/zenodo.24664797"
     },
     {
       "id": "BARRIO:052",
@@ -61,7 +63,8 @@
       "publication_blocker": "ODbL classification of per-portal derived values unresolved (docs/NETWORK_EVIDENCE_V1.md, Licencias).",
       "rebuild": "PILOT_CACHE=<pilot cache> python scripts/build_network_evidence.py --area 052",
       "osm_state_date": "2026-11-16T17:20:19Z",
-      "osm_archive_doi": null
+      "osm_archive_doi": "10.5281/zenodo.24664797",
+      "barrier_archive_doi": "10.5281/zenodo.24664797"
     },
     {
       "id": "BARRIO:115",
@@ -81,7 +84,8 @@
       "publication_blocker": "ODbL classification of per-portal derived values unresolved (docs/NETWORK_EVIDENCE_V1.md, Licencias).",
       "rebuild": "PILOT_CACHE=<pilot cache> python scripts/build_network_evidence.py --area 115",
       "osm_state_date": "2026-11-16T17:20:19Z",
-      "osm_archive_doi": null
+      "osm_archive_doi": "10.5281/zenodo.24664797",
+      "barrier_archive_doi": "10.5281/zenodo.24664797"
     },
     {
       "id": "BARRIO:045",
@@ -101,12 +105,13 @@
       "publication_blocker": "ODbL classification of per-portal derived values unresolved (docs/NETWORK_EVIDENCE_V1.md, Licencias).",
       "rebuild": "PILOT_CACHE=<pilot cache> python scripts/build_network_evidence.py --area 045",
       "osm_state_date": "2026-11-16T17:20:19Z",
-      "osm_archive_doi": null
+      "osm_archive_doi": "10.5281/zenodo.24664797",
+      "barrier_archive_doi": "10.5281/zenodo.24664797"
     }
   ],
   "summary": {
     "path": "data/network/summary_1b.json",
-    "sha256": "17835231c0239ea80b11cbe575974656a6ab85ffb8cda2a9c511021acb122e1a",
+    "sha256": "28fa52969650511bafff90dcb29e67b2dd858fbb6042c8d724e1c940b52bb73b",
     "publication_status": "AGGREGATE_PUBLISHABLE"
   }
 }

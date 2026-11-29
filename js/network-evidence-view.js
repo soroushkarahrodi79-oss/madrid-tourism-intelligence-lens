@@ -27,6 +27,8 @@ const COPY = {
     railNote: "experimental · solo local",
     railNotePublic: "5 barrios de contraste · cifras agregadas",
     publicIntro: "Discrepancia modelizada entre la proximidad en línea recta y por red peatonal (OpenStreetMap) a instalaciones deportivas básicas, en 5 barrios de contraste. Cuenta portales, no residentes: no es un porcentaje de personas sin acceso ni un déficit físico demostrado.",
+    publicRoadArchive: "Extracto viario OSM",
+    publicBarrierArchive: "Extracto de barreras OSM",
     notEvaluated: "no evaluado (sin datos de red)",
     notEvaluatedLegend: "Barrio no evaluado: sin cálculo, no significa «sin brecha»",
     areaTooltip: (r, t, p) => `${r.area.name} (${r.area.code}): ${r.gap} de ${r.within_by_straight_line} portales dentro en recta no lo están por red a ${t} m (${p} %)`,
@@ -129,6 +131,8 @@ const COPY = {
     railNote: "experimental · local only",
     railNotePublic: "5 contrast barrios · aggregate figures",
     publicIntro: "Modelled discrepancy between straight-line and walking-network (OpenStreetMap) proximity to basic sports facilities, in 5 contrast barrios. It counts portals, not residents: it is not a share of people without access nor a proven physical deficit.",
+    publicRoadArchive: "OSM road-network extract",
+    publicBarrierArchive: "OSM barrier extract",
     notEvaluated: "not evaluated (no network data)",
     notEvaluatedLegend: "Barrio not evaluated: no computation, it does not mean \"no gap\"",
     areaTooltip: (r, t, p) => `${r.area.name} (${r.area.code}): ${r.gap} of ${r.within_by_straight_line} portals within by straight line are not within by network at ${t} m (${p}%)`,
@@ -590,9 +594,13 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "loca
     legend.append(el("li", {}, [el("span", { class: "net-ev-swatch", html: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="none" stroke="#6b7785" stroke-dasharray="2 2"/></svg>' }), el("span", { text: c.notEvaluatedLegend })]));
     panel.append(el("details", { class: "net-ev-details", "data-part": "legend" }, [el("summary", { text: c.mapLegend }), legend, el("p", { class: "net-ev-muted", text: c.legendNote })]));
     if (state.manifest.areas.length > 1) panel.append(renderComparison());
+    const archives = agg.osm_reproduction || {};
+    const archiveItems = [[c.publicRoadArchive, archives.archive_doi], [c.publicBarrierArchive, archives.barrier_archive_doi]]
+      .filter(([, doi]) => typeof doi === "string" && /^10\.5281\/zenodo\.\d+$/.test(doi))
+      .map(([label, doi]) => el("li", {}, [`${label}: `, el("a", { href: `https://doi.org/${doi}` }, [doi])]));
     panel.append(el("details", { class: "net-ev-details", "data-part": "method" }, [
       el("summary", { text: c.method }),
-      el("ul", { class: "net-ev-method" }, c.publicLimits.map((item) => el("li", { text: item }))),
+      el("ul", { class: "net-ev-method" }, [...c.publicLimits.map((item) => el("li", { text: item })), ...archiveItems]),
     ]));
     panel.append(el("p", { class: "net-ev-attrib", text: c.attribution }));
     panel.append(el("div", { class: "net-ev-actions" }, [

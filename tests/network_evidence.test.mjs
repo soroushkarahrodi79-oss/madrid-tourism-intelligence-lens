@@ -164,6 +164,10 @@ test("public release: the committed summary is aggregate-only, matches its manif
   assert.equal(manifest.summary.sha256, sha);
   const summary = validateSummary(JSON.parse(bytes.toString("utf8")));
   assert.deepEqual(summary.areas.map((a) => a.area.code), ["113", "174", "052", "115", "045"]);
+  assert.deepEqual(summary.areas.map((a) => a.osm_reproduction.archive_doi), [
+    "10.5281/zenodo.24288645", ...Array(4).fill("10.5281/zenodo.24664797"),
+  ]);
+  assert.ok(summary.areas.every((a) => a.osm_reproduction.barrier_archive_doi === "10.5281/zenodo.24664797"));
   let pairs = 0;
   for (const t of [300, 500, 800]) {
     for (const row of compareAggregates(summary.areas, t)) {
@@ -187,6 +191,8 @@ test("public release: the aggregate dossier re-derives from the summary and refu
   const sha = createHash("sha256").update(bytes).digest("hex");
   const dossier = buildAggregateDossier({ summary, summarySha256: sha, areaId: "BARRIO:174", thresholdM: 300, exportedAt: "2026-11-29T00:00:00Z" });
   assert.equal(dossier.result.area.code, "174");
+  assert.equal(dossier.reproduction.archive_doi, "10.5281/zenodo.24664797");
+  assert.equal(dossier.reproduction.barrier_archive_doi, "10.5281/zenodo.24664797");
   assert.equal(dossier.comparison.rows.length, 5);
   assert.match(dossier.municipal_indicator_note, /not a municipal standard/);
   assert.ok(dossier.limits.some((l) => /not residents/.test(l)));

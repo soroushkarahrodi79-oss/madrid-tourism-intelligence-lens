@@ -706,7 +706,12 @@ def build(code: str, pilot_cache: pathlib.Path) -> tuple[dict, dict]:
 def write_manifest(entries: list[dict]) -> None:
     current = json.loads(MANIFEST_PATH.read_text(encoding="utf-8")) if MANIFEST_PATH.exists() else {"areas": []}
     by_id = {a["id"]: a for a in current.get("areas", [])}
-    by_id.update({e["id"]: e for e in entries})
+    for entry in entries:
+        previous = by_id.get(entry["id"], {})
+        for key in ("osm_archive_doi", "barrier_archive_doi"):
+            if key in previous:
+                entry[key] = previous[key]
+        by_id[entry["id"]] = entry
     order = [area_id(c) for c in AREAS]
     manifest = {
         "schema": "network-evidence-manifest/1",
