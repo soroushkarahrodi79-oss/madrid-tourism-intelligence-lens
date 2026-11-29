@@ -12432,14 +12432,61 @@ const spatialCommandApplyMode = (target) => {
   }
   if (active !== target.activeLens) activateLens(target.activeLens);
 };
-const spatialCommandSetLayer = (id, visible) => {
+// An exception inside a control's own event handler does not reach the caller of click()
+// or dispatchEvent(): the browser only reports it. Listen for that report, so a failed
+// handler is never mistaken for an applied command.
+const spatialCommandViaControl = (act) => {
+  let fault = null;
+  const onError = (event) => { fault = event.error || new Error(event.message); };
+  window.addEventListener("error", onError);
+  try { act(); } finally { window.removeEventListener("error", onError); }
+  if (fault) throw fault;
+};
+// The switch and what is actually drawn are read separately.
+const spatialCommandLayerOnMap = (id) => (id === "hospitality" ? hospitalityVisible : map.hasLayer(groups[id]));
+const spatialCommandLayerIs = (id, visible) => spatialCommandLayerToggle(id).checked === visible && spatialCommandLayerOnMap(id) === visible;
+const spatialCommandSetLayer = (id, visible) => spatialCommandViaControl(() => {
   const toggle = spatialCommandLayerToggle(id);
   if (toggle.checked !== visible) toggle.click();
+  else if (spatialCommandLayerOnMap(id) !== visible) toggle.onchange();
+});
+const spatialCommandBasemapState = () => {
+  const select = document.getElementById("basemapSelect");
+  return {
+    selected: select.value,
+    applied: activeBasemapName,
+    onMap: Boolean(activeBasemap) && map.hasLayer(activeBasemap),
+    provider: select.dataset.effectiveProvider || null,
+    fallbackReason: select.dataset.fallbackReason || null,
+  };
 };
-const spatialCommandSetBasemap = (name) => {
+const spatialCommandBasemapIs = (name) => {
+  const state = spatialCommandBasemapState();
+  return state.selected === name && state.applied === name && state.onMap;
+};
+const spatialCommandSetBasemap = (name) => spatialCommandViaControl(() => {
   const select = document.getElementById("basemapSelect");
   select.value = name;
   select.dispatchEvent(new Event("change", { bubbles: true }));
+});
+
+// Version-1 receipts keep their shape. A version-2 receipt also reads back the object the
+// command names and the workspace facts a command can disturb. Booleans and ids only.
+const spatialCommandReceiptState = (input) => {
+  const live = spatialCommandLiveState();
+  const validated = validateSpatialCommand(input);
+  if (!validated.ok || validated.command.version !== SPATIAL_COMMAND_CARTO_VERSION) return live;
+  const command = validated.command;
+  const state = {
+    ...live,
+    workspace: { sensitivityBaseline: Boolean(spatialBaseline), explorerSelection: planningExplorer.selectedCode, metricFocus: selectedHaloMetric },
+  };
+  if (command.action === "set_layer") {
+    const toggle = spatialCommandLayerToggle(command.layer);
+    state.layer = { id: command.layer, switchedOn: toggle.checked, onMap: spatialCommandLayerOnMap(command.layer), availability: spatialCommandLayerAvailability(command.layer, toggle) };
+  }
+  if (command.action === "set_basemap") state.basemap = spatialCommandBasemapState();
+  return state;
 };
 
 const spatialCommandSnapshot = () => ({
@@ -12457,10 +12504,15 @@ const spatialCommandSnapshot = () => ({
   // otherwise lose it for good. Kept by reference; restored with the centres.
   baseline: spatialBaseline,
   baselineNotice: spatialBaselineNotice,
-  // Leaving Compare clears the locked metric, and leaving Place the explorer selection.
+  // Leaving Compare clears the locked metric, and leaving Place the explorer selection
+  // (with its query and return view). Some layers open the Place Detail disclosure.
   metric: selectedHaloMetric,
-  explorer: planningExplorer.selectedCode,
-  basemap: activeBasemapName,
+  explorer: { query: planningExplorer.query, selectedCode: planningExplorer.selectedCode, returnView: planningReturnView },
+  detailOpen: Boolean(document.getElementById("placeDetail")?.open),
+  // The cached A/B reading behind the Bridge and Insight. With Lens B off no render
+  // rewrites it, so a command that enabled Lens B would leave one behind.
+  comparison: { states: lastBridgeStates, context: lastBridgeContext },
+  basemap: spatialCommandBasemapState(),
 });
 
 // The dimensions where the live state differs from `target` (empty when equal).
@@ -12478,18 +12530,54 @@ const spatialCommandMismatch = (target) => {
   return differences;
 };
 
+// Puts back what a command can disturb besides the object it names.
+const spatialCommandRestoreWorkspace = (snapshot) => {
+  const explorer = snapshot.explorer;
+  if (explorer.selectedCode && planningExplorer.selectedCode !== explorer.selectedCode) {
+    planningExplorer.query = explorer.query;
+    planningExplorer.selectedCode = explorer.selectedCode;
+    planningReturnView = explorer.returnView;
+    document.getElementById("planningExplorerQuery").value = explorer.query;
+    renderPlanningExplorerPolygon();
+    renderPlanningExplorer();
+  }
+  if (selectedHaloMetric !== snapshot.metric) {
+    selectedHaloMetric = snapshot.metric;
+    setHaloMetricFocus(snapshot.metric, null, false);
+  }
+  const detail = document.getElementById("placeDetail");
+  if (detail && detail.open !== snapshot.detailOpen) detail.open = snapshot.detailOpen;
+};
+
+// True only if every one of those is as it was before the command.
+const spatialCommandWorkspaceRestored = (snapshot) => spatialBaseline === snapshot.baseline
+  && spatialBaselineNotice === snapshot.baselineNotice
+  && selectedHaloMetric === snapshot.metric
+  && planningExplorer.selectedCode === snapshot.explorer.selectedCode
+  && (!snapshot.explorer.selectedCode || (planningExplorer.query === snapshot.explorer.query && planningReturnView === snapshot.explorer.returnView))
+  && Boolean(document.getElementById("placeDetail")?.open) === snapshot.detailOpen
+  && lensBHasBeenInitialized === snapshot.bInitialized;
+
 const spatialCommandRestore = (snapshot, kind, plan) => {
-  if (kind === "layer") {
-    spatialCommandSetLayer(plan.before.layer, plan.before.visible);
-    return spatialCommandLayerToggle(plan.before.layer).checked === plan.before.visible;
-  }
-  if (kind === "basemap") {
-    spatialCommandSetBasemap(snapshot.basemap);
-    return activeBasemapName === snapshot.basemap;
-  }
   if (kind === "camera") {
     map.setView(snapshot.view.center, snapshot.view.zoom, { animate: false });
     return true;
+  }
+  if (kind === "layer") {
+    spatialCommandSetLayer(plan.before.layer, plan.before.visible);
+    // HATI changes the evidence contract, which drops a captured baseline.
+    spatialBaseline = snapshot.baseline;
+    spatialBaselineNotice = snapshot.baselineNotice;
+    spatialCommandRestoreWorkspace(snapshot);
+    refresh();
+    return spatialCommandLayerIs(plan.before.layer, plan.before.visible) && spatialCommandWorkspaceRestored(snapshot);
+  }
+  if (kind === "basemap") {
+    spatialCommandSetBasemap(snapshot.basemap.applied);
+    // A previous tile-error fallback cannot be re-created on demand: then this is false.
+    const now = spatialCommandBasemapState();
+    return spatialCommandBasemapIs(snapshot.basemap.applied) && now.provider === snapshot.basemap.provider
+      && now.fallbackReason === snapshot.basemap.fallbackReason && spatialCommandWorkspaceRestored(snapshot);
   }
   if (shell.modes.currentMode() !== snapshot.mode) shell.modes.setMode(snapshot.mode);
   if (bEnabled !== snapshot.bEnabled) {
@@ -12506,13 +12594,14 @@ const spatialCommandRestore = (snapshot, kind, plan) => {
   spatialBaseline = snapshot.baseline;
   spatialBaselineNotice = snapshot.baselineNotice;
   activateLens(snapshot.active);
-  if (selectedHaloMetric !== snapshot.metric) {
-    selectedHaloMetric = snapshot.metric;
-    setHaloMetricFocus(snapshot.metric, null, false);
+  if (!snapshot.bEnabled) {
+    lastBridgeStates = snapshot.comparison.states;
+    lastBridgeContext = snapshot.comparison.context;
   }
-  return planningExplorer.selectedCode === snapshot.explorer && spatialCommandMismatch({ mode: snapshot.mode, activeLens: snapshot.active, lensBEnabled: snapshot.bEnabled, lenses: snapshot.lenses }).length === 0
-    && spatialBaseline === snapshot.baseline
-    && lensBHasBeenInitialized === snapshot.bInitialized;
+  spatialCommandRestoreWorkspace(snapshot);
+  return (snapshot.bEnabled || (lastBridgeStates === snapshot.comparison.states && lastBridgeContext === snapshot.comparison.context))
+    && spatialCommandMismatch({ mode: snapshot.mode, activeLens: snapshot.active, lensBEnabled: snapshot.bEnabled, lenses: snapshot.lenses }).length === 0
+    && spatialCommandWorkspaceRestored(snapshot);
 };
 
 // prepare(input) -> the pure contract's result. Reads only.
@@ -12523,11 +12612,11 @@ const prepareSpatialCommandNow = (input) => prepareSpatialCommand(input, spatial
 const executeSpatialCommand = (input) => {
   const prepared = prepareSpatialCommandNow(input);
   if (!prepared.ok) {
-    return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.REJECTED, state: spatialCommandLiveState() });
+    return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.REJECTED, state: spatialCommandReceiptState(input) });
   }
   const plan = prepared.plan;
   if (!plan.changed) {
-    return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.NO_CHANGE, state: spatialCommandLiveState() });
+    return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.NO_CHANGE, state: spatialCommandReceiptState(input) });
   }
   const snapshot = spatialCommandSnapshot();
   let fault = null;
@@ -12537,10 +12626,10 @@ const executeSpatialCommand = (input) => {
       let differences = [];
       if (plan.kind === "layer") {
         spatialCommandSetLayer(plan.target.layer, plan.target.visible);
-        if (spatialCommandLayerToggle(plan.target.layer).checked !== plan.target.visible) differences = ["layer"];
+        if (!spatialCommandLayerIs(plan.target.layer, plan.target.visible)) differences = ["layer"];
       } else if (plan.kind === "basemap") {
         spatialCommandSetBasemap(plan.target.basemap);
-        if (activeBasemapName !== plan.target.basemap) differences = ["basemap"];
+        if (!spatialCommandBasemapIs(plan.target.basemap)) differences = ["basemap"];
       } else {
         if (plan.kind === "mode") spatialCommandApplyMode(plan.target);
         else spatialCommandApplyLens(plan.target);
@@ -12552,11 +12641,11 @@ const executeSpatialCommand = (input) => {
     fault = { code: SPATIAL_COMMAND_ERROR.EXECUTION_FAILED, field: null, detail: { message: String((error && error.message) || error) } };
   }
   if (!fault) {
-    return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.APPLIED, state: spatialCommandLiveState() });
+    return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.APPLIED, state: spatialCommandReceiptState(input) });
   }
   let rolledBack = false;
   try { rolledBack = spatialCommandRestore(snapshot, plan.kind, plan); } catch (error) { rolledBack = false; }
-  return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.FAILED, error: fault, state: spatialCommandLiveState(), rolledBack });
+  return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.FAILED, error: fault, state: spatialCommandReceiptState(input), rolledBack });
 };
 
 // Test seam only — the same double gate as every other seam in this file

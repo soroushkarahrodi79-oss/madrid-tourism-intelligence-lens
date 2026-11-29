@@ -117,16 +117,32 @@ hand after the preview requires renewed confirmation. Side-effect notes: `LENS_B
 `LAYER_HATI_RESEARCH`, `LAYER_PEDESTRIAN_READING`, `LAYER_LICENCE_REGISTER`,
 `LAYER_LOADS_DATA`, `BASEMAP_DISPLAY_ONLY`, `BASEMAP_SERVES_OSM`, `PNOA_COVERS_BASEMAP`.
 
-Execution is verified (mode, Lens state, switch state or selected base map) and rolled back on
-fault. For a mode change the snapshot also restores the locked comparison metric; if the
-planning-explorer selection was cleared and cannot be restored, `rolledBack` is `false`.
+**Receipts.** `version: 1` receipts keep their `state` shape. A `version: 2` receipt (any
+status) adds `state.workspace` (`sensitivityBaseline`, `explorerSelection`, `metricFocus`);
+`set_layer` adds `state.layer` (`id`, `switchedOn`, `onMap`, `availability`) and `set_basemap`
+adds `state.basemap` (`selected`, `applied`, `onMap`, `provider`, `fallbackReason`). It is the
+state read at that moment: a later tile error can still move a base map to its fallback.
+
+**Verification and rollback.** Success requires the effective state (mode and Lenses; switch and
+what is drawn; selected, applied and drawn base map). A fault thrown inside a control's own event
+handler is detected. On a fault the object is put back through the same control, together with the
+radius-sensitivity baseline and its notice, the locked metric, the explorer selection (query and
+return view), the Place Detail disclosure and, where Lens B was off, the cached A/B reading. `rolledBack: true` only if these read back as
+before.
+
+Limits of rollback:
+
+- A base map that was showing a tile-error fallback cannot be re-created on demand: restoring
+  requests the original provider again, so the result is `rolledBack: false`.
+- A licence register whose first load a command started stays loaded after the layer is hidden
+  again. That is cached data, not visible state.
+- Cosmetic state (panel scroll position, hover focus, live-region text) is not restored.
 
 **Undo is HOLD.** No `undo` command exists. The pre-execution snapshot is enough for fault
 rollback inside one synchronous call, not for a later user-initiated undo: it would have to
 prove that nothing changed by hand since (polygons and drafts, a newly captured
 radius-sensitivity baseline, metric focus, explorer and ámbito selections, layers, camera),
-and it cannot restore the explorer selection a mode change clears. Restoring it could
-overwrite later manual work.
+across any amount of intervening work. Restoring it could overwrite later manual work.
 
 ## 3. Integration architecture
 
