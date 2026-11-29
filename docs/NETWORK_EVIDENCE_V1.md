@@ -145,6 +145,12 @@ No es asesoramiento jurídico.
 Atribución en el mapa (mientras la capa está activa): «Red peatonal: © OpenStreetMap (ODbL)», con enlace a `openstreetmap.org/copyright`.
 El crédito completo, que incluye las fuentes municipales, está en la tarjeta y en cada export.
 
+**Hallazgo previo a esta PR (no modificado aquí).** El despliegue público ya sirve
+`research/network_accessibility_pilot/results/origin_facility_distances.csv`: HTTP 200, 368 156 B, comprobado el 29-nov-2026.
+Es una tabla por portal con distancias derivadas de OSM, publicada con el piloto (#190) bajo una lectura
+de *Produced Work* con incertidumbre documentada en su `ATTRIBUTION.md`. Es inconsistente con el criterio D2 actual
+(«si es incierto, solo local»). Retirarla o mantenerla es una decisión del propietario, pendiente.
+
 **Desbloqueo (Fase 1B/1C):** hace falta una de estas dos cosas: una lectura experta que clasifique la tabla por portal, o publicar esos ficheros como base de datos ODbL 1.0 separada (atribución, licencia y oferta de la base).
 La segunda requiere comprobar que la combinación con CC BY 4.0 es compatible: CC BY 4.0 permite redistribuir con atribución, pero conviene confirmarlo antes de publicar.
 
