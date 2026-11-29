@@ -613,7 +613,9 @@ On GitHub Pages the app is **deployment-snapshot first** so markers render immed
 **BiciMAD source change (observed 2026-11-29).** The station GeoJSON resource
 used until then returns HTTP 404 and was replaced by the CSV linked above. A
 record is a station *node*, not available bikes or docks: stations flagged
-`NoAvailable` and virtual stations (`IT_VIRTUAL=1`) are included. Blank rows,
+`NoAvailable` and virtual stations (`IT_VIRTUAL=1`) are included: the Mobility
+indicator counts published station records, so a virtual station is not evidence
+of docks or any other physical infrastructure. Blank rows,
 `Activate=0` rows and rows without usable coordinates are excluded and listed per
 build in `status.bike.retrieval`; an unexpected column set, identifier or state
 code rejects the layer. First retrieval: 685 data rows, 683 published (one blank

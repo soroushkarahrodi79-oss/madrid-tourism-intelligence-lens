@@ -36,7 +36,7 @@ reorder by value:
 |------|------|--------|--------------------|--------------|
 | 12 | north | **Tourism POIs** | Count of `museum` + `info` records inside the Lens circle (`poiStatsInLens.tourism`). | integer (`POIs`) |
 | 2 | east | **Hotels & stays** | Count of `stay` records inside the circle, honouring the active accommodation-category filter (`poiStatsInLens.stay`). Madrid Destino catalogue listings, one per record. | integer (`stays`) |
-| 6 | south | **Mobility nodes** | Count of `bike` (BiciMAD docking stations) + `rail` (Metro & Cercanías stations) inside the circle (`poiStatsInLens.mobility`). | integer (`nodes`) |
+| 6 | south | **Mobility nodes** | Count of `bike` (BiciMAD station records, including publisher-flagged virtual stations) + `rail` (Metro & Cercanías stations) inside the circle (`poiStatsInLens.mobility`). | integer (`nodes`) |
 | 9 | west | **Mean UTCI** | Mean of the model-derived UTCI values of the HATI assets inside the circle at the selected timestep (`hatiStatsInLens`). Bounded research pilot: 14 outdoor assets, 21 Aug 2023. | `°C` (one decimal) |
 
 **Pedestrian activity is deliberately NOT a perimeter bar.** It is observed
@@ -250,7 +250,7 @@ These are never conflated:
 - A Lens circle not wholly inside the Metro/Cercanías extraction rectangle has no
   Mobility value: its slot prints a dash ("withheld", not N/A, not zero) and no bar;
   see `docs/DATA_PROVENANCE.md` § Rail extraction boundary.
-- Mobility counts BiciMAD docks + rail/metro stations (node presence), not trips
+- Mobility counts BiciMAD station records + rail/metro stations (node presence), not trips
   or ridership. The halo mobility bar shows node **density**; this is a separate
   concept from the right-hand panel's analytical mobility B−A delta, which remains
   **withheld under unequal radii** by its own contract. Halo intensity and panel

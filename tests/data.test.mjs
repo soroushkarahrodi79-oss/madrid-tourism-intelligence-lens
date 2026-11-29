@@ -179,3 +179,31 @@ test("parseBiciMadCsv: fails closed on schema, identifier and state drift", () =
   assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace("False", "maybe"))), /state code/);
   assert.throws(() => parseBiciMadCsv(biciCsv(ok + ";x")), /columns/);
 });
+
+test("parseBiciMadCsv: quoted fields keep delimiters, line breaks and escaped quotes", () => {
+  const { points, report } = parseBiciMadCsv(biciCsv(
+    '1;"Calle A; 3\r\nbajo";-3.7054 40.4164;"1 - Sol; ""Norte""";False;1;23;0',
+    '1;"\tPlaza";"-3.70 40.42";2 - Plaza;False;2;24;"0"'
+  ));
+  assert.deepEqual(points.map((p) => p.name), ['1 - Sol; "Norte"', "2 - Plaza"]);
+  assert.deepEqual([points[1].lat, points[1].lon], [40.42, -3.7]);
+  assert.equal(report.sourceRows, 2);
+  assert.deepEqual(report.excluded, []);
+});
+
+test("parseBiciMadCsv: rejects malformed quoting and any header other than the exact column set", () => {
+  const ok = "1;Sol;-3.7054 40.4164;1 - Sol;False;1;23;0";
+  assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace("Sol;", '"Sol;'))), /quoting/);
+  assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace("1 - Sol", '1 - "Sol"'))), /quoting/);
+  assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace("Sol;", '"Sol"x;'))), /quoting/);
+  const header = "Activate;Address;PosicionSTR;Name;NoAvailable;Number;TotalBases;IT_VIRTUAL";
+  for (const bad of [
+    header + ";Number",
+    header.replace("TotalBases", "Number"),
+    header + ";Extra",
+    header.replace(";TotalBases", ""),
+    header.replace("Name", "name"),
+  ]) {
+    assert.throws(() => parseBiciMadCsv(bad + "\r\n" + ok), /header/, bad);
+  }
+});

@@ -51,15 +51,32 @@ function parseMadridOpenData(data, type) {
 // IT_VIRTUAL stations are kept, never read as bikes or docks available.
 // Excluded: blank rows, Activate=0 and rows without usable coordinates. Anything
 // else unexpected (columns, identifier, state code) rejects the whole layer.
-const BICIMAD_COLUMNS = ["Activate", "PosicionSTR", "Name", "NoAvailable", "Number", "IT_VIRTUAL"];
+const BICIMAD_COLUMNS = ["Activate", "Address", "PosicionSTR", "Name", "NoAvailable", "Number", "TotalBases", "IT_VIRTUAL"];
+
+// ";"-separated with RFC 4180 quoting: a quoted field may hold ";", line breaks and
+// "" for a quote. A stray or unterminated quote rejects the file.
+function splitSemicolonCsv(text) {
+  const field = /(?:"((?:[^"]|"")*)"|([^";\r\n]*))(;|\r?\n|$)/y;
+  const records = [];
+  let cells = [];
+  while (field.lastIndex < text.length || cells.length) {
+    const match = field.exec(text);
+    if (!match) throw new Error(`BiciMAD CSV: malformed quoting in record ${records.length + 1}`);
+    cells.push(match[1] === undefined ? match[2] : match[1].replace(/""/g, '"'));
+    if (match[3] !== ";") {
+      if (cells.length > 1 || cells[0] !== "") records.push(cells);
+      cells = [];
+    }
+  }
+  return records;
+}
 
 function parseBiciMadCsv(text, provenance = "live") {
-  const [header, ...rows] = String(text)
-    .replace(/^\uFEFF/, "")
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .map((line) => line.split(";"));
-  if (!header || !BICIMAD_COLUMNS.every((c) => header.includes(c))) throw new Error("BiciMAD CSV: unexpected header");
+  const [header, ...rows] = splitSemicolonCsv(String(text).replace(/^\uFEFF/, ""));
+  // Exactly these columns, each once, in any order: equal length plus every name present.
+  if (!header || header.length !== BICIMAD_COLUMNS.length || !BICIMAD_COLUMNS.every((c) => header.includes(c))) {
+    throw new Error("BiciMAD CSV: unexpected header");
+  }
 
   const points = [];
   const excluded = [];

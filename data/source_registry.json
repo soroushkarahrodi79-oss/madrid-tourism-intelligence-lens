@@ -182,7 +182,7 @@
         "calibrated_on": "2026-09-29",
         "rationale": "~40% of the observed count. Tolerates real network contraction and station rebuilds; catches a truncated feed."
       },
-      "interpretation_ceiling": "Station presence only. Not dock capacity, bike availability, service level or accessibility."
+      "interpretation_ceiling": "Station presence only, including publisher-flagged virtual stations; not evidence of physical infrastructure. Not dock capacity, bike availability, service level or accessibility."
     },
     {
       "id": "rail",
