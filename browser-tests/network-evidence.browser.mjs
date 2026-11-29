@@ -1,0 +1,162 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+import { summarize, verifyNetworkDossier } from "../js/network-evidence.js";
+import { canonicalBytes, makeSyntheticArtifact, syntheticManifest } from "../tests/fixtures/network-evidence-fixture.mjs";
+
+// Network Evidence Level 1 (Fase 1A) — staging-gated browser contract.
+// Every figure on screen here comes from a SYNTHETIC FIXTURE served by route
+// interception (the real per-portal artifact is local-only and never in CI); the
+// app labels it as a fixture. Proves: OFF adds nothing and fetches nothing; ON
+// renders the counts the pure model computes, keeps not-evaluable apart,
+// explains sensitivity, abstains on a missing or tampered artifact, exports a
+// dossier that re-derives to the same numbers, and fits a phone viewport.
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const MIME = { ".css": "text/css; charset=utf-8", ".geojson": "application/geo+json; charset=utf-8", ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml" };
+
+const server = http.createServer((request, response) => {
+  const pathname = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
+  const relative = pathname === "/" ? "index.html" : pathname.slice(1);
+  const target = path.resolve(ROOT, relative);
+  if (!target.startsWith(`${ROOT}${path.sep}`)) { response.writeHead(403).end("Forbidden"); return; }
+  fs.readFile(target, (error, content) => {
+    if (error) { response.writeHead(404).end("Not found"); return; }
+    response.writeHead(200, { "content-type": MIME[path.extname(target)] || "application/octet-stream" });
+    response.end(content);
+  });
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const { port } = server.address();
+const browser = await chromium.launch({ headless: true });
+
+const artifact = makeSyntheticArtifact();
+const bytes = canonicalBytes(artifact);
+const manifest = syntheticManifest(bytes);
+
+async function open({ flag = true, viewport = { width: 1366, height: 900 }, artifactMode = "ok" } = {}) {
+  const context = await browser.newContext({ viewport, acceptDownloads: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  const requests = [];
+  page.on("request", (request) => requests.push(request.url()));
+  // Never let a locally built real artifact leak into the test: always the fixture.
+  await page.route("**/data/network/manifest.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(manifest) }));
+  await page.route("**/data/network/local/**", (route) => {
+    if (artifactMode === "missing") return route.fulfill({ status: 404, body: "Not found" });
+    const body = artifactMode === "tampered" ? Buffer.from(bytes.toString("utf8").replace('"gap":2', '"gap":3')) : bytes;
+    return route.fulfill({ contentType: "application/json", body });
+  });
+  await page.goto(`http://127.0.0.1:${port}/?v=1&m=PLACE&lg=es${flag ? "&networkEvidence=1" : ""}`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Boolean(document.querySelector("#map.leaflet-container .leaflet-map-pane")));
+  if (flag) await page.waitForFunction(() => Boolean(window.__NETWORK_EVIDENCE__));
+  page.requests_ = requests;
+  page.context_ = context;
+  return page;
+}
+const close = (page) => page.context_.close();
+const turnOn = async (page) => {
+  await page.evaluate(() => window.__NETWORK_EVIDENCE__.setOn(true));
+  await page.waitForFunction(() => !["LOADING", null].includes(window.__NETWORK_EVIDENCE__.snapshot().status));
+};
+const count = (page, cls) => page.locator(`.net-ev-row[data-class="${cls}"] .net-ev-row-count`).textContent();
+
+test("OFF by default: no rail entry, no panel, no module or artifact request", async () => {
+  const page = await open({ flag: false });
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator("#netEvToggle").count(), 0);
+  assert.equal(await page.locator("#netEvPanel").count(), 0);
+  assert.equal(await page.evaluate(() => "__NETWORK_EVIDENCE__" in window), false);
+  assert.equal(page.requests_.some((url) => /network-evidence|data\/network\//.test(url)), false);
+  await close(page);
+});
+
+test("ON: the rail switch opens the card; counts equal the pure model and not-evaluable stays apart", async () => {
+  const page = await open();
+  assert.equal(await page.locator("#netEvToggle").count(), 1);
+  await page.locator(".net-ev-rail .switch").click();
+  await page.waitForFunction(() => window.__NETWORK_EVIDENCE__.snapshot().status === "READY");
+  assert.match(await page.locator(".net-ev-fixture").textContent(), /FIXTURE SINTÉTICO/);
+  const expected = summarize(artifact, 500);
+  assert.equal(Number(await count(page, "IN_BOTH")), expected.in_both);
+  assert.equal(Number(await count(page, "GAP")), expected.gap);
+  assert.equal(Number(await count(page, "OUTSIDE")), expected.outside);
+  assert.equal(Number(await count(page, "NOT_EVALUABLE")), expected.origins_not_evaluable);
+  assert.match(await page.locator(".net-ev-denominator").textContent(), /5 portales evaluables de 7/);
+  assert.match(await page.locator(".net-ev-threshold-note").textContent(), /I\.Gn\.2\.1\.2[\s\S]*no es ese indicador/);
+  assert.match(await page.locator(".net-ev-robust").textContent(), /robusta entre variantes: 1 · sensible: 1/);
+
+  await page.locator('label[for="netEvT300"]').click();
+  const at300 = summarize(artifact, 300);
+  assert.equal(Number(await count(page, "GAP")), at300.gap);
+  assert.match(await page.locator(".net-ev-threshold-note").textContent(), /no un estándar municipal/);
+  assert.equal(await page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot().layerCount), artifact.portals.length + artifact.facilities.length);
+  await close(page);
+});
+
+test("a sensitive gap is explained by the variant that flips it; a not-evaluable portal is never called outside", async () => {
+  const page = await open();
+  await turnOn(page);
+  await page.locator('.net-ev-details[data-part="gaps"] summary').click();
+  await page.locator('.net-ev-gapbtn[data-portal="S4"]').click();
+  const inspector = await page.locator(".net-ev-inspector").textContent();
+  assert.match(inspector, /Brecha · sensible/);
+  assert.match(inspector, /ignoran las restricciones de acceso/);
+  assert.match(inspector, /hipótesis comprobable/);
+  await page.evaluate(() => window.__NETWORK_EVIDENCE__.select("S6"));
+  const s6 = await page.locator(".net-ev-inspector").textContent();
+  assert.match(s6, /No evaluable/);
+  assert.match(s6, /Sin tramo de red a ≤30 m/);
+  assert.doesNotMatch(s6, /Fuera|Brecha/);
+  await close(page);
+});
+
+test("export: the dossier re-derives to the card's numbers from the same artifact", async () => {
+  const page = await open();
+  await turnOn(page);
+  await page.evaluate(() => window.__NETWORK_EVIDENCE__.select("S3"));
+  const download = page.waitForEvent("download");
+  await page.locator(".net-ev-export").click();
+  assert.match((await download).suggestedFilename(), /^network-evidence-113-idb_200215-500m\.json$/);
+  const dossier = await page.evaluate(() => window.__NETWORK_EVIDENCE_LAST_DOSSIER__);
+  assert.equal(dossier.result.gap, Number(await count(page, "GAP")));
+  assert.equal(dossier.selected_portal.id, "S3");
+  assert.equal(dossier.licensing.publication_status, "LOCAL_ONLY");
+  assert.deepEqual(verifyNetworkDossier(dossier, artifact, manifest.areas[0].artifact_sha256), { ok: true, problems: [] });
+  await close(page);
+});
+
+test("abstains with no figures when the artifact is missing or its fingerprint differs", async () => {
+  for (const [mode, reason] of [["missing", "NOT_BUILT"], ["tampered", "FINGERPRINT"]]) {
+    const page = await open({ artifactMode: mode });
+    await turnOn(page);
+    assert.equal(await page.locator(".net-ev-abstain").getAttribute("data-reason"), reason);
+    assert.equal(await page.locator(".net-ev-rows").count(), 0);
+    assert.equal(await page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot().layerCount), 0);
+    await close(page);
+  }
+});
+
+test("phone viewport: the card stays inside the screen and its controls are reachable", async () => {
+  const page = await open({ viewport: { width: 390, height: 844 } });
+  await turnOn(page);
+  const box = await page.locator("#netEvPanel").boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 390, `panel within width: ${JSON.stringify(box)}`);
+  assert.ok(box.height <= 844 * 0.6, "panel leaves the map visible");
+  await page.locator('label[for="netEvT800"]').click();
+  assert.equal(await page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot().threshold), 800);
+  await page.locator(".net-ev-close").click();
+  assert.equal(await page.locator("#netEvPanel").isHidden(), true);
+  assert.equal(await page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot().layerCount), 0);
+  await close(page);
+});
+
+test.after(async () => {
+  await browser.close();
+  await new Promise((resolve) => server.close(resolve));
+});

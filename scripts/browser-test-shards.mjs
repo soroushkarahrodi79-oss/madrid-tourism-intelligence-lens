@@ -57,6 +57,7 @@ const SHARDS = Object.freeze({
     "browser-tests/basemap-fallback.browser.mjs",
     "browser-tests/pnoa-reference.browser.mjs",
     "browser-tests/historical-ortho-compare.browser.mjs",
+    "browser-tests/network-evidence.browser.mjs",
   ],
 });
 

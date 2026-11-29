@@ -39,3 +39,7 @@ build-identity.json
 # stays here on purpose, so no ODbL derivative database is distributed from
 # this repository. See research/network_accessibility_pilot/README.md.
 research/network_accessibility_pilot/cache/
+
+# Network Evidence: per-area artifacts whose ODbL classification is unresolved.
+# Built locally by scripts/build_network_evidence.py; never committed or deployed.
+data/network/local/

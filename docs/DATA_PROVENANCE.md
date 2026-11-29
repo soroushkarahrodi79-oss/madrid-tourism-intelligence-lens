@@ -1073,6 +1073,19 @@ approval-rate semantics or dataset 133556. Full contract:
 [Granted urban licences V1](URBAN_LICENCES_V1.md); research:
 [Gate M](CALLEJERO_NDP_CROSSWALK_GATE_M.md).
 
+## Network Evidence (`data/network/manifest.json`; per-portal artifact NOT published)
+
+Fase 1A, staging-gated and local only (`docs/NETWORK_EVIDENCE_V1.md`). The committed manifest
+holds identities, the SHA-256 of the per-area artifact and its publication status (`LOCAL_ONLY`).
+It carries no OSM-derived value. The per-portal artifact (`data/network/local/`, git-ignored) is built by
+`scripts/build_network_evidence.py` from the Network Accessibility pilot's archived inputs:
+
+- callejero 213605 (CC BY 4.0);
+- IDB register 200215 (CC BY 4.0, SHA-256 `92c0366b…`, `Last-Modified` 2026-11-15);
+- the OSM extract `timestamp_osm_base` 2026-11-16T17:20:19Z (ODbL 1.0, Zenodo 10.5281/zenodo.24288645).
+
+It is not published because the ODbL classification of per-record derived distances is unresolved.
+
 ## Base maps
 
 The UI offers three selectable basemaps: CARTO Positron (light, default),

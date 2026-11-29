@@ -1,0 +1,24 @@
+{
+  "schema": "network-evidence-manifest/1",
+  "note": "Identities and publication status only. Contains no OSM-derived values.",
+  "areas": [
+    {
+      "id": "BARRIO:113",
+      "name": "San Isidro",
+      "category": "IDB_200215",
+      "thresholds_m": [
+        300,
+        500,
+        800
+      ],
+      "artifact_path": "data/network/local/barrio-113-idb.json",
+      "artifact_sha256": "98815627d5aced317b156b3d6e183f84ecff89f2633d36bbbba2c65ffedc0e81",
+      "artifact_bytes": 1072115,
+      "publication_status": "LOCAL_ONLY",
+      "publication_blocker": "ODbL classification of per-portal derived values unresolved (docs/NETWORK_EVIDENCE_V1.md, Licencias).",
+      "rebuild": "PILOT_CACHE=<pilot cache> python scripts/build_network_evidence.py",
+      "osm_base": "2026-11-16T17:20:19Z",
+      "osm_archive_doi": "10.5281/zenodo.24288645"
+    }
+  ]
+}
