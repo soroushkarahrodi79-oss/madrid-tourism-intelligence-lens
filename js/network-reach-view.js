@@ -12,7 +12,16 @@ import { createFloatingPanel } from "./floating-panel.js?v=20261130-reach-v2";
 
 const MANIFEST_URL = { public: "data/network/reach/manifest.json", local: "data/network/local/reach/manifest.json" };
 const GEOGRAPHY_URL = "data/geography/madrid_admin.geojson";
-const MAP_ATTRIBUTION = 'Red peatonal: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> (ODbL)';
+// ODbL 4.3 notice for the walking network, in the interface language. When another layer
+// (the OSM or CARTO basemap) already credits OpenStreetMap on screen, only the licence of
+// the derived network is added, so OSM is named once; otherwise (satellite, PNOA) the full
+// credit is shown. Never hidden: the network is an OSM-derived database (ODbL 1.0).
+const OSM_COPYRIGHT = "https://www.openstreetmap.org/copyright";
+const ODBL = "https://opendatacommons.org/licenses/odbl/1-0/";
+const MAP_ATTRIBUTION = {
+  es: { full: `Red peatonal: <a href="${OSM_COPYRIGHT}">© OpenStreetMap</a> (<a href="${ODBL}">ODbL</a>)`, short: `Red peatonal: <a href="${ODBL}">ODbL</a>` },
+  en: { full: `Walking network: <a href="${OSM_COPYRIGHT}">© OpenStreetMap</a> (<a href="${ODBL}">ODbL</a>)`, short: `Walking network: <a href="${ODBL}">ODbL</a>` },
+};
 const PRESETS = [300, 500, 800];
 const REACH_COLOUR = "#0b5fae";
 
@@ -232,8 +241,28 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
     outline.clearLayers();
     L.geoJSON(state.data.area, { renderer: L.svg(), interactive: false, style: { color: "#3a3a3a", weight: 2, dashArray: "6 4", fill: false, className: "reach-area" } }).addTo(outline);
     outline.addTo(map);
-    map.attributionControl?.addAttribution(MAP_ATTRIBUTION);
+    syncAttribution();
   }
+
+  // Exactly one network credit while the tool is on: re-chosen on language and basemap
+  // changes (Leaflet 1.9 redraws the control synchronously, so the DOM check is current).
+  let shownAttribution = "";
+  function syncAttribution() {
+    const control = map.attributionControl;
+    if (!control) return;
+    if (shownAttribution) control.removeAttribution(shownAttribution);
+    shownAttribution = "";
+    if (!state.on || !state.data) return;
+    const credited = Boolean(control.getContainer()?.querySelector(`a[href^="${OSM_COPYRIGHT}"]`));
+    shownAttribution = MAP_ATTRIBUTION[lang()][credited ? "short" : "full"];
+    control.addAttribution(shownAttribution);
+  }
+  let attributionQueued = false;
+  map.on("layeradd layerremove", () => {
+    if (!state.on || attributionQueued) return;
+    attributionQueued = true;
+    setTimeout(() => { attributionQueued = false; syncAttribution(); }, 0);
+  });
 
   // Keep what was framed clear of the card: beside it on desktop, above it on phones.
   function padding() {
@@ -249,7 +278,20 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
       else if (box) right = Math.max(right, mapBox.right - box.left + 16);
       options.paddingTopLeft = [left, 90];
       options.paddingBottomRight = [right, 32];
-    } else if (box) options.paddingBottomRight = [32, Math.max(32, mapBox.bottom - box.top + 16)];
+    } else {
+      if (box) options.paddingBottomRight = [32, Math.max(32, mapBox.bottom - box.top + 16)];
+      // Phones keep the legal credit near the top (css/app.css). Frame the result below
+      // it; when that leaves under 96 px (short phones), at least keep the origin, which
+      // is the centre of the framed circle, clear of it.
+      const credit = map.attributionControl?.getContainer()?.getBoundingClientRect();
+      if (credit?.height && credit.top < mapBox.top + mapBox.height / 2) {
+        const below = Math.ceil(credit.bottom - mapBox.top);
+        const floor = mapBox.height - options.paddingBottomRight[1];
+        let top = below + 12;
+        if (floor - top < 96) top = 2 * (below + 24) - floor;
+        options.paddingTopLeft = [32, Math.max(90, Math.min(top, floor - 48))];
+      }
+    }
     return options;
   }
 
@@ -462,7 +504,7 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
       layers.remove();
       outline.remove();
       marker?.remove();
-      map.attributionControl?.removeAttribution(MAP_ATTRIBUTION);
+      syncAttribution();
     }
     render();
   }
@@ -470,7 +512,7 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
   railInput.addEventListener("change", () => setOn(railInput.checked));
   // The two research cards share a corner: opening Network Evidence closes this one.
   document.getElementById("netEvToggle")?.addEventListener("change", (event) => { if (event.target.checked && state.on) setOn(false); });
-  new MutationObserver(() => { if (state.on && state.result?.status === STATUS.OK) { layers.clearLayers(); draw(state.result); } render(); })
+  new MutationObserver(() => { if (state.on && state.result?.status === STATUS.OK) { layers.clearLayers(); draw(state.result); } syncAttribution(); render(); })
     .observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
   render();
 

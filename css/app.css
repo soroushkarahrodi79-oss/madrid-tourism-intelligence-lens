@@ -1962,6 +1962,16 @@ select,.hospitality-controls select,.header-tools select,.basemap-control select
   /* Leave the panel's outside-click edge reachable while the rail is open. */
   .left{left:calc(30px + var(--safe-left));top:calc(var(--header-chrome-top) + 10px + 44px + var(--s-2));z-index:1100}
 }
+@media(max-width:560px) and (min-height:481px){
+  /* Portrait phones: the legal credits sit in the free band between the Layers
+     button and the zoom column (header+10), not under the zoom. There they can wrap to
+     three lines (two credits plus the ODbL network notice) without reaching the
+     spatial-tools toggle at header+140 or the map centre where a result is framed.
+     Never hidden: OSM/ODbL and CC BY require visible attribution. The historical
+     comparison keeps its own wider credit rule (UX-07), so it is left out here. */
+  body:not(.hist-compare-mode) .leaflet-bottom.leaflet-right{top:calc(var(--header-chrome-top) + 10px);right:calc(66px + var(--safe-right))}
+  body:not(.hist-compare-mode) .leaflet-control-attribution{max-width:calc(100vw - 166px - var(--safe-left) - var(--safe-right))}
+}
 @media(max-width:360px){
   /* In the narrowest phone only the Layers glyph is visible; its accessible
      aria-label is still the localized full action name. */

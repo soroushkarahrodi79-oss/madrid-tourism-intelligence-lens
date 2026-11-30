@@ -132,6 +132,60 @@ test("public release: nothing fetched until switched on; then public files, lice
   assert.deepEqual(errors, []);
 });
 
+// The ODbL notice is never hidden, names OpenStreetMap exactly once and speaks the
+// interface language; over a basemap that does not credit OSM it carries the full credit.
+test("attribution: one OSM credit, in the interface language, full when the basemap does not credit OSM", async (t) => {
+  const { page, errors } = await open(t, { flag: false });
+  const credit = page.locator("#map .leaflet-control-attribution");
+  const osmLinks = () => credit.locator('a[href^="https://www.openstreetmap.org/copyright"]').count();
+  await turnOn(page);
+  let text = await credit.textContent();
+  assert.equal(text.match(/OpenStreetMap/g).length, 1, text);
+  assert.match(text, /Red peatonal: ODbL/);
+  assert.equal(await credit.locator('a[href*="opendatacommons.org/licenses/odbl"]').count(), 1, "the licence is linked");
+  await page.selectOption("#languageSelect", "en");
+  await page.waitForFunction(() => /Walking network/.test(document.querySelector("#map .leaflet-control-attribution").textContent));
+  text = await credit.textContent();
+  assert.doesNotMatch(text, /Red peatonal/, "no Spanish credit under an English interface");
+  assert.equal(text.match(/OpenStreetMap/g).length, 1, text);
+  // Satellite credits Esri only: the network then carries the whole OSM credit itself.
+  // Its tiles are served blank here; an aborted tile would make the app fall back to OSM.
+  const blank = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=", "base64");
+  await page.route("https://server.arcgisonline.com/**", (route) => route.fulfill({ contentType: "image/png", body: blank }));
+  await page.selectOption("#basemapSelect", "satellite");
+  await page.waitForFunction(() => /Walking network: © OpenStreetMap \(ODbL\)/.test(document.querySelector("#map .leaflet-control-attribution").textContent));
+  assert.equal(await osmLinks(), 1);
+  await page.selectOption("#basemapSelect", "light");
+  await page.waitForFunction(() => /Walking network: ODbL/.test(document.querySelector("#map .leaflet-control-attribution").textContent));
+  assert.equal(await osmLinks(), 1);
+  await page.evaluate(() => window.__NETWORK_REACH__.setOn(false));
+  assert.doesNotMatch(await credit.textContent(), /Walking network|Red peatonal/, "switched off, the network credit goes");
+  assert.deepEqual(errors, []);
+});
+
+test("phone attribution: readable and linked, clear of controls, the card and the origin", async (t) => {
+  const hit = (a, b) => a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
+    const { page, errors } = await open(t, { flag: false, viewport });
+    await turnOn(page);
+    await setPoint(page, CENTRE.lat, CENTRE.lon);
+    await page.click("#reachPreset500");
+    await page.click("#reachCompute");
+    await page.waitForTimeout(1200);
+    const credit = await page.locator("#map .leaflet-control-attribution").boundingBox();
+    const size = JSON.stringify(viewport);
+    assert.ok(credit.x >= 0 && credit.x + credit.width <= viewport.width, size);
+    assert.ok(await page.locator("#map .leaflet-control-attribution a[href]").count() >= 2, size);
+    assert.ok(Number.parseFloat(await page.locator("#map .leaflet-control-attribution").evaluate((n) => getComputedStyle(n).fontSize)) >= 12, size);
+    for (const selector of ["header", ".leaflet-control-zoom", "#mobileLayersButton", "#spatialToolsToggle", "#reachPanel", ".reach-origin"]) {
+      const other = await page.locator(selector).first().boundingBox();
+      assert.ok(other, `${selector} on screen at ${size}`);
+      assert.ok(!hit(credit, other), `attribution over ${selector} at ${size}: ${JSON.stringify({ credit, other })}`);
+    }
+    assert.deepEqual(errors, []);
+  }
+});
+
 test("pick on the map, compute, read, export: card and dossier agree with the engine", async (t) => {
   const { page, errors } = await open(t);
   await turnOn(page);
