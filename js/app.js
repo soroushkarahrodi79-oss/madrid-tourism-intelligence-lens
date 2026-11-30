@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261130-ne-panel-v1";
-const AREA_PROFILE_MODULE_VERSION = "20261130-ne-panel-v1";
-const REGISTRY_ASSET_VERSION = "20261130-ne-panel-v1";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261130-ne-command-v1";
+const AREA_PROFILE_MODULE_VERSION = "20261130-ne-command-v1";
+const REGISTRY_ASSET_VERSION = "20261130-ne-command-v1";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -3042,7 +3042,7 @@ const NETWORK_EVIDENCE_QUERY = new URLSearchParams(window.location.search).get("
 const NETWORK_EVIDENCE_STAGING = isLoopbackOrPrivateLanHost(window.location.hostname) && (NETWORK_EVIDENCE_QUERY === "1" || NETWORK_EVIDENCE_QUERY === "public");
 const NETWORK_EVIDENCE_ENABLED = NETWORK_EVIDENCE_PUBLIC_ACTIVATED || NETWORK_EVIDENCE_STAGING;
 const NETWORK_EVIDENCE_MODE = NETWORK_EVIDENCE_STAGING && NETWORK_EVIDENCE_QUERY === "1" ? "local" : "public";
-const NETWORK_EVIDENCE_MODULE_VERSION = "20261130-ne-panel-v1";
+const NETWORK_EVIDENCE_MODULE_VERSION = "20261130-ne-command-v1";
 // Keep the staging flag in the ADDRESS BAR across K11's canonical rewrites so a
 // reload stays in the same staging session. Only for local staging (never on a
 // public host); the copied share link never carries it.
@@ -3052,11 +3052,18 @@ function networkEvidenceKeepFlag(url) {
   next.searchParams.set("networkEvidence", NETWORK_EVIDENCE_QUERY);
   return next.href;
 }
+// The view's command surface (Level 2A), once mounted; Spatial Command reads and drives
+// the panel only through it.
+let networkEvidenceCommand = null;
+let networkEvidenceFailed = false;
 if (NETWORK_EVIDENCE_ENABLED) {
   import(moduleUrl("network-evidence-view.js", NETWORK_EVIDENCE_MODULE_VERSION)).then((module) => {
     window.__NETWORK_EVIDENCE__ = module.mountNetworkEvidence({ map, L, getDeploymentCommit: histDeploymentCommit, mode: NETWORK_EVIDENCE_MODE, clampPosition: histClampPos, isDesktop: histDesktop });
-  }).catch((error) => console.error("network evidence failed to load", error));
+    networkEvidenceCommand = window.__NETWORK_EVIDENCE__.command;
+  }).catch((error) => { networkEvidenceFailed = true; console.error("network evidence failed to load", error); });
 }
+const networkEvidenceContext = () => (networkEvidenceCommand ? networkEvidenceCommand.context()
+  : { status: NETWORK_EVIDENCE_ENABLED && !networkEvidenceFailed ? "NOT_READY" : "UNAVAILABLE", on: false, areaId: null, thresholdM: null, thresholds: [], areas: [] });
 
 if (haloRegressionRequested && haloRegressionLocal) {
   window.__HALO_REGRESSION__ = Object.freeze({
@@ -12365,6 +12372,7 @@ const spatialCommandContext = () => {
     metricFocus: Boolean(selectedHaloMetric),
     planningExplorerSelected: Boolean(planningExplorer.selectedCode),
     drawnShapes: ["A", "B"].some((w) => spatialCommandLensGeometry(w).geometry === "POLYGON"),
+    networkEvidence: networkEvidenceContext(),
   };
 };
 
@@ -12617,14 +12625,55 @@ const spatialCommandRestore = (snapshot, kind, plan) => {
 // prepare(input) -> the pure contract's result. Reads only.
 const prepareSpatialCommandNow = (input) => prepareSpatialCommand(input, spatialCommandContext());
 
-// execute(input) -> receipt. Always re-prepares against the CURRENT state, so a
-// plan can never be applied to a map that has changed since it was made.
+// Version 3 is asynchronous (the panel fetches the published aggregate). "Applied" is
+// only claimed after the panel is read back showing what was asked, with the reading
+// taken from the same model it renders; an export must also verify.
+const executeNetworkCommand = async (input, prepared) => {
+  const api = networkEvidenceCommand;
+  const plan = prepared.plan;
+  const target = plan.target;
+  const previous = api.snapshot();
+  const panelState = () => {
+    const now = api.snapshot();
+    return { panel: { open: now.on, areaId: now.areaId, thresholdM: now.threshold } };
+  };
+  let fault = null;
+  let evidence;
+  try {
+    await api.apply(target);
+    const now = api.snapshot();
+    const differences = [];
+    if (!now.on || now.minimised || now.status !== "AGGREGATE") differences.push("panel");
+    if (now.areaId !== target.areaId) differences.push("area");
+    if (now.threshold !== target.thresholdM) differences.push("thresholdM");
+    if (target.areaIds.length > 1 && !(now.compareOpen && target.areaIds.every((id) => (now.comparison || []).some((r) => r.area.id === id)))) differences.push("comparison");
+    if (differences.length) fault = { code: SPATIAL_COMMAND_ERROR.EXECUTION_STATE_MISMATCH, field: null, detail: { differences } };
+    else {
+      evidence = { topic: target.topic, reading: api.read(target) };
+      if (target.topic === "export") {
+        evidence.dossier = await api.exportDossier();
+        if (!evidence.dossier?.verified) fault = { code: SPATIAL_COMMAND_ERROR.EXECUTION_FAILED, field: null, detail: { message: "dossier" } };
+      }
+    }
+  } catch (error) {
+    fault = { code: SPATIAL_COMMAND_ERROR.EXECUTION_FAILED, field: null, detail: { message: String((error && error.message) || error) } };
+  }
+  if (!fault) return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.APPLIED, state: panelState(), evidence: Object.freeze(evidence) });
+  let rolledBack = false;
+  try { rolledBack = await api.restore(previous); } catch (error) { rolledBack = false; }
+  return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.FAILED, error: fault, state: panelState(), rolledBack });
+};
+
+// execute(input) -> receipt (a Promise of one for version 3). Always re-prepares against
+// the CURRENT state, so a plan can never be applied to a map that has changed since it
+// was made.
 const executeSpatialCommand = (input) => {
   const prepared = prepareSpatialCommandNow(input);
   if (!prepared.ok) {
     return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.REJECTED, state: spatialCommandReceiptState(input) });
   }
   const plan = prepared.plan;
+  if (plan.kind === "evidence") return executeNetworkCommand(input, prepared);
   if (!plan.changed) {
     return buildSpatialCommandReceipt({ input, prepared, status: SPATIAL_COMMAND_STATUS.NO_CHANGE, state: spatialCommandReceiptState(input) });
   }
@@ -12738,8 +12787,44 @@ function nlCommandCarto(description) {
 }
 function nlCommandPointText(point) { return shellTemplate("cmd.spec.point", { lat: point.lat, lon: point.lon }); }
 
+// Network Evidence (version 3): barrio, threshold, topic and category, all from the plan.
+function nlCommandBarrios(areas) { return areas.map((a) => `${a.name} (${a.id.slice(a.id.indexOf(":") + 1)})`).join(" · "); }
+
+// The reading, in the card's own sentences, and the receipt it can be checked against.
+function nlCommandEvidenceAnswer(evidence) {
+  const wrap = nlCommandEl("div", "nl-command-answer");
+  const said = networkEvidenceCommand.answer(evidence.reading, evidence.topic);
+  for (const block of said.blocks) {
+    wrap.append(nlCommandEl("p", "nl-command-effects-title", block.heading));
+    for (const line of block.lines) wrap.append(nlCommandEl("p", "nl-command-effect", line));
+  }
+  for (const warning of said.warnings) wrap.append(nlCommandEl("p", "nl-command-warning", warning));
+  if (evidence.dossier) wrap.append(nlCommandEl("p", "nl-command-effect", shellTemplate("cmd.net.exported", { file: evidence.dossier.file })));
+  if (said.more.length) {
+    const more = nlCommandEl("details", "nl-command-evidence-more");
+    more.append(nlCommandEl("summary", "", shellT("cmd.net.moreLimits")));
+    const list = nlCommandEl("ul", "nl-command-notes");
+    for (const warning of said.more) list.append(nlCommandEl("li", "", warning));
+    more.append(list);
+    wrap.append(more);
+  }
+  const receipt = nlCommandEl("details", "nl-command-evidence-receipt");
+  receipt.append(nlCommandEl("summary", "", shellT("cmd.net.receipt")));
+  for (const doi of evidence.reading.dois) {
+    const link = nlCommandEl("a", "", `https://doi.org/${doi}`);
+    link.href = `https://doi.org/${doi}`;
+    const row = nlCommandEl("p", "nl-command-effect");
+    row.append(link);
+    receipt.append(row);
+  }
+  receipt.append(nlCommandEl("pre", "nl-command-receipt-json", JSON.stringify(evidence.reading, null, 1)), nlCommandEl("p", "nl-command-effect", said.attribution));
+  wrap.append(receipt);
+  return wrap;
+}
+
 function nlCommandLines(description) {
   if (description.kind === "carto") return [];
+  if (description.kind === "evidence") return [shellT(description.target.topic === "export" ? "cmd.preview.evidenceExport" : "cmd.preview.evidence")];
   if (description.point && description.action === "navigate_to_location") return [shellTemplate("cmd.preview.navigatePoint", description.point)];
   if (description.point) return [shellTemplate("cmd.preview.setLensPoint", { lens: nlCommandLens(description.rows[0].lens), radius: description.rows[0].radiusM, ...description.point })];
   if (description.action === "navigate_to_location") return [shellTemplate("cmd.preview.navigate", nlCommandAreaArgs(description.location))];
@@ -12755,6 +12840,7 @@ function nlCommandLines(description) {
 }
 
 function nlCommandSummary(description) {
+  if (description.kind === "evidence") return `Network Evidence · ${nlCommandBarrios(description.areas)} · ${description.target.thresholdM} m · ${shellT("cmd.net.topic." + description.target.topic)}`;
   if (description.kind === "carto") {
     const { object, proposed } = nlCommandCarto(description);
     return `${object} → ${proposed}`;
@@ -12771,6 +12857,8 @@ function nlCommandSummary(description) {
 function nlCommandErrorText(code, extra = {}) {
   const key = "cmd.err." + code;
   const known = shellT(key) !== key;
+  // The evaluated barrios and thresholds in a refusal come from the data, never restated.
+  for (const list of ["evaluated", "supported"]) if (Array.isArray(extra.detail?.[list])) extra = { ...extra, [list]: extra.detail[list].join(", ") };
   // The layer list in a refusal is read from the rail, never restated.
   if (code === "UNKNOWN_LAYER") extra = { ...extra, layers: SPATIAL_COMMAND_LAYERS.map(nlCommandLayerName).join(", ") };
   const params = { min: LENS_RADIUS.minM, max: LENS_RADIUS.maxM, step: LENS_RADIUS.stepM, code, ...extra };
@@ -12788,6 +12876,8 @@ const NL_COMMAND_CATALOG = [
   ["modes", [["set_mode", 8]]],
   ["layers", [["set_layer", 9]]],
   ["basemaps", [["set_basemap", 10]]],
+  // Last, so the older categories and the "show supported commands" remedy are unchanged.
+  ...(NETWORK_EVIDENCE_ENABLED ? [["evidence", [["show_network_evidence", 11], ["compare_network_evidence", 12], ["export_network_evidence", 13]]]] : []),
 ];
 // Refusals that describe the current map state. Any other probe outcome is not shown,
 // so the catalog never states an availability it did not verify.
@@ -12862,7 +12952,7 @@ function nlCommandRenderCatalog() {
   const input = nlCommandNode("nlCommandInput");
   if (list && input) {
     // A language change rebuilds the list; the category the person had open stays open.
-    const openGroup = list.querySelector("details[open]")?.dataset.category || NL_COMMAND_CATALOG[0][0];
+    const openGroup = list.querySelector("details[open]")?.dataset.category || "navigation";
     list.replaceChildren();
     for (const [category, operations] of NL_COMMAND_CATALOG) {
       const group = nlCommandEl("details", "nl-command-category");
@@ -12926,6 +13016,14 @@ function nlCommandSpec(description) {
     return [`${args.type} · ${args.name} `, nlCommandEl("code", "", args.code), ...(tail ? [" · " + tail] : [])];
   };
   row(shellT("cmd.spec.operation"), [shellT("cmd.op." + description.action)]);
+  if (description.kind === "evidence") {
+    row(shellT("cmd.spec.object"), [nlCommandBarrios(description.areas)]);
+    row(shellT("cmd.net.threshold"), [`${description.target.thresholdM} m`]);
+    row(shellT("cmd.net.query"), [shellT("cmd.net.topic." + description.target.topic)]);
+    row(shellT("cmd.net.category"), [shellT("cmd.net.categoryIdb")]);
+    row(shellT("cmd.spec.limits"), [shellT("cmd.limits.evidence")]);
+    return dl;
+  }
   if (description.kind === "carto") {
     const { object, current, proposed } = nlCommandCarto(description);
     row(shellT("cmd.spec.object"), [object]);
@@ -12960,7 +13058,7 @@ function nlCommandSpec(description) {
 
 // The one next step offered for a refusal; nothing here executes or changes the map.
 function nlCommandRemedy(code) {
-  if (code === "GEOGRAPHY_NOT_READY" || code === "GEOGRAPHY_CHANGED" || code === "LAYER_NOT_READY") return "retry";
+  if (code === "GEOGRAPHY_NOT_READY" || code === "GEOGRAPHY_CHANGED" || code === "LAYER_NOT_READY" || code === "NETWORK_EVIDENCE_NOT_READY") return "retry";
   if (code === "UNKNOWN_ENTITY") return "openFinder";
   return "showCatalog";
 }
@@ -12994,7 +13092,9 @@ function nlCommandPrepareView(result) {
     const layer = result.command.layer;
     // A refused layer is named, with the rail's own reason where it states one.
     const reason = layer === "pedestrian" ? shellT("layer.pedestrianUnavailable") : "";
-    return { type: "error", code: prepared.error.code, phrase: layer ? nlCommandLayerName(layer) : "", reason };
+    // A refused barrio is named as the official index names it.
+    const named = result.draft?.places?.map((place) => place.candidates.find((c) => c.id === prepared.error.detail?.id)).find(Boolean);
+    return { type: "error", code: prepared.error.code, phrase: layer ? nlCommandLayerName(layer) : named?.name || "", reason, detail: prepared.error.detail };
   }
   nlCommand.fingerprint = naturalCommandFingerprint(prepared);
   const description = describeNaturalCommandPlan(prepared.plan);
@@ -13010,6 +13110,14 @@ function nlCommandPrepareView(result) {
 function nlCommandApply(result, { focusExecute = false } = {}) {
   nlCommand.result = result;
   nlCommand.focusExecute = focusExecute;
+  // A network query needs the published aggregate before it can be previewed. Anything
+  // typed or cancelled meanwhile replaces this view, and the late answer is dropped.
+  if (result.status === NL_COMMAND_STATUS.READY && result.command.version === 3 && networkEvidenceCommand && networkEvidenceContext().status === "NOT_READY") {
+    const waiting = { type: "running" };
+    nlCommandSetView(waiting);
+    networkEvidenceCommand.ensureData().then(() => { if (nlCommand.view === waiting) nlCommandApply(result, { focusExecute }); });
+    return;
+  }
   if (result.status === NL_COMMAND_STATUS.READY) nlCommandSetView(nlCommandPrepareView(result));
   else if (result.status === NL_COMMAND_STATUS.NEEDS_CHOICE) nlCommandSetView({ type: "choice" });
   else if (result.status === NL_COMMAND_STATUS.NEEDS_CLARIFICATION) {
@@ -13056,12 +13164,20 @@ function nlCommandExecute() {
   const view = nlCommandPrepareView(result);
   if (view.type === "error") { nlCommandSetView(view); return; }
   if (nlCommand.shownFingerprint !== nlCommand.fingerprint) { nlCommandSetView({ ...view, stale: true }); return; }
-  const receipt = executeSpatialCommand(result.command);
+  const outcome = executeSpatialCommand(result.command);
+  if (typeof outcome.then !== "function") { nlCommandFinish(outcome, view.description); return; }
+  nlCommand.result = null; // one Execute per interpretation, also while it runs
+  const waiting = { type: "running" };
+  nlCommandSetView(waiting);
+  outcome.then((receipt) => { if (nlCommand.view === waiting) nlCommandFinish(receipt, view.description); });
+}
+
+function nlCommandFinish(receipt, description) {
   if (receipt.status === SPATIAL_COMMAND_STATUS.APPLIED || receipt.status === SPATIAL_COMMAND_STATUS.NO_CHANGE) {
     nlCommand.result = null;
-    nlCommandSetView({ type: "done", status: receipt.status, description: view.description, notes: receipt.notes || [] });
+    nlCommandSetView({ type: "done", status: receipt.status, description, notes: receipt.notes || [], evidence: receipt.evidence });
   } else if (receipt.status === SPATIAL_COMMAND_STATUS.REJECTED) {
-    nlCommandSetView({ type: "error", code: receipt.error.code });
+    nlCommandSetView({ type: "error", code: receipt.error.code, detail: receipt.error.detail });
   } else {
     nlCommandSetView({ type: "failed", code: receipt.error ? receipt.error.code : "EXECUTION_FAILED", rolledBack: receipt.rolledBack === true });
   }
@@ -13102,7 +13218,7 @@ function nlCommandRender() {
   let showActions = false;
 
   if (view.type === "error") {
-    statusText = nlCommandErrorText(view.code, { phrase: view.phrase || "" }) + (view.reason ? " " + view.reason : "");
+    statusText = nlCommandErrorText(view.code, { phrase: view.phrase || "", detail: view.detail }) + (view.reason ? " " + view.reason : "");
     state = "rejected";
     if (view.suggestions && view.suggestions.length) {
       output.append(nlCommandEl("p", "nl-command-warning", shellT("cmd.suggestions")));
@@ -13175,6 +13291,9 @@ function nlCommandRender() {
     statusText = view.status === SPATIAL_COMMAND_STATUS.NO_CHANGE ? shellT("cmd.result.no_change") : shellTemplate("cmd.result.applied", { summary: nlCommandSummary(view.description) });
     // The scope warning outlives execution: the circles are not the areas.
     if (view.notes.includes("LENS_CIRCLE_NOT_AREA")) output.append(nlCommandEl("p", "nl-command-warning", shellT("cmd.note.LENS_CIRCLE_NOT_AREA")));
+    if (view.evidence) output.append(nlCommandEvidenceAnswer(view.evidence));
+  } else if (view.type === "running") {
+    statusText = shellT("cmd.running");
   } else if (view.type === "failed") {
     state = "failed";
     statusText = shellTemplate("cmd.result.failed", { code: view.code }) + " " + shellT(view.rolledBack ? "cmd.result.restored" : "cmd.result.notRestored");

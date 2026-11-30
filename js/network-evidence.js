@@ -416,6 +416,50 @@ export function verifyAggregateDossier(dossier, summary, summarySha256) {
   return { ok: problems.length === 0, problems };
 }
 
+// ---------------------------------------------------------------- command reading (Level 2A)
+export const COMMAND_READING_SCHEMA = "network-evidence-command-reading/1";
+
+// The record a Spatial Command query returns. Every figure is a row of
+// compareAggregates() over the published summary; nothing is recomputed here and
+// Command holds no figure of its own. Warnings are codes the view words.
+export function readNetworkEvidence({ summary, summarySha256, areaIds, thresholdM }) {
+  validateSummary(summary);
+  if (!/^[0-9a-f]{64}$/.test(summarySha256 || "")) fail("summary SHA-256 required");
+  const rows = compareAggregates(summary.areas, thresholdM);
+  const picked = areaIds.map((id) => rows.find((r) => r.area.id === id) || fail(`area ${id} not in the summary`));
+  const areas = areaIds.map((id) => summary.areas.find((a) => a.area.id === id));
+  const warnings = [
+    "PORTALS_NOT_RESIDENTS_IDB_COORDINATE", "MODELLED_NETWORK_NOT_ROUTE", "ROBUST_NOT_ACCURACY",
+    "NOT_EVALUABLE_NOT_NO_ACCESS", "NO_BARRIER_CAUSE", "CONTRAST_BARRIOS_NOT_SAMPLE",
+    thresholdM === MUNICIPAL_THRESHOLD_M ? "MUNICIPAL_THRESHOLD_NOT_INDICATOR" : "SENSITIVITY_THRESHOLD",
+  ];
+  if (picked.some((r) => r.representation === "SEPARATE_PAVEMENTS")) warnings.push("SEPARATE_PAVEMENTS");
+  if (picked.length > 1) warnings.push("NOT_A_RANKING");
+  if (picked.some((r) => !r.comparable)) warnings.push("NOT_COMPARABLE");
+  const dois = areas.flatMap((a) => [a.osm_reproduction?.archive_doi, a.osm_reproduction?.barrier_archive_doi]).filter(Boolean);
+  return deepFreeze(JSON.parse(JSON.stringify({
+    schema: COMMAND_READING_SCHEMA,
+    category: areas[0].category,
+    threshold_m: thresholdM,
+    rows: picked,
+    data_version: { summary_schema: summary.schema, summary_sha256: summarySha256, osm_state_date: areas[0].osm_state_date, model_version: MODEL_VERSION },
+    warnings,
+    dois: [...new Set(dois)],
+  })));
+}
+
+// A reading is verifiable: re-deriving it from the same summary gives the same record.
+export function verifyNetworkReading(reading, summary, summarySha256) {
+  if (!isObject(reading) || reading.schema !== COMMAND_READING_SCHEMA) return { ok: false, problems: ["unsupported reading schema"] };
+  try {
+    const mine = readNetworkEvidence({ summary, summarySha256, areaIds: reading.rows.map((r) => r.area.id), thresholdM: reading.threshold_m });
+    const ok = JSON.stringify(mine) === JSON.stringify(reading);
+    return { ok, problems: ok ? [] : ["reading differs from the summary"] };
+  } catch (error) {
+    return { ok: false, problems: [error.message] };
+  }
+}
+
 export function dossierFileName(dossier) {
   if (dossier.schema === AGGREGATE_DOSSIER_SCHEMA) return `network-evidence-aggregate-${dossier.area.code}-${dossier.threshold_m}m.json`;
   return `network-evidence-${dossier.area.code}-${dossier.category.id.toLowerCase()}-${dossier.threshold_m}m.json`;

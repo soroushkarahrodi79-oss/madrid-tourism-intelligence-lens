@@ -2613,6 +2613,12 @@ body.hist-compare-mode .hist-entry-actions,body.hist-compare-mode #histEntryNote
 .nl-command-notes li{margin:0;overflow-wrap:anywhere}
 .nl-command-code-line{margin:var(--s-2) 0 0;font-size:var(--t-meta);color:var(--chrome-text-control-caption)}
 .nl-command-remedy{margin-top:var(--s-2);width:100%}
+/* Network Evidence answer (Level 2A): the panel's sentences and the receipt record. */
+.nl-command-answer{margin-top:var(--s-2)}
+.nl-command-answer details{margin-top:var(--s-2);font-size:var(--t-meta)}
+.nl-command-answer summary{cursor:pointer;font-weight:650}
+.nl-command-answer a{overflow-wrap:anywhere}
+.nl-command-receipt-json{max-height:180px;overflow:auto;margin:var(--s-1) 0;padding:var(--s-2);border:1px solid var(--chrome-border);border-radius:var(--r-small);font-size:var(--t-micro);white-space:pre-wrap;overflow-wrap:anywhere}
 /* Voice state: a static label bound to the controller state (no animation, no pulse). */
 .nl-command-voice-state{display:inline-block;margin-right:var(--s-1);padding:0 var(--s-2);border:1px solid var(--chrome-border);border-radius:var(--r-small);background:var(--chrome-control-group-surface);color:var(--chrome-text-control-strong);font-size:var(--t-micro);font-weight:650;line-height:1.7;white-space:nowrap}
 .nl-command-voice-state:empty{display:none}

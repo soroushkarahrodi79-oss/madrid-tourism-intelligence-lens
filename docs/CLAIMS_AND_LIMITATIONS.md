@@ -479,6 +479,13 @@ breach them.
   refusal is a correct outcome. **Natural-language application controls are
   permitted; AI-generated scientific answers, conversational assistants, external
   model calls and unsupported analytical claims remain prohibited.**
+- **One bounded exception to "no answer to a question" (Network Evidence Level 2A,
+  owner authorisation 2026-11-30).** The same panel accepts a closed set of Network
+  Evidence queries (`docs/NATURAL_LANGUAGE_COMMAND_V1.md` §3). Their answer is the
+  Network Evidence card's own fixed sentences filled with rows of the published
+  aggregate summary, with that card's limitations, the DOIs and a verifiable record.
+  Nothing is computed, composed, ranked or inferred; outside the evaluated barrios,
+  thresholds and facility category the command abstains.
 - What the product does have is a pure, deterministic **Evidence Registry query
   contract** (`js/evidence-registry.js`, documented in
   `docs/EVIDENCE_REGISTRY_QUERY_CONTRACT.md`): a closed set of registered question

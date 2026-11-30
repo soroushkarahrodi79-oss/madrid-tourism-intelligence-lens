@@ -136,7 +136,7 @@ test("the panel is discoverable, labelled, keyboard-operable and closed by defau
   assert.equal(open.statusRole, "status");
   assert.equal(open.outputLive, "polite");
   assert.match(open.scope, /not an assistant/);
-  assert.equal(open.examples.length, 10);
+  assert.equal(open.examples.length, 13);
   assert.deepEqual(open.mic, ["nlCommandMic", "nlCommandMicLabel"], "the only microphone surface is the Gate 3 push-to-talk control");
 
   // Escape closes, returns focus to the opener, and leaves the map as it was.
@@ -335,7 +335,7 @@ test("the supported examples fill the field and interpret in English and Spanish
     const { page, errors } = await openApp(t, { language });
     await openPanel(page);
     const labels = await page.$$eval("#nlCommandExampleList button", (b) => b.map((x) => x.textContent));
-    assert.equal(labels.length, 10);
+    assert.equal(labels.length, 13);
     // Open the disclosure and use each example the way a person would.
     await page.evaluate(() => { document.getElementById("nlCommandExamples").open = true; });
     const ops = await page.$$eval("#nlCommandExampleList [data-op]", (items) => items.map((li) => ({ op: li.dataset.op, category: li.closest("details").dataset.category })));
@@ -345,6 +345,8 @@ test("the supported examples fill the field and interpret in English and Spanish
       assert.equal(await page.inputValue("#nlCommandInput"), labels[i]);
       await page.press("#nlCommandInput", "Enter");
       await frames(page);
+      // A Network Evidence query first reads the published aggregate.
+      await page.waitForFunction(() => document.getElementById("nlCommandPanel").dataset.state !== "running");
       const state = await page.getAttribute("#nlCommandPanel", "data-state");
       // Example 3 sets Lens B's radius, which needs Lens B (PLACE mode): refused by the core, not misread.
       assert.equal(state, ops[i].op === "set_lens_radius" ? "rejected" : "preview", `${language} ${ops[i].op}: ${labels[i]}`);
@@ -505,8 +507,8 @@ test("Command Center: the catalog lists only implemented operations in compact c
   assert.equal(await page.evaluate(() => document.getElementById("nlCommandExamples").open), true, "on a wide, tall screen the catalog starts expanded");
   const before = await world(page);
   let rows = await catalog(page);
-  assert.deepEqual(Object.keys(rows), ["navigate_to_location", "navigate_coordinates", "set_lens_location", "set_lens_radius", "compare_locations", "select_lens", "set_lens_b", "set_mode", "set_layer", "set_basemap"]);
-  assert.deepEqual(await page.$$eval("#nlCommandExampleList details", (d) => d.map((x) => [x.dataset.category, x.open])), [["navigation", true], ["lenses", false], ["modes", false], ["layers", false], ["basemaps", false]]);
+  assert.deepEqual(Object.keys(rows), ["navigate_to_location", "navigate_coordinates", "set_lens_location", "set_lens_radius", "compare_locations", "select_lens", "set_lens_b", "set_mode", "set_layer", "set_basemap", "show_network_evidence", "compare_network_evidence", "export_network_evidence"]);
+  assert.deepEqual(await page.$$eval("#nlCommandExampleList details", (d) => d.map((x) => [x.dataset.category, x.open])), [["navigation", true], ["lenses", false], ["modes", false], ["layers", false], ["basemaps", false], ["evidence", false]]);
   // The unavailable layer is named from the rail; this checkout ships no pedestrian snapshot.
   assert.match(rows.set_layer.availText, /Cannot be shown now: .*Pedestrian counters/);
   for (const row of Object.values(rows)) assert.equal(row.buttons, 1, "one example per operation, and nothing else operable");

@@ -5,9 +5,11 @@
 import {
   aggregateFromArtifact, buildAggregateDossier, buildNetworkDossier, compareAggregates, describePortal, dossierFileName, gapShareClass,
   MUNICIPAL_THRESHOLD_M, portalsInClass, validateSummary,
-  summarize, THRESHOLDS_M, validateArtifact,
-} from "./network-evidence.js";
+  summarize, THRESHOLDS_M, validateArtifact, readNetworkEvidence, verifyAggregateDossier,
+} from "./network-evidence.js?v=20261130-ne-command-v1";
 
+// Positions in `publicLimits`, so a command answer can quote the card's own sentences.
+const LIMIT = Object.freeze({ UNIT_AND_DESTINATIONS: 0, NETWORK: 1, ROBUST: 2, BARRIER_CAUSE: 4, CONTRAST_BARRIOS: 5 });
 const MANIFEST_URL = "data/network/manifest.json";
 // Publishable aggregate statistics (no per-record values); used when the local
 // per-portal artifact is absent, which is always the case outside a local build.
@@ -294,6 +296,7 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "loca
     on: false, threshold: MUNICIPAL_THRESHOLD_M, artifact: null, manifest: null, entry: null, sha: null, selected: null, status: null, layers: null, highlight: null,
     areaId: null, loaded: {}, compare: null, compareOpen: false, summary: undefined, aggregate: null,
     summarySha: null, summaryError: null, barrios: undefined, areaLayer: null, drawnAreas: null,
+    dataFailed: false, compared: null,
   };
   const lang = () => (document.documentElement.lang || "es").slice(0, 2) === "en" ? "en" : "es";
   const t = () => COPY[lang()];
@@ -443,15 +446,18 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "loca
     }
   }
 
+  async function loadManifest() {
+    if (state.manifest) return;
+    const response = await fetch(MANIFEST_URL, { cache: "no-store" });
+    if (!response.ok) throw coded("NO_MANIFEST");
+    state.manifest = await response.json();
+  }
+
   async function load(areaId = state.areaId) {
     state.status = "LOADING";
     render();
     try {
-      if (!state.manifest) {
-        const manifestResponse = await fetch(MANIFEST_URL, { cache: "no-store" });
-        if (!manifestResponse.ok) throw coded("NO_MANIFEST");
-        state.manifest = await manifestResponse.json();
-      }
+      await loadManifest();
       const entry = (areaId && state.manifest.areas.find((a) => a.id === areaId)) || state.manifest.areas[0];
       state.areaId = entry.id;
       state.entry = entry;
@@ -743,7 +749,7 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "loca
 
   function exportAggregate() {
     const note = panel.querySelector(".net-ev-export-note");
-    Promise.resolve(getDeploymentCommit ? getDeploymentCommit() : null).then((commit) => {
+    return Promise.resolve(getDeploymentCommit ? getDeploymentCommit() : null).then((commit) => {
       const dossier = buildAggregateDossier({
         summary: state.summary, summarySha256: state.summarySha, areaId: state.areaId, thresholdM: state.threshold,
         exportedAt: new Date().toISOString(), url: window.location.href, deploymentCommit: commit, language: lang(),
@@ -756,9 +762,11 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "loca
       setTimeout(() => URL.revokeObjectURL(url), 60000);
       window.__NETWORK_EVIDENCE_LAST_DOSSIER__ = dossier;
       if (note) note.textContent = t().exported;
+      return { file: dossierFileName(dossier), verified: verifyAggregateDossier(dossier, state.summary, state.summarySha).ok };
     }).catch((error) => {
       console.error(error);
       if (note) note.textContent = t().exportFailed;
+      return null;
     });
   }
 
@@ -778,7 +786,7 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "loca
     table.append(el("thead", {}, [el("tr", {}, c.compareCols.map((h) => el("th", { scope: "col", text: h })))]));
     const body = el("tbody");
     for (const r of rows) {
-      const name = `${r.area.name} (${r.area.code})${r.representation === "SEPARATE_PAVEMENTS" ? " †" : ""}${r.area.id === state.areaId ? " ●" : ""}`;
+      const name = `${r.area.name} (${r.area.code})${r.representation === "SEPARATE_PAVEMENTS" ? " †" : ""}${r.area.id === state.areaId || state.compared?.includes(r.area.id) ? " ●" : ""}`;
       const cells = r.comparable
         ? [`${r.gap} / ${r.within_by_straight_line} (${fmt(r.gap_share_of_straight_line_inside_pct, lang())} %)`,
           `${r.gap_sensitive}`, `${fmt(r.not_evaluable_pct, lang())} %`, c.verdict[r.fitness_verdict] || r.fitness_verdict]
@@ -963,9 +971,108 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "loca
     ]));
   }
 
+  // ---- Spatial Command (Level 2A). Command holds no figure and no barrio list of its
+  // own: everything below reads the published aggregate this card already shows.
+  async function ensureData() {
+    if (mode !== "public") return;
+    try {
+      await loadManifest();
+      await loadSummary();
+    } catch (error) {
+      console.error(error);
+      state.dataFailed = true;
+    }
+  }
+
+  function commandContext() {
+    let status = "NOT_READY";
+    if (mode !== "public" || state.dataFailed || state.summary === null) status = "UNAVAILABLE";
+    else if (state.summary && state.manifest) status = "OK";
+    const areas = status === "OK"
+      ? state.manifest.areas.filter((entry) => state.summary.areas.some((a) => a.area.id === entry.id)).map((entry) => ({ id: entry.id, name: entry.name }))
+      : [];
+    return { status, on: state.on, areaId: state.areaId, thresholdM: state.threshold, thresholds: [...THRESHOLDS_M], areas };
+  }
+
+  async function applyCommand({ areaId, areaIds, thresholdM, topic }) {
+    ui.minimised = false;
+    saveUi();
+    state.threshold = thresholdM;
+    state.on = true;
+    railInput.checked = true;
+    state.compared = areaIds.length > 1 ? [...areaIds] : null;
+    if (state.compared) state.compareOpen = true;
+    await load(areaId);
+    if (state.compared) await loadComparison();
+    const method = topic === "method" && panel.querySelector('[data-part="method"]');
+    if (method) method.open = true;
+    applyUi();
+  }
+
+  async function restoreCommand(previous) {
+    if (!previous.on) setOn(false);
+    else await applyCommand({ areaId: previous.areaId, areaIds: [previous.areaId], thresholdM: previous.threshold, topic: "summary" });
+    ui.minimised = previous.minimised;
+    saveUi();
+    applyUi();
+    return state.on === previous.on && (!previous.on || (state.areaId === previous.areaId && state.threshold === previous.threshold));
+  }
+
+  // The answer is worded with the card's own sentences, from the reading's rows.
+  function answer(reading, topic) {
+    const c = t();
+    const th = reading.threshold_m;
+    const blocks = reading.rows.map((r) => {
+      const lines = [];
+      const notEvaluable = `${c.rows.NOT_EVALUABLE}: ${r.origins_not_evaluable}. ${c.evaluable(r.origins_evaluable, r.origins_total)}`;
+      const robust = c.robustLine(r.gap_robust, r.gap_sensitive);
+      const share = c.gapShare(r.gap, r.within_by_straight_line, fmt(r.gap_share_of_straight_line_inside_pct, lang()));
+      if (!r.comparable) lines.push(c.notComparable(r.reasons.map((x) => c.reason[x] || x).join(", ")));
+      else if (topic === "not_evaluable") lines.push(notEvaluable);
+      else if (topic === "robustness") lines.push(robust);
+      else if (topic === "gap") lines.push(share, robust);
+      else if (topic !== "method") lines.push(`${c.rows.IN_BOTH}: ${r.in_both}`, share, `${c.rows.OUTSIDE}: ${r.outside}`, notEvaluable, robust);
+      return { heading: `${r.area.name} (${r.area.code}) · ${th} m`, lines };
+    });
+    const limit = (index) => c.publicLimits[index];
+    const words = {
+      PORTALS_NOT_RESIDENTS_IDB_COORDINATE: limit(LIMIT.UNIT_AND_DESTINATIONS),
+      MODELLED_NETWORK_NOT_ROUTE: limit(LIMIT.NETWORK),
+      ROBUST_NOT_ACCURACY: limit(LIMIT.ROBUST),
+      NOT_EVALUABLE_NOT_NO_ACCESS: c.notEvaluableNote,
+      NO_BARRIER_CAUSE: limit(LIMIT.BARRIER_CAUSE),
+      CONTRAST_BARRIOS_NOT_SAMPLE: limit(LIMIT.CONTRAST_BARRIOS),
+      MUNICIPAL_THRESHOLD_NOT_INDICATOR: c.municipal,
+      SENSITIVITY_THRESHOLD: c.sensitivityThreshold(th),
+      SEPARATE_PAVEMENTS: c.representationNote,
+      NOT_A_RANKING: c.compareNote,
+    };
+    // Always on screen; the rest is one disclosure away, and "method" shows it all.
+    const primary = ["PORTALS_NOT_RESIDENTS_IDB_COORDINATE", "SEPARATE_PAVEMENTS", "NOT_A_RANKING"];
+    const say = (codes) => codes.map((code) => words[code]).filter(Boolean);
+    return {
+      blocks,
+      warnings: say(reading.warnings.filter((code) => topic === "method" || primary.includes(code))),
+      more: topic === "method" ? [] : say(reading.warnings.filter((code) => !primary.includes(code))),
+      attribution: c.attribution,
+    };
+  }
+
+  const command = Object.freeze({
+    ensureData,
+    context: commandContext,
+    snapshot: () => ({ on: state.on, minimised: ui.minimised, status: state.status, areaId: state.areaId, threshold: state.threshold, compareOpen: state.compareOpen, comparison: comparisonRows() }),
+    apply: applyCommand,
+    restore: restoreCommand,
+    read: ({ areaIds, thresholdM }) => readNetworkEvidence({ summary: state.summary, summarySha256: state.summarySha, areaIds: [...areaIds], thresholdM }),
+    answer,
+    exportDossier: () => exportAggregate(),
+  });
+
   function setOn(on) {
     state.on = on;
     railInput.checked = on;
+    if (!on) state.compared = null;
     if (on && !state.artifact) load();
     else if (on) { drawLayers(); render(); }
     else { clearLayers(); render(); }
@@ -977,6 +1084,7 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "loca
   railCopy();
 
   return {
+    command,
     setOn,
     select,
     setThreshold,
