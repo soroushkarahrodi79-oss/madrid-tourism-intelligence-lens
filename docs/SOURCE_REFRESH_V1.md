@@ -194,13 +194,19 @@ instantáneas de septiembre están desactualizadas, y confirman también que los
 guardarraíles fijados se contradicen en la primera actualización real, tal como
 se diseñó (§3).
 
-El fallo de `urban_licences` no está diagnosticado. [I] Hipótesis, a verificar
-en la ejecución siguiente: en esa misma ejecución el prebuild de peatones
-registró `CKAN DataStore: HTTP Error 403: Forbidden` contra `datos.madrid.es`,
-que es el host del que `urban_licences` descarga su registro, mientras
-`vut_licences` (host `geoportal.madrid.es`) funcionó. Si el portal rechaza las
-peticiones de los runners de GitHub, esa fuente no es automatizable desde
-Actions y pasa a la tabla de exclusiones del §6 con ese motivo.
+El fallo de `urban_licences` no está diagnosticado. [H] Lo que sí está
+comprobado: `datos.madrid.es` devuelve `403 Forbidden` a los runners de GitHub.
+Se observó en esa misma ejecución (prebuild de peatones:
+`CKAN DataStore: HTTP Error 403: Forbidden`) y también en el despliegue de Pages
+en verde del mismo día (run 46533830271, `[pedestrian-activity] available=False
+... route=none`), así que no es un incidente puntual de esta pieza: la capa de
+peatones se publica como «sin evidencia» por ese motivo. [I] Inferencia, no
+hecho: `urban_licences` descarga del mismo host y probablemente falla por lo
+mismo, aunque usa `package_show` y la descarga del CSV y no el DataStore, que es
+el endpoint donde el 403 está observado. `vut_licences`, en
+`geoportal.madrid.es`, funcionó. Si se confirma, esa fuente no es automatizable
+desde Actions y pasa a la tabla de exclusiones del §6 con ese motivo; la
+ejecución siguiente lo dirá, porque el informe ya llega al log.
 
 Defecto corregido a raíz de esta ejecución: el informe era el único sitio donde
 vivía el error del builder y el workflow lo publicaba solo en el resumen de la
