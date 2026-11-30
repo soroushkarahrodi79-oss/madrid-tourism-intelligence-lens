@@ -108,6 +108,37 @@ exactly three digits (`1.500`, `1,250`) is `AMBIGUOUS_NUMBER` — it could be 15
   that writes coordinates with decimal commas will be refused as ambiguous. Only a simulated
   engine has been tested.
 
+### Network Evidence queries (Level 2A)
+
+Authorised by the owner on 2026-11-30. This changes the "answers no questions" boundary of §1
+in one bounded way: a query is answered **only** with the Network Evidence card's own sentences
+over the published aggregate (`docs/CLAIMS_AND_LIMITATIONS.md`). Every example is a row of
+`tests/nl_command_network.test.mjs`.
+
+| Command (`version: 3`) | Spanish | English |
+|---|---|---|
+| `show_network_evidence`, topic `summary` | Abre Network Evidence · Analiza Lista a 500 metros | Open network evidence · Analyze Lista at 800 m |
+| … `gap` | Muéstrame la brecha de Prosperidad | Show the gap for Lista |
+| … `robustness` | Muéstrame los resultados sensibles de Lista | |
+| … `not_evaluable` | Muestra los no evaluables en Puerta Bonita | |
+| … `method` | Muéstrame las limitaciones de Lista · Muestra la metodología | |
+| `compare_network_evidence` | Compara San Isidro y Los Rosales a 800 metros · Compara la brecha de Lista y Prosperidad | Compare San Isidro and Los Rosales at 800 m |
+| `export_network_evidence` | Exporta la evidencia · Exporta el dossier de Lista a 300 metros | Export the evidence |
+
+- **"Compara A y B a N metros"** (no circle or Lens word) is a Network Evidence comparison; it was
+  refused before. Circle sentences ("dos círculos de …") are unchanged, "Compara A y B" without a
+  distance is still the circle clarification, and the preview always names the operation.
+- Barrios resolve through the same official index (§4). A district, an ámbito or a barrio that was
+  not evaluated is refused, as is any threshold or facility category the summary does not hold. The
+  parser holds none of those lists; the planner reads them from the artifact.
+- Without a barrio, the one open in the panel is used; if none is open, only "open" proceeds.
+- Execution: preview, explicit Execute, read-back of the panel, then the answer. The receipt record
+  (`network-evidence-command-reading/1`) holds the rows, summary SHA-256, OSM state date, model
+  version, warning codes and DOIs, and `verifyNetworkReading` re-derives it. Export uses the card's
+  existing aggregate dossier.
+- Spoken Spanish distances ("quinientos metros") use the Gate 5 rewrite. Voice was tested with a
+  simulated engine only; no physical microphone.
+
 ## 4. Entity resolution
 
 - A place resolves only when its folded text **equals** an official

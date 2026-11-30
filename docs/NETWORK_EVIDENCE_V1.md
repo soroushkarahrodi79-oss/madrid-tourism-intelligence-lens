@@ -458,6 +458,8 @@ Verificación de producción del 30-nov-2026: la URL del CSV excluido devuelve H
 
 **Obligaciones pendientes:** resolver la clasificación y el tratamiento del CSV histórico aún presente en el repositorio público; consultar al LWG sobre tablas por portal, grafos y dossiers individuales antes de distribuirlos; mantener la atribución OSM y municipal y la oferta de los extractos. Normalizar el identificador de licencia del registro antiguo sería una mejora de metadatos, separada de la activación agregada.
 
+**Nivel 2A (autorizado el 30-nov-2026).** El panel se puede mover y minimizar (solo presentación, guardada en la sesión). Spatial Command consulta la vista agregada con órdenes tipadas `version: 3` (`docs/SPATIAL_COMMAND_V1.md` §2c); sustituye al contrato propuesto en §10 y al aplazamiento de §13.7. No cambia método, cifras, licencias ni artefactos publicados.
+
 **PUBLIC_ACTIVATION_READY = YES**, limitado a la vista agregada. La atribución visible y los dos depósitos ODbL de versión, junto con las consultas *attic* y el builder, cubren las obligaciones identificadas para este alcance según las [directrices de Produced Work de OSMF](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Produced_Work_-_Guideline) y [ODbL 4.3/4.6](https://opendatacommons.org/licenses/odbl/1-0/). La incertidumbre de los valores individuales no bloquea esta vista porque no se solicitan ni exportan. La consulta al LWG permanece preparada y sin enviar.
 
 La autorización del 30-nov-2026 permite preparar la activación agregada: `NETWORK_EVIDENCE_PUBLIC_ACTIVATED = true` en esta Draft PR. No hay merge ni despliegue en esta tarea; los datos por portal siguen reservados a staging local.

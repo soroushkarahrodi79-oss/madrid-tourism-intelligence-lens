@@ -50,6 +50,18 @@ const SPATIAL_COMMAND_CARTO_ACTIONS = Object.freeze([
   "set_layer",
   "set_basemap",
 ]);
+// Network Evidence queries (Level 2A). A third protocol version, for the same
+// reason: versions 1 and 2 keep their exact meaning. These ask the published
+// aggregate for what the Network Evidence panel already shows; the barrio list
+// and the thresholds are the artifact's own, supplied in the context.
+const SPATIAL_COMMAND_EVIDENCE_VERSION = 3;
+const SPATIAL_COMMAND_EVIDENCE_ACTIONS = Object.freeze([
+  "show_network_evidence",
+  "compare_network_evidence",
+  "export_network_evidence",
+]);
+const SPATIAL_COMMAND_NETWORK_TOPICS = Object.freeze(["summary", "gap", "robustness", "not_evaluable", "method"]);
+
 // The values of #basemapSelect. PNOA, historical and 3D imagery are not base maps.
 const SPATIAL_COMMAND_BASEMAPS = Object.freeze(["light", "satellite", "dark"]);
 
@@ -97,6 +109,16 @@ const SPATIAL_COMMAND_ERROR = Object.freeze({
   GEOMETRY_EDIT_IN_PROGRESS: "GEOMETRY_EDIT_IN_PROGRESS",
   LAYER_UNAVAILABLE: "LAYER_UNAVAILABLE",
   LAYER_NOT_READY: "LAYER_NOT_READY",
+  // Network Evidence
+  INVALID_TOPIC: "INVALID_TOPIC",
+  INVALID_THRESHOLD: "INVALID_THRESHOLD",
+  NETWORK_EVIDENCE_UNAVAILABLE: "NETWORK_EVIDENCE_UNAVAILABLE",
+  NETWORK_EVIDENCE_NOT_READY: "NETWORK_EVIDENCE_NOT_READY",
+  NETWORK_AREA_NOT_A_BARRIO: "NETWORK_AREA_NOT_A_BARRIO",
+  NETWORK_AREA_NOT_EVALUATED: "NETWORK_AREA_NOT_EVALUATED",
+  NETWORK_AREA_REQUIRED: "NETWORK_AREA_REQUIRED",
+  NETWORK_THRESHOLD_NOT_SUPPORTED: "NETWORK_THRESHOLD_NOT_SUPPORTED",
+  NETWORK_SAME_AREA: "NETWORK_SAME_AREA",
   // execution
   EXECUTION_FAILED: "EXECUTION_FAILED",
   EXECUTION_STATE_MISMATCH: "EXECUTION_STATE_MISMATCH",
@@ -167,6 +189,9 @@ const SPATIAL_COMMAND_FIELDS = Object.freeze({
   select_lens: Object.freeze({ required: ["version", "action", "lens"], optional: [] }),
   set_layer: Object.freeze({ required: ["version", "action", "layer", "visible"], optional: [] }),
   set_basemap: Object.freeze({ required: ["version", "action", "basemap"], optional: [] }),
+  show_network_evidence: Object.freeze({ required: ["version", "action", "topic"], optional: ["area", "thresholdM"] }),
+  compare_network_evidence: Object.freeze({ required: ["version", "action", "a", "b"], optional: ["thresholdM"] }),
+  export_network_evidence: Object.freeze({ required: ["version", "action"], optional: ["area", "thresholdM"] }),
 });
 const SPATIAL_COMMAND_SIDE_FIELDS = Object.freeze({ required: ["location"], optional: ["radiusM"] });
 const SPATIAL_COMMAND_LOCATION_FIELDS = Object.freeze({
@@ -249,6 +274,31 @@ function spatialCommandCheckLens(value, field) {
   return null;
 }
 
+function spatialCommandVersionOf(action) {
+  if (SPATIAL_COMMAND_EVIDENCE_ACTIONS.includes(action)) return SPATIAL_COMMAND_EVIDENCE_VERSION;
+  return SPATIAL_COMMAND_CARTO_ACTIONS.includes(action) ? SPATIAL_COMMAND_CARTO_VERSION : SPATIAL_COMMAND_VERSION;
+}
+
+// Structure only: which barrios are evaluated and which thresholds exist is
+// application state, judged by the planner.
+function validateEvidenceCommand(input) {
+  const command = { version: SPATIAL_COMMAND_EVIDENCE_VERSION, action: input.action };
+  if (input.action === "show_network_evidence") {
+    if (!SPATIAL_COMMAND_NETWORK_TOPICS.includes(input.topic)) return spatialCommandError(SPATIAL_COMMAND_ERROR.INVALID_TOPIC, "topic");
+    command.topic = input.topic;
+  }
+  for (const key of input.action === "compare_network_evidence" ? ["a", "b"] : ["area"]) {
+    if (input[key] === undefined) continue;
+    if (typeof input[key] !== "string" || !SPATIAL_COMMAND_AREA_ID.test(input[key])) return spatialCommandError(SPATIAL_COMMAND_ERROR.INVALID_AREA_ID, key);
+    command[key] = input[key];
+  }
+  if (input.thresholdM !== undefined) {
+    if (typeof input.thresholdM !== "number" || !Number.isFinite(input.thresholdM)) return spatialCommandError(SPATIAL_COMMAND_ERROR.INVALID_THRESHOLD, "thresholdM");
+    command.thresholdM = input.thresholdM;
+  }
+  return Object.freeze({ ok: true, command: Object.freeze(command) });
+}
+
 // ------------------------------------------------------------------ stage 1
 
 // validateSpatialCommand(input) -> { ok: true, command } | { ok: false, error }
@@ -258,18 +308,20 @@ function validateSpatialCommand(input) {
   if (!spatialCommandIsRecord(input)) return spatialCommandError(SPATIAL_COMMAND_ERROR.INVALID_COMMAND, null);
   if (!spatialCommandOwn(input, "version") || input.version === undefined) return spatialCommandError(SPATIAL_COMMAND_ERROR.MISSING_FIELD, "version");
   if (typeof input.version !== "number") return spatialCommandError(SPATIAL_COMMAND_ERROR.INVALID_TYPE, "version");
-  const versions = [SPATIAL_COMMAND_VERSION, SPATIAL_COMMAND_CARTO_VERSION];
+  const versions = [SPATIAL_COMMAND_VERSION, SPATIAL_COMMAND_CARTO_VERSION, SPATIAL_COMMAND_EVIDENCE_VERSION];
   if (!versions.includes(input.version)) return spatialCommandError(SPATIAL_COMMAND_ERROR.UNSUPPORTED_VERSION, "version", { supported: versions });
   if (!spatialCommandOwn(input, "action") || input.action === undefined) return spatialCommandError(SPATIAL_COMMAND_ERROR.MISSING_FIELD, "action");
   const carto = SPATIAL_COMMAND_CARTO_ACTIONS.includes(input.action);
-  if (typeof input.action !== "string" || (!carto && !SPATIAL_COMMAND_ACTIONS.includes(input.action))) {
+  const evidence = SPATIAL_COMMAND_EVIDENCE_ACTIONS.includes(input.action);
+  if (typeof input.action !== "string" || (!carto && !evidence && !SPATIAL_COMMAND_ACTIONS.includes(input.action))) {
     return spatialCommandError(SPATIAL_COMMAND_ERROR.UNKNOWN_ACTION, "action");
   }
   const action = input.action;
-  const version = carto ? SPATIAL_COMMAND_CARTO_VERSION : SPATIAL_COMMAND_VERSION;
+  const version = spatialCommandVersionOf(action);
   if (input.version !== version) return spatialCommandError(SPATIAL_COMMAND_ERROR.UNSUPPORTED_VERSION, "version", { supported: [version] });
   const fieldError = spatialCommandCheckFields(input, SPATIAL_COMMAND_FIELDS[action], "");
   if (fieldError) return fieldError;
+  if (evidence) return validateEvidenceCommand(input);
 
   if (action === "navigate_to_location") {
     const loc = spatialCommandCheckLocation(input.location, "location.");
@@ -420,6 +472,7 @@ function planSpatialCommand(command, context) {
   }
 
   if (SPATIAL_COMMAND_CARTO_ACTIONS.includes(command.action)) return planCartographicCommand(command, ctx);
+  if (SPATIAL_COMMAND_EVIDENCE_ACTIONS.includes(command.action)) return planEvidenceCommand(command, ctx);
 
   // ----- Lens actions. Every precondition, for EVERY side, is checked before a
   // target is built, so a refusal on B can never leave A changed.
@@ -620,6 +673,55 @@ function planCartographicCommand(command, ctx) {
   return done("mode", before, { ...after, lenses: Object.freeze({ A: lensOf("A", radiusOf("A")), B: lensOf("B", radiusB) }) });
 }
 
+// Version-3 planning. context.networkEvidence is what the Network Evidence panel
+// itself holds:
+//   { status: "OK"|"NOT_READY"|"UNAVAILABLE", on, areaId, thresholdM, thresholds: [], areas: [{ id, name }] }
+// Anything the published aggregate does not cover is refused, never estimated.
+function planEvidenceCommand(command, ctx) {
+  const net = ctx.networkEvidence || { status: "UNAVAILABLE" };
+  if (net.status === "NOT_READY") return spatialCommandError(SPATIAL_COMMAND_ERROR.NETWORK_EVIDENCE_NOT_READY, null);
+  if (net.status !== "OK" || !net.areas.length) return spatialCommandError(SPATIAL_COMMAND_ERROR.NETWORK_EVIDENCE_UNAVAILABLE, null);
+
+  const areaError = (id, field) => {
+    const detail = { id, evaluated: net.areas.map((a) => a.name) };
+    if (!id.startsWith("BARRIO:")) return spatialCommandError(SPATIAL_COMMAND_ERROR.NETWORK_AREA_NOT_A_BARRIO, field, detail);
+    if (!net.areas.some((a) => a.id === id)) return spatialCommandError(SPATIAL_COMMAND_ERROR.NETWORK_AREA_NOT_EVALUATED, field, detail);
+    return null;
+  };
+
+  let ids;
+  if (command.action === "compare_network_evidence") {
+    ids = [command.a, command.b];
+  } else {
+    let id = command.area;
+    // Without a named barrio: the one on screen. Merely opening the panel may use
+    // the first evaluated barrio; a query about "the gap" of nothing may not.
+    if (!id && net.on) id = net.areaId;
+    if (!id && command.action === "show_network_evidence" && command.topic === "summary") id = net.areaId || net.areas[0].id;
+    if (!id) return spatialCommandError(SPATIAL_COMMAND_ERROR.NETWORK_AREA_REQUIRED, "area", { evaluated: net.areas.map((a) => a.name) });
+    ids = [id];
+  }
+  for (const [index, id] of ids.entries()) {
+    const fault = areaError(id, ids.length > 1 ? ["a", "b"][index] : "area");
+    if (fault) return fault;
+  }
+  if (ids.length > 1 && ids[0] === ids[1]) return spatialCommandError(SPATIAL_COMMAND_ERROR.NETWORK_SAME_AREA, "b");
+  const thresholdM = command.thresholdM !== undefined ? command.thresholdM : net.thresholdM;
+  if (!net.thresholds.includes(thresholdM)) {
+    return spatialCommandError(SPATIAL_COMMAND_ERROR.NETWORK_THRESHOLD_NOT_SUPPORTED, "thresholdM", { supported: [...net.thresholds] });
+  }
+
+  const areas = Object.freeze(ids.map((id) => Object.freeze({ id, name: net.areas.find((a) => a.id === id).name })));
+  const topic = command.action === "show_network_evidence" ? command.topic : command.action === "compare_network_evidence" ? "compare" : "export";
+  return Object.freeze({ ok: true, plan: Object.freeze({
+    action: command.action, command, kind: "evidence",
+    // Answering is the effect, so an evidence query is never "nothing to do".
+    changed: true, notes: Object.freeze([]),
+    resolved: Object.freeze({ areas }),
+    target: Object.freeze({ areaId: ids[0], areaIds: Object.freeze([...ids]), thresholdM, topic }),
+  }) });
+}
+
 // prepareSpatialCommand(input, context) — stages 1 and 2 in one call. Pure.
 function prepareSpatialCommand(input, context) {
   const validated = validateSpatialCommand(input);
@@ -628,15 +730,18 @@ function prepareSpatialCommand(input, context) {
 }
 
 // The execution receipt. It records WHAT was executed and the resulting Lens /
-// camera state as read back from the application afterwards. It never carries a
-// reading, a count or any other analytical value.
-function buildSpatialCommandReceipt({ input, prepared, status, error = null, state = null, rolledBack } = {}) {
+// camera state as read back from the application afterwards. A version-1 or -2
+// receipt never carries a reading, a count or any other analytical value. A
+// version-3 receipt carries `evidence`: the published aggregate record the query
+// asked for (js/network-evidence.js readNetworkEvidence), verifiable against it.
+function buildSpatialCommandReceipt({ input, prepared, status, error = null, state = null, rolledBack, evidence } = {}) {
   const plan = prepared && prepared.ok ? prepared.plan : null;
   let action = null;
   if (plan) action = plan.action;
-  else if (spatialCommandIsRecord(input) && typeof input.action === "string" && (SPATIAL_COMMAND_ACTIONS.includes(input.action) || SPATIAL_COMMAND_CARTO_ACTIONS.includes(input.action))) action = input.action;
+  else if (spatialCommandIsRecord(input) && typeof input.action === "string"
+    && [SPATIAL_COMMAND_ACTIONS, SPATIAL_COMMAND_CARTO_ACTIONS, SPATIAL_COMMAND_EVIDENCE_ACTIONS].some((list) => list.includes(input.action))) action = input.action;
   const receipt = {
-    version: SPATIAL_COMMAND_CARTO_ACTIONS.includes(action) ? SPATIAL_COMMAND_CARTO_VERSION : SPATIAL_COMMAND_VERSION,
+    version: spatialCommandVersionOf(action),
     action,
     status,
     command: plan ? plan.command : null,
@@ -646,6 +751,7 @@ function buildSpatialCommandReceipt({ input, prepared, status, error = null, sta
     state,
   };
   if (rolledBack !== undefined) receipt.rolledBack = rolledBack;
+  if (evidence !== undefined) receipt.evidence = evidence;
   return Object.freeze(receipt);
 }
 
@@ -655,6 +761,9 @@ if (typeof module !== "undefined" && module.exports) {
     SPATIAL_COMMAND_ACTIONS,
     SPATIAL_COMMAND_CARTO_VERSION,
     SPATIAL_COMMAND_CARTO_ACTIONS,
+    SPATIAL_COMMAND_EVIDENCE_VERSION,
+    SPATIAL_COMMAND_EVIDENCE_ACTIONS,
+    SPATIAL_COMMAND_NETWORK_TOPICS,
     SPATIAL_COMMAND_BASEMAPS,
     SPATIAL_COMMAND_LAYERS,
     SPATIAL_COMMAND_STATUS,

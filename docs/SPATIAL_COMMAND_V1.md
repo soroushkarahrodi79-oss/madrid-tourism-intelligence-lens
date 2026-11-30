@@ -144,6 +144,25 @@ prove that nothing changed by hand since (polygons and drafts, a newly captured
 radius-sensitivity baseline, metric focus, explorer and ámbito selections, layers, camera),
 across any amount of intervening work. Restoring it could overwrite later manual work.
 
+## 2c. Network Evidence queries (`version: 3`, Level 2A)
+
+A third protocol version; versions 1 and 2 are unchanged.
+
+| `action` | Fields |
+|---|---|
+| `show_network_evidence` | `topic` (`summary` · `gap` · `robustness` · `not_evaluable` · `method`), `area?`, `thresholdM?` |
+| `compare_network_evidence` | `a`, `b`, `thresholdM?` |
+| `export_network_evidence` | `area?`, `thresholdM?` |
+
+`area`, `a`, `b` are geographic-search ids (`BARRIO:045`). Planning reads `context.networkEvidence`
+(status, panel selection, the artifact's barrios and thresholds) and refuses with
+`NETWORK_EVIDENCE_UNAVAILABLE`, `NETWORK_EVIDENCE_NOT_READY`, `NETWORK_AREA_NOT_A_BARRIO`,
+`NETWORK_AREA_NOT_EVALUATED`, `NETWORK_AREA_REQUIRED`, `NETWORK_THRESHOLD_NOT_SUPPORTED` or
+`NETWORK_SAME_AREA`. Unlike versions 1 and 2, execution is asynchronous (the receipt is a Promise):
+`applied` is claimed only after the panel is read back, and only a version-3 receipt carries figures
+(`evidence`, copied from the published aggregate; `docs/NATURAL_LANGUAGE_COMMAND_V1.md` §3). On a
+fault the previous panel state is restored and verified.
+
 ## 3. Integration architecture
 
 ```

@@ -66,6 +66,7 @@ const NL_COMMAND_REASON = Object.freeze({
   COORDINATES_ORDER: "COORDINATES_ORDER",
   COORDINATES_OUT_OF_BOUNDS: "COORDINATES_OUT_OF_BOUNDS",
   UNDO_NOT_AVAILABLE: "UNDO_NOT_AVAILABLE",
+  NETWORK_CATEGORY_NOT_SUPPORTED: "NETWORK_CATEGORY_NOT_SUPPORTED",
 });
 
 // ------------------------------------------------------------------ text helpers
@@ -402,6 +403,88 @@ function nlParseCoordinates(raw) {
   return nlReady(language, command);
 }
 
+// ------------------------------------------------------------------ network evidence (version 3)
+//
+// A CLOSED set of shapes that ask the Network Evidence panel for what it already
+// publishes. The parser names a barrio, a threshold and a topic; it knows no figure,
+// no list of evaluated barrios and no list of thresholds (the planner holds those).
+
+const NL_NET_VERBS = "abre|abrir|abreme|muestrame|muestranos|muestra|mostrar|ensename|consulta|consultar|dime|ver|analiza|analizar|analizame|cual es|cuales son|open|show me|show|display|analyze|analyse|what is|what are";
+const NL_NET_TOPIC_WORDS = Object.freeze({
+  summary: "network evidence|evidencia de red",
+  gap: "brecha de proximidad|brecha|proximity gap|gap",
+  robustness: "(?:(?:resultados|casos|portales) )?(?:robustos y sensibles|sensibles y robustos|robustos|sensibles)|robust and sensitive(?: results| cases)?|robust(?: results| cases)?|sensitive(?: results| cases)?|robustez|robustness",
+  not_evaluable: "(?:(?:resultados|casos|portales) )?no evaluables|not evaluable(?: results| cases| portals)?",
+  method: "(?:metodologia|metodo) y (?:las )?limitaciones|limitaciones y (?:la )?metodologia|metodologia|limitaciones|methodology and limitations|method and limitations|methodology|limitations",
+});
+const NL_NET_PLACE = "(?:\\s+(?:de|del|en|para|of|for|in)\\s+(.+))?$";
+const NL_NET_TOPICS = Object.entries(NL_NET_TOPIC_WORDS).map(([topic, words]) => [topic, new RegExp(
+  "^(?:(?:" + NL_NET_VERBS + ")\\s+)?(?:(?:el|la|los|las|the)\\s+)?(?:" + words + ")(?:\\s+(?:de la evidencia de red|of the network evidence))?" + NL_NET_PLACE)]);
+const NL_NET_ANALYZE = /^(?:analiza|analizar|analizame|analyze|analyse)\s+(.+)$/;
+const NL_NET_EXPORT = new RegExp("^(?:exporta|exportar|exportame|descarga|descargar|export|download)\\s+(?:(?:la|el|the|un|a|an)\\s+)?(?:network evidence dossier|network evidence|evidencia de red|evidencia|evidence dossier|evidence|dossier agregado|dossier de (?:la )?evidencia(?: de red)?|dossier)" + NL_NET_PLACE);
+const NL_NET_NAMED_COMPARE = /^(?:(?:la|las|the)\s+)?(?:brecha de proximidad|brechas|brecha|evidencia de red|network evidence|proximity gap|gap)\s+(?:de|del|entre|en|of|between|in)\s+(.+)$/;
+const NL_NET_CATEGORY = /\s*\b(?:(?:de|para|of|for)\s+)?(?:(?:las|the)\s+)?(?:instalaciones deportivas(?: basicas)?|basic sports facilities)\b/g;
+const NL_NET_OTHER_CATEGORY = /\b(?:parques|zonas verdes|colegios|farmacias|centros de salud|supermercados|museos|parks|schools|pharmacies|supermarkets|museums)\s+(?:de|en|in)\s+/;
+// What precedes a threshold and belongs to it: "a", "con un umbral de", "at".
+const NL_NET_THRESHOLD_LEAD = /(?:\b(?:con|with)\s+(?:(?:un|a)\s+)?)?(?:\b(?:umbral|threshold)\s+(?:(?:de|of)\s+)?)?(?:\b(?:a|al|at)\s+)?$/;
+
+function nlNetworkFinalize(language, fields, places) {
+  return nlFinalize({ language, lens: null, radiusM: undefined, sides: {}, needsKind: false, places, ...fields });
+}
+
+// -> a result, or null when the text is not a Network Evidence instruction.
+function nlParseNetwork(t, search) {
+  const radii = nlFindRadii(t);
+  if (radii.error) return null; // the radius grammar reports it
+  const language = /^(?:open|show|display|analyze|analyse|export|download|compare|what)\b/.test(t) ? "en" : "es";
+  let s = t;
+  let thresholdM;
+  const radius = radii.found.length === 1 ? radii.found[0] : null;
+  if (radius) {
+    s = (t.slice(0, radius.index).replace(NL_NET_THRESHOLD_LEAD, "") + " " + t.slice(radius.end)).replace(/\s+/g, " ").trim();
+    thresholdM = radius.metres;
+  }
+  s = s.replace(NL_NET_CATEGORY, "").trim();
+  const fields = (action, topic) => ({ action, ...(topic ? { topic } : {}), ...(thresholdM !== undefined ? { thresholdM } : {}) });
+  const single = (phrase) => (phrase ? [nlPlace("location", phrase, false, search)] : []);
+
+  // Shape first, parameters second: a sentence that is not a network one is left alone.
+  let build = null;
+  const compare = NL_COMPARE_VERB.exec(s);
+  if (compare) {
+    const named = NL_NET_NAMED_COMPARE.exec(compare[1]);
+    // "Compara A y B a 800 metros": two places and a distance, with no circle or Lens
+    // word. The preview says it is a network comparison before anything happens.
+    const implicit = !named && radius && radius.end === t.length && /\b(?:a|at)\s+$/.test(t.slice(0, radius.index))
+      && !/\b(?:circulos?|circles?|lens|lente|radio|radius)\b/.test(t) && !NL_BOUNDARY_WORDS.test(t);
+    if (!named && !implicit) return null;
+    const tail = (named ? named[1] : compare[1]).replace(/^(?:entre|between)\s+/, "").replace(/^(?:(?:los|the)\s+)?barrios\s+(?:de\s+)?/, "");
+    build = () => {
+      const pairs = nlSplitPair(tail, "\\s+(?:y|e|con|and|with|vs|versus|contra|frente a|against)\\s+");
+      if (!pairs.length) return nlReject(NL_COMMAND_REASON.MISSING_PLACE, { language });
+      return nlNetworkFinalize(language, fields("compare_network_evidence"), nlResolvePair(pairs, search));
+    };
+  }
+  const exported = build ? null : NL_NET_EXPORT.exec(s);
+  if (exported) build = () => nlNetworkFinalize(language, fields("export_network_evidence"), single(exported[1]));
+  if (!build) {
+    for (const [topic, pattern] of NL_NET_TOPICS) {
+      const m = pattern.exec(s);
+      if (m) { build = () => nlNetworkFinalize(language, fields("show_network_evidence", topic), single(m[1])); break; }
+    }
+  }
+  if (!build) {
+    const analyze = NL_NET_ANALYZE.exec(s);
+    if (analyze) build = () => nlNetworkFinalize(language, fields("show_network_evidence", "summary"), single(analyze[1]));
+  }
+  if (!build && !/\b(?:brecha|network evidence|evidencia de red|proximity gap)\b/.test(s)) return null;
+
+  if (NL_NET_OTHER_CATEGORY.test(s)) return nlReject(NL_COMMAND_REASON.NETWORK_CATEGORY_NOT_SUPPORTED, { language });
+  if (radii.found.length > 1) return nlReject(NL_COMMAND_REASON.CONTRADICTORY_PARAMETERS, { language, detail: "SEVERAL_THRESHOLDS" });
+  if (/\d/.test(s)) return nlReject(NL_COMMAND_REASON.MISSING_UNIT, { language });
+  return build ? build() : nlReject(NL_COMMAND_REASON.UNSUPPORTED_INSTRUCTION, { language });
+}
+
 // ------------------------------------------------------------------ drafts
 
 function nlPlace(role, phrase, contracted, search) {
@@ -418,6 +501,14 @@ function nlLocation(id) {
 }
 
 function nlBuildCommand(draft) {
+  if (draft.action.endsWith("_network_evidence")) {
+    const out = { version: 3, action: draft.action };
+    if (draft.topic) out.topic = draft.topic;
+    if (draft.action === "compare_network_evidence") { out.a = draft.places[0].id; out.b = draft.places[1].id; }
+    else if (draft.places[0]) out.area = draft.places[0].id;
+    if (draft.thresholdM !== undefined) out.thresholdM = draft.thresholdM;
+    return out;
+  }
   if (draft.action === "navigate_to_location") return { version: 1, action: draft.action, location: nlLocation(draft.places[0].id) };
   if (draft.action === "set_lens_location") return { version: 1, action: draft.action, lens: draft.lens, location: nlLocation(draft.places[0].id) };
   if (draft.action === "set_lens_radius") return { version: 1, action: draft.action, lens: draft.lens, radiusM: draft.radiusM };
@@ -453,6 +544,9 @@ function nlFinalize(draft) {
     if (a.id === b.id && draft.sides.a.radiusM === draft.sides.b.radiusM) {
       return nlReject(NL_COMMAND_REASON.CONTRADICTORY_PARAMETERS, { ...base, detail: "SAME_PLACE_SAME_RADIUS" });
     }
+  }
+  if (draft.action === "compare_network_evidence" && places[0].id === places[1].id) {
+    return nlReject(NL_COMMAND_REASON.CONTRADICTORY_PARAMETERS, { ...base, detail: "SAME_PLACE" });
   }
   const command = nlBuildCommand(draft);
   const validated = nlValidate(command);
@@ -605,6 +699,10 @@ function parseNaturalCommand(text, options) {
   const t = nlSpokenMeasures(nlStripCourtesy(nlNormalize(text)));
   if (!t) return nlReject(NL_COMMAND_REASON.EMPTY_INPUT);
 
+  // Before the other families: "Muéstrame la brecha de X" must not read as navigation.
+  const network = nlParseNetwork(t, search);
+  if (network) return network;
+
   const compare = NL_COMPARE_VERB.exec(t);
   if (compare) return nlParseCompare(compare[1], search);
 
@@ -693,6 +791,7 @@ function describeNaturalCommandPlan(plan) {
     return { lens: which, area: area ? { id: area.id, type: area.type, name: area.name } : null, radiusM: plan.target.lenses[which].radiusM };
   };
   const common = { action: plan.action, notes: [...plan.notes], changed: plan.changed };
+  if (plan.kind === "evidence") return { ...common, kind: "evidence", areas: plan.resolved.areas, target: plan.target };
   if (plan.before) return { ...common, kind: "carto", command: plan.command, before: plan.before, target: plan.target };
   // A typed coordinate has no official area; the preview states the pair itself.
   const point = plan.command.location && plan.command.location.type === "coordinates" ? { lat: plan.command.location.lat, lon: plan.command.location.lon } : null;
