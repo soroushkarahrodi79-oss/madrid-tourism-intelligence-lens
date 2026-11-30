@@ -43,5 +43,6 @@ No verificado en esta página: que los archivos servidos en producción coincida
 | Verificar en producción las huellas y la atribución en móvil de Network Reach | dar por cerrada la publicación | — |
 | Probar Compare Core con el grafo real ([`NETWORK_COMPARE_V1.md`](NETWORK_COMPARE_V1.md) §6) | cualquier interfaz de Compare | — |
 | Issues abiertas de UX: #219, #200, #195, #194, #153 | — | propietario |
+| Activar la actualización programada de fuentes: variable de repositorio `REFRESH_SOURCES_ENABLED = true` ([`SOURCE_REFRESH_V1.md`](SOURCE_REFRESH_V1.md) §7). El workflow existe y las ejecuciones manuales funcionan; el cron está inerte | que las tres fuentes mensuales/bimestrales dejen de envejecer sin avisar | propietario |
 
 Ninguna lectura de licencias de este proyecto ha sido revisada por un jurista. Separar archivos y declarar licencias es una decisión de diseño, no una garantía jurídica.
