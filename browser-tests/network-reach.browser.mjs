@@ -80,7 +80,9 @@ async function open(t, { flag = true, viewport = { width: 1366, height: 900 }, m
     const body = name === "manifest.json" ? bytes(manifest) : name === "graph.json" ? graphBody : facilityBytes;
     return route.fulfill({ contentType: "application/json", body });
   });
-  await page.goto(`http://127.0.0.1:${port}/?lg=es${flag ? "&networkReach=1" : ""}`, { waitUntil: "networkidle" });
+  await page.goto(`http://127.0.0.1:${port}/?lg=es${flag ? "&networkReach=1" : ""}`, { waitUntil: "load" });
+  if (flag) await page.waitForFunction(() => Boolean(window.__NETWORK_REACH__));
+  await page.waitForTimeout(400);
   const later = page.locator("[data-tutorial-later]");
   if (await later.count()) await later.click();
   await page.selectOption("#languageSelect", "es");
@@ -106,7 +108,10 @@ test("pick on the map, compute, read, export: card and dossier agree with the en
   await turnOn(page);
   assert.equal((await snap(page)).status, "READY");
   assert.equal(await page.locator("#reachCompute").isDisabled(), true, "no point, nothing to compute");
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(1200);
+  // The covered barrio is on screen as soon as the tool opens, not behind the card.
+  const [area, card0, side0] = await Promise.all(["path.reach-area", "#reachPanel", "#analysisPanel"].map((s) => page.locator(s).boundingBox()));
+  assert.ok(area.x >= card0.x + card0.width && area.x + area.width <= side0.x, JSON.stringify({ area, card0, side0 }));
 
   // Picking by click chooses the origin and moves no Lens.
   const before = await sharedState(page);
@@ -132,6 +137,10 @@ test("pick on the map, compute, read, export: card and dossier agree with the en
   assert.equal(await page.locator(".reach-facility").count(), shown);
   assert.equal(await page.locator("path.reach-circle").count(), 1);
   assert.match(await page.locator("#reachPanel").textContent(), /no un tiempo de viaje/);
+  // The three things a reader must know sit next to the result, not behind a disclosure.
+  const caveats = page.locator(".reach-caveats");
+  assert.equal(await caveats.isVisible(), true);
+  assert.match(await caveats.textContent(), /ignora calles y barreras[\s\S]*este punto exacto[\s\S]*no aceras ni cruces verificados/);
   // The framed result is actually visible: between the card and the analysis panel.
   await page.waitForTimeout(1200);
   const [circle, card, side] = await Promise.all(["path.reach-circle", "#reachPanel", "#analysisPanel"].map((s) => page.locator(s).boundingBox()));

@@ -35,7 +35,13 @@ const COPY = {
     step2: "2 · Distancia máxima por red", metres: (m) => `${m} m`,
     step3: "Calcular alcance",
     reached: "Red alcanzable", reachedValue: (km, pct, total) => `${km} km · ${pct} % de los ${total} km de red mapeada dentro del círculo`,
-    snapped: (m) => `El punto se engancha a la red a ${m} m; ese conector cuenta como distancia.`,
+    snapped: (m) => `Tu punto se engancha al tramo de red más cercano, a ${m} m (línea de puntos); esos metros cuentan. Comprueba que es la calle que esperas.`,
+    caveatsTitle: "Antes de interpretar",
+    caveats: (date) => [
+      "Línea recta: ignora calles y barreras (círculo discontinuo; no es la zona alcanzable). Por red: sigue los tramos dibujados en azul.",
+      "El resultado vale para este punto exacto: moverlo menos de un metro puede engancharlo a otro tramo y cambiar las distancias en decenas de metros.",
+      `La red son ejes de calle de OpenStreetMap a ${date}, no aceras ni cruces verificados: puede faltar un paso real o figurar uno que no lo es. No hubo trabajo de campo.`,
+    ],
     facilities: "Instalaciones deportivas básicas (IDB)",
     counts: (s) => `En línea recta: ${s.facilities_by_straight_line} · por red: ${s.facilities_by_network} · dentro en recta pero no por red: ${s.facilities_gap} · no evaluables: ${s.facilities_not_evaluable}`,
     none: "Ninguna instalación a esa distancia en línea recta.",
@@ -77,7 +83,13 @@ const COPY = {
     step2: "2 · Maximum network distance", metres: (m) => `${m} m`,
     step3: "Compute reach",
     reached: "Reachable network", reachedValue: (km, pct, total) => `${km} km · ${pct}% of the ${total} km of mapped network inside the circle`,
-    snapped: (m) => `The point joins the network ${m} m away; that connector counts as distance.`,
+    snapped: (m) => `Your point joins the nearest network segment ${m} m away (dotted line); those metres count. Check it is the street you expect.`,
+    caveatsTitle: "Before you interpret",
+    caveats: (date) => [
+      "Straight line: ignores streets and barriers (dashed circle; not the reachable area). By network: follows the segments drawn in blue.",
+      "The result holds for this exact point: moving it less than a metre can join it to another segment and change distances by tens of metres.",
+      `The network is OpenStreetMap street centrelines as of ${date}, not verified pavements or crossings: a real passage may be missing, or a mapped one not passable. No field work.`,
+    ],
     facilities: "Basic sports facilities (IDB)",
     counts: (s) => `Straight line: ${s.facilities_by_straight_line} · by network: ${s.facilities_by_network} · within in a straight line but not by network: ${s.facilities_gap} · not evaluable: ${s.facilities_not_evaluable}`,
     none: "No facility within that straight-line distance.",
@@ -194,15 +206,19 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
       state.data = null;
     }
     render();
+    // Framed only now, against the card at its real size.
+    if (state.data && !state.point) frameArea();
+  }
+
+  function frameArea() {
+    map.fitBounds(L.geoJSON(state.data.area).getBounds(), padding());
   }
 
   function drawArea() {
     outline.clearLayers();
-    L.geoJSON(state.data.area, { interactive: false, style: { color: "#3a3a3a", weight: 2, dashArray: "6 4", fill: false, className: "reach-area" } }).addTo(outline);
+    L.geoJSON(state.data.area, { renderer: L.svg(), interactive: false, style: { color: "#3a3a3a", weight: 2, dashArray: "6 4", fill: false, className: "reach-area" } }).addTo(outline);
     outline.addTo(map);
     map.attributionControl?.addAttribution(MAP_ATTRIBUTION);
-    const bounds = L.geoJSON(state.data.area).getBounds();
-    if (!state.point) map.fitBounds(bounds, padding());
   }
 
   // Keep what was framed clear of the card: beside it on desktop, above it on phones.
@@ -347,6 +363,10 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
         el("p", { class: "net-ev-subtitle", text: c.facilities }),
         el("p", { class: "reach-counts", text: c.counts(s) }),
         shown.length ? list : el("p", { class: "net-ev-muted", text: c.none }),
+      ]),
+      el("div", { class: "reach-caveats", role: "note" }, [
+        el("p", { class: "net-ev-subtitle", text: c.caveatsTitle }),
+        el("ul", { class: "net-ev-method" }, c.caveats(String(state.data.graph.osm.state_date).slice(0, 10)).map((text) => el("li", { text }))),
       ]),
       el("details", { class: "net-ev-details", "data-part": "legend" }, [
         el("summary", { text: c.legend }),
