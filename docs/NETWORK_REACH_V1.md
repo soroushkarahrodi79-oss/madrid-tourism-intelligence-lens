@@ -102,7 +102,19 @@ Medido sobre los 2651 portales de San Isidro del piloto, con el grafo publicado 
 
 Lectura: la banda con el **radio completo de 30 m es una cota pesimista**, porque trata como igual de plausible cualquier tramo a 30 m, incluida la calle del otro lado de la manzana. La inestabilidad real documentada arriba es un **empate de enganche**, y la recoge la tolerancia pequeña. Con tolerancia 1 m, el recuento de instalaciones dentro de 500 m cambia en el 0,23 % de los portales y la más cercana cruza el umbral en 1 de 2636.
 
-**Decisión de presentación (propuesta, 30-nov-2026; la interfaz se ejecuta en otro hilo):** la cifra principal no cambia (es la que verifica el dossier y la prueba de población); se muestra siempre el enganche en metros; se añade un aviso de banda solo cuando supere un umbral fijado por el propietario, calculado con tolerancia 1 m; si el extremo superior cae más allá de 1500 m se dice «más de 1500 m»; la banda **no** se dibuja en el mapa, para no sugerir un área de alcance. En la tarjeta se enlazará la cifra ya medida del piloto (465 de 2636 portales dentro de 500 m en línea recta y fuera por red, `research/network_accessibility_pilot/RESULTS.md`); no se construye ningún índice compuesto de accesibilidad. Umbral **pendiente de decisión**; medición completa y opciones en el informe de T04.
+#### Decisión de presentación (propietario, 30-nov-2026)
+
+Umbral elegido: **banda > 5 m, medida con tolerancia de enganche de 1 m**. En el código, `SENSITIVITY_TOLERANCE_M` y `SENSITIVITY_REPORT_THRESHOLD_M`; `reachBand()` aplica esa lectura y devuelve `report: true` cuando merece decirse. Sobre los 2636 portales con cifra, avisaría en **57 (2,16 %)**, con una banda máxima de 166,8 m. El radio completo de 30 m avisaría en el 76,5 %, y por eso no se usa para el aviso.
+
+La interfaz se ejecuta en otro hilo, con estas reglas:
+
+1. **La cifra principal no cambia:** sigue siendo la del enganche más cercano, la que verifican el dossier y la prueba de población.
+2. Se muestra siempre el enganche en metros (`snap_offset_m`), que hoy se calcula y no se ve.
+3. El aviso de banda aparece solo cuando `reachBand()` lo indica, en una línea junto a la distancia.
+4. Si el extremo superior cae más allá del límite de búsqueda se dice «más de 1500 m»; nunca se inventa.
+5. La banda **no** se dibuja en el mapa: ni segundo círculo ni tramos alternativos, para no sugerir un área de alcance.
+6. En la tarjeta se enlaza la cifra ya medida del piloto (465 de 2636 portales dentro de 500 m en línea recta y fuera por red, `research/network_accessibility_pilot/RESULTS.md`). No se construye ningún índice compuesto de accesibilidad.
+7. Si algún día se reactiva la exportación, la banda y la tolerancia usada van en el dossier.
 
 ## 6. Exportación
 

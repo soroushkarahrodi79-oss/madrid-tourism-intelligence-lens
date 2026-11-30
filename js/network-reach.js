@@ -328,6 +328,14 @@ export function computeReach(graph, facilities, px, py, maxM) {
   };
 }
 
+// Owner decision 2026-11-30 (T04, docs/NETWORK_REACH_V1.md §5): the band shown to a
+// reader is measured over the attachments that are nearly tied with the engine's
+// (within 1 m of it), and is only worth reporting above 5 m. Measured on the 2 651
+// portals of the pilot: a band over 5 m in 2.2 % of them; the full 30 m radius would
+// flag 76.5 %, which is a pessimistic bound, not the uncertainty of the figure.
+export const SENSITIVITY_TOLERANCE_M = 1;
+export const SENSITIVITY_REPORT_THRESHOLD_M = 5;
+
 // ---------------------------------------------------------------- snap sensitivity
 // Every segment of the main component within the snap radius, as the hit that
 // snap() would return if that segment were the nearest one. Sorted by offset, then
@@ -492,4 +500,25 @@ export function verifyReachDossier(dossier, context) {
     }
   }
   return { ok: problems.length === 0, problems };
+}
+
+// The decided reading for a reader (T04): the band over nearly-tied attachments, and
+// whether it is wide enough to be worth saying. No DOM and no wording here; the view
+// decides how to word it. `band_m: null` means an end beyond SEARCH_LIMIT_M ("more
+// than 1500 m"), which is always worth reporting.
+export function reachBand(graph, facilities, px, py, maxM, { toleranceM = SENSITIVITY_TOLERANCE_M, thresholdM = SENSITIVITY_REPORT_THRESHOLD_M } = {}) {
+  const sensitivity = snapSensitivity(graph, facilities, px, py, maxM, { toleranceM });
+  if (sensitivity.status !== STATUS.OK) return { status: sensitivity.status };
+  const { value_m, min_m, max_m, band_m } = sensitivity.nearest_facility;
+  const unknownEnd = min_m !== null && max_m === null;
+  return {
+    status: STATUS.OK,
+    tolerance_m: toleranceM,
+    threshold_m: thresholdM,
+    candidates: sensitivity.candidates,
+    snap_offset_m: sensitivity.offset_m.engine,
+    nearest_facility: { value_m, min_m, max_m, band_m },
+    facilities_by_network: sensitivity.facilities_by_network,
+    report: unknownEnd || (band_m !== null && band_m > thresholdM),
+  };
 }

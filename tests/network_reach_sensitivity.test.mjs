@@ -9,8 +9,8 @@ import fs from "node:fs";
 import test from "node:test";
 
 import {
-  computeReach, prepareFacilities, prepareGraph, snap, snapCandidates, snapSensitivity,
-  SNAP_RADIUS_M, STATUS,
+  computeReach, prepareFacilities, prepareGraph, reachBand, snap, snapCandidates, snapSensitivity,
+  SENSITIVITY_REPORT_THRESHOLD_M, SENSITIVITY_TOLERANCE_M, SNAP_RADIUS_M, STATUS,
 } from "../js/network-reach.js";
 
 const bytes = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url));
@@ -117,6 +117,32 @@ test("abstains exactly where the engine abstains", () => {
   }
   assert.equal(snapSensitivity(graph, facilities, X0 + 200, Y0 + 200, 500).status, STATUS.NOT_SNAPPED);
   assert.equal(snapSensitivity(graph, facilities, X0 + 320, Y0, 500).status, STATUS.DISCONNECTED);
+});
+
+test("the decided reading: nearly tied attachments, reported only above the threshold", () => {
+  // Owner decision 2026-11-30: 5 m of band, measured with a 1 m tolerance.
+  assert.equal(SENSITIVITY_TOLERANCE_M, 1);
+  assert.equal(SENSITIVITY_REPORT_THRESHOLD_M, 5);
+  const graph = parallel();
+  const facilities = facilitiesFor(graph);
+  // A tie: both streets 10 m away, 220 m apart on foot. Worth saying.
+  const tie = reachBand(graph, facilities, X0, Y0 + 10, 500);
+  assert.equal(tie.report, true);
+  assert.deepEqual(tie.nearest_facility, { value_m: 10, min_m: 10, max_m: 230, band_m: 220 });
+  assert.deepEqual([tie.tolerance_m, tie.threshold_m, tie.candidates, tie.snap_offset_m], [1, 5, 2, 10]);
+  // 9 m from A, 11 m from B: not a tie, so a single attachment and nothing to say.
+  const clear = reachBand(graph, facilities, X0, Y0 + 9, 500);
+  assert.equal(clear.report, false);
+  assert.deepEqual(clear.nearest_facility, { value_m: 9, min_m: 9, max_m: 9, band_m: 0 });
+  // An end beyond the search limit is always reported, never guessed.
+  const open = reachBand(parallel(900), facilitiesFor(parallel(900)), X0, Y0 + 10, 500);
+  assert.equal(open.report, true);
+  assert.equal(open.nearest_facility.max_m, null);
+  // The threshold itself is not a report: strictly greater.
+  assert.equal(reachBand(graph, facilities, X0, Y0 + 10, 500, { thresholdM: 220 }).report, false);
+  assert.equal(reachBand(graph, facilities, X0, Y0 + 10, 500, { thresholdM: 219.9 }).report, true);
+  // It abstains like the engine.
+  assert.equal(reachBand(graph, facilities, X0 + 500, Y0 + 500, 500).status, STATUS.NOT_SNAPPED);
 });
 
 // ---------------------------------------------------------------- real data (published files)
