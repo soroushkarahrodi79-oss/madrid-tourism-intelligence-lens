@@ -1741,7 +1741,7 @@ test("SS 14 an evidence-configuration change invalidates the baseline rather tha
   // Toggling the HATI layer changes the UTCI evidence contract, not the window.
   // The switch's own <span> is what a user clicks; it is label-associated, so
   // this toggles the input and fires the real change handler.
-  await page.locator('.layer.research-layer .switch span').click();
+  await page.locator('.layer.research-layer:has([data-layer="heat"]) .switch span').click();
   await page.waitForFunction(() => document.querySelector('[data-layer="heat"]').checked === true);
   await page.evaluate(() => window.__HALO_REGRESSION__.recompute());
   const state = await ssState(page);
