@@ -3,6 +3,7 @@
 // with the offline Network Evidence distances.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import test from "node:test";
 
@@ -103,6 +104,17 @@ test("the dossier re-derives to the same figures and rejects a changed one", () 
   changed.summary.reached_length_m += 1;
   assert.equal(verifyReachDossier(changed, context).ok, false);
   assert.equal(verifyReachDossier(dossier, { ...context, fingerprints: { graph: "x", facilities: "f" } }).ok, false);
+});
+
+// ---------------------------------------------------------------- publication guard
+// Pages deploys the checkout: nothing derived from the walking graph may be tracked.
+test("no reach graph, package or local network file is tracked by Git (and so none can be deployed)", () => {
+  const git = (...args) => execFileSync("git", args, { cwd: new URL("..", import.meta.url), encoding: "utf8", maxBuffer: 1 << 28 });
+  const tracked = git("ls-files", "-z").split("\0").filter(Boolean);
+  assert.deepEqual(tracked.filter((name) => name.startsWith("data/network/local/") || /(^|\/)barrio-\d+-(graph|facilities)\.json(\.gz)?$/.test(name)), []);
+  // By content too, wherever it might be copied: a graph file declares its schema.
+  const candidates = git("grep", "-l", "-z", '"schema":"network-reach-graph/1"').split("\0").filter(Boolean);
+  assert.deepEqual(candidates.filter((name) => /\.json$/.test(name)), []);
 });
 
 // ---------------------------------------------------------------- real data (local only)
