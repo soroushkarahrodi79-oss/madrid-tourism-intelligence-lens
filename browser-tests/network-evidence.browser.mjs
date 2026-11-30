@@ -349,6 +349,167 @@ test("public release on a phone: the selected barrio is framed above the card", 
   await close(page);
 });
 
+// --- Workspace controls: move, minimise, restore. Presentation only. ---
+const panelBox = (page) => page.locator("#netEvPanel").boundingBox();
+const snapshot = (page) => page.evaluate(() => window.__NETWORK_EVIDENCE__.snapshot());
+const mapCentre = (page) => page.locator("#map .leaflet-map-pane").evaluate((node) => node.style.transform);
+const inside = (box, viewport) => box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height;
+async function dragHead(page, dx, dy, target = ".net-ev-head-text") {
+  const grip = await page.locator(`#netEvPanel ${target}`).boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 + dx, grip.y + grip.height / 2 + dy, { steps: 6 });
+  await page.mouse.up();
+}
+
+test("panel desktop: drag by the header stays on screen and never pans the map; reset restores", async () => {
+  const viewport = { width: 1366, height: 900 };
+  const page = await openPublic({ viewport });
+  await turnOn(page);
+  await page.waitForTimeout(600); // let the framing animation settle
+  const origin = await panelBox(page);
+  assert.equal(await page.locator("#netEvResetPos").isHidden(), true, "nothing to reset yet");
+  const mapCredit = await page.locator("#map > .leaflet-control-container .leaflet-control-attribution").boundingBox();
+  assert.ok(origin.y + origin.height <= mapCredit.y, "default placement leaves the map credit readable");
+  const centre = await mapCentre(page);
+  await dragHead(page, 420, -120);
+  const moved = await panelBox(page);
+  assert.ok(moved.x > origin.x + 300, `panel moved: ${JSON.stringify([origin, moved])}`);
+  assert.equal(await mapCentre(page), centre, "dragging the panel must not move the map");
+
+  // Far outside the window: clamped inside it and below the header.
+  await dragHead(page, 5000, -5000);
+  const clamped = await panelBox(page);
+  const header = await page.locator(".map-header").boundingBox();
+  assert.ok(inside(clamped, viewport), `inside viewport: ${JSON.stringify(clamped)}`);
+  assert.ok(clamped.y >= header.y + header.height, "below the page header");
+
+  // A drag that starts on a control is not a drag.
+  await dragHead(page, -300, 0, "#netEvMinimise");
+  assert.equal((await panelBox(page)).x, clamped.x);
+
+  await page.locator("#netEvResetPos").click();
+  const back = await panelBox(page);
+  assert.ok(Math.abs(back.x - origin.x) <= 1 && Math.abs(back.y + back.height - (origin.y + origin.height)) <= 1, `restored: ${JSON.stringify([origin, back])}`);
+  assert.equal((await snapshot(page)).position, null);
+  await close(page);
+});
+
+test("panel desktop: minimise keeps area, threshold, comparison and map layer; restore brings them back", async () => {
+  const page = await openPublic();
+  await turnOn(page);
+  await page.locator('label[for="netEvABARRIO045"]').click();
+  await page.waitForFunction(() => window.__NETWORK_EVIDENCE__.snapshot().areaId === "BARRIO:045" && window.__NETWORK_EVIDENCE__.snapshot().status === "AGGREGATE");
+  await page.locator('label[for="netEvT800"]').click();
+  await page.locator('.net-ev-details[data-part="compare"] summary').click();
+  await page.waitForFunction(() => (window.__NETWORK_EVIDENCE__.snapshot().comparison || []).length === 5);
+  const before = await snapshot(page);
+  const fullHeight = (await panelBox(page)).height;
+
+  await page.locator("#netEvMinimise").click();
+  const minimised = await snapshot(page);
+  assert.equal(minimised.minimised, true);
+  assert.equal(minimised.on, true);
+  assert.deepEqual([minimised.areaId, minimised.threshold, minimised.comparison, minimised.drawnAreas],
+    [before.areaId, before.threshold, before.comparison, before.drawnAreas]);
+  assert.ok((await panelBox(page)).height < 70 && fullHeight > 300);
+  assert.equal(await page.locator(".net-ev-rows").isHidden(), true);
+  assert.match(await page.locator(".net-ev-summary").textContent(), /Lista · 800 m/);
+  assert.equal(await page.locator("#netEvMinimise").getAttribute("aria-expanded"), "false");
+  assert.equal(await page.locator("#netEvMinimise").getAttribute("aria-label"), "Restaurar panel");
+  assert.ok(await page.locator("path.net-ev-barrio").count() > 0, "thematic layer still on the map");
+
+  await page.keyboard.press("Enter"); // focus stayed on the toggle: restore by keyboard
+  assert.equal((await snapshot(page)).minimised, false);
+  assert.equal(await page.locator('.net-ev-details[data-part="compare"] table').isVisible(), true);
+  assert.equal(await page.locator("#netEvT800").isChecked(), true);
+
+  // Closing is still different from minimising: it removes the layer.
+  await page.locator("#netEvClose").click();
+  assert.equal(await page.locator("#netEvPanel").isHidden(), true);
+  assert.equal(await page.locator("path.net-ev-barrio").count(), 0);
+  await close(page);
+});
+
+test("panel desktop: keyboard moves it, rerender keeps focus, resize keeps it reachable, session keeps it", async () => {
+  const page = await openPublic();
+  await turnOn(page);
+  const origin = await panelBox(page);
+  await page.locator("#netEvMove").focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("ArrowUp");
+  const moved = await panelBox(page);
+  assert.equal(Math.round(moved.x - origin.x), 128);
+  // At least one step up; more if the clamp also lifts it clear of the map attribution.
+  assert.ok(origin.y - moved.y >= 15, `moved up: ${origin.y - moved.y}`);
+  const credit = await page.locator("#map > .leaflet-control-container .leaflet-control-attribution").boundingBox();
+  assert.ok(moved.y + moved.height <= credit.y || moved.x >= credit.x + credit.width || moved.x + moved.width <= credit.x, "attribution stays readable");
+
+  await page.locator("#netEvT500").focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal((await snapshot(page)).threshold, 800);
+  assert.equal(await page.evaluate(() => document.activeElement.id), "netEvT800", "rerender keeps keyboard focus");
+
+  // Content growing near the bottom: the card is pulled back inside, not cut off.
+  await dragHead(page, 2000, 2000);
+  await page.locator('.net-ev-details[data-part="method"] summary').click();
+  await page.waitForTimeout(200);
+  assert.ok(inside(await panelBox(page), { width: 1366, height: 900 }));
+  const preferred = (await snapshot(page)).position;
+
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.waitForTimeout(200);
+  assert.ok(inside(await panelBox(page), { width: 900, height: 600 }), JSON.stringify(await panelBox(page)));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  const phone = await panelBox(page);
+  assert.ok(inside(phone, { width: 390, height: 844 }) && phone.x < 20, `phone layout drops the desktop position: ${JSON.stringify(phone)}`);
+  assert.equal(await page.locator("#netEvMove").isHidden(), true);
+  assert.equal(await page.locator("#netEvResetPos").isHidden(), true);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.waitForTimeout(200);
+  assert.deepEqual((await snapshot(page)).position, preferred, "preference survives the narrow layout");
+
+  await page.locator("#netEvMinimise").click();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Boolean(window.__NETWORK_EVIDENCE__));
+  await turnOn(page);
+  const restored = await snapshot(page);
+  assert.equal(restored.minimised, true);
+  assert.deepEqual(restored.position, preferred);
+  assert.ok(inside(await panelBox(page), { width: 1366, height: 900 }));
+  await close(page);
+});
+
+test("panel phone: minimise frees the map with no horizontal scroll, overlap or lost state; no free drag", async () => {
+  const viewport = { width: 390, height: 844 };
+  const page = await openPublic({ viewport });
+  await turnOn(page);
+  await page.locator('label[for="netEvT300"]').click();
+  await page.waitForTimeout(500);
+  const expanded = await panelBox(page);
+  await dragHead(page, 60, -200);
+  assert.deepEqual(await panelBox(page), expanded, "no free drag on a phone");
+  for (const id of ["#netEvMinimise", "#netEvClose"]) {
+    const box = await page.locator(id).boundingBox();
+    assert.ok(box.width >= 44 && box.height >= 44, `${id} touch target`);
+  }
+  await page.locator("#netEvMinimise").click();
+  const bar = await panelBox(page);
+  assert.ok(inside(bar, viewport) && bar.height < 80, JSON.stringify(bar));
+  assert.equal((await snapshot(page)).threshold, 300);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  for (const selector of ["#mobileLayersButton", ".leaflet-control-zoom", "#map > .leaflet-control-container .leaflet-control-attribution", "#analysisPanel"]) {
+    const other = await page.locator(selector).first().boundingBox().catch(() => null);
+    if (other) assert.equal(overlaps(bar, other), false, `no overlap with ${selector}: ${JSON.stringify([bar, other])}`);
+  }
+  await page.locator("#netEvMinimise").click();
+  assert.equal((await snapshot(page)).minimised, false);
+  await close(page);
+});
+
 test.after(async () => {
   await browser.close();
   await new Promise((resolve) => server.close(resolve));

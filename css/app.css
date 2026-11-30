@@ -2663,14 +2663,29 @@ body.hist-compare-mode .hist-entry-actions,body.hist-compare-mode #histEntryNote
 }
 /* Network Evidence Level 1 (Fase 1A, staging-gated; docs/NETWORK_EVIDENCE_V1.md).
    Same floating-panel geometry and chrome tokens as the PNOA comparison bar. */
-.net-ev{position:fixed;z-index:1085;left:calc(var(--rail-offset,254px) + var(--safe-left) + var(--s-3));bottom:calc(var(--s-4) + var(--safe-bottom));box-sizing:border-box;width:min(360px,calc(100vw - 16px));max-height:calc(100dvh - 120px);overflow:auto;padding:var(--s-3);border:1px solid var(--chrome-border);border-radius:var(--r-large);background:var(--chrome-panel-surface);color:var(--chrome-text-primary);backdrop-filter:blur(18px);box-shadow:0 10px 28px rgba(0,0,0,.26);font-size:var(--t-label);line-height:1.4}
+.net-ev{position:fixed;z-index:1085;left:calc(var(--rail-offset,254px) + var(--safe-left) + 52px);bottom:calc(var(--net-ev-lift,0px) + var(--s-4) + var(--safe-bottom));box-sizing:border-box;width:min(360px,calc(100vw - 16px));max-height:calc(100dvh - 120px - var(--net-ev-lift,0px));overflow:auto;padding:var(--s-3);border:1px solid var(--chrome-border);border-radius:var(--r-large);background:var(--chrome-panel-surface);color:var(--chrome-text-primary);backdrop-filter:blur(18px);box-shadow:0 10px 28px rgba(0,0,0,.26);font-size:var(--t-label);line-height:1.4}
 .net-ev[hidden]{display:none}
 .net-ev p{margin:var(--s-1) 0}
-.net-ev-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)}
-.net-ev-title{margin:0;font-size:var(--t-figure);font-weight:700}
-.net-ev-close{display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:var(--r-small);background:transparent;color:var(--chrome-text-control-value);cursor:pointer}
-.net-ev-close svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
-.net-ev-close:hover{background:var(--chrome-form-surface);border-color:var(--chrome-border)}
+.net-ev[data-placed]{bottom:auto}
+.net-ev-head{position:sticky;top:calc(-1 * var(--s-3));z-index:2;display:flex;align-items:center;gap:var(--s-1);margin:calc(-1 * var(--s-3)) calc(-1 * var(--s-3)) 0;padding:var(--s-2) var(--s-2) var(--s-2) var(--s-3);background:var(--chrome-panel-surface);border-bottom:1px solid var(--chrome-border)}
+.net-ev-head-text{flex:1 1 auto;min-width:0}
+.net-ev-title{margin:0;font-size:var(--t-figure);font-weight:700;line-height:1.2}
+.net-ev .net-ev-summary{display:none;margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--chrome-text-control-caption);font-size:var(--t-micro)}
+.net-ev-iconbtn{display:grid;flex:none;place-items:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:var(--r-small);background:transparent;color:var(--chrome-text-control-value);cursor:pointer}
+.net-ev-iconbtn[hidden],.net-ev-move{display:none}
+.net-ev-iconbtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.net-ev-iconbtn:hover{background:var(--chrome-form-surface);border-color:var(--chrome-border)}
+.net-ev[data-mode="minimised"]{overflow:hidden}
+.net-ev[data-mode="minimised"]>:not(.net-ev-head){display:none}
+.net-ev[data-mode="minimised"] .net-ev-head{margin-bottom:calc(-1 * var(--s-3));border-bottom:0}
+.net-ev[data-mode="minimised"] .net-ev-summary{display:block}
+@media(min-width:851px){
+  .net-ev-head{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;padding-left:var(--s-1)}
+  .net-ev-move{display:grid;width:24px;cursor:inherit}
+  .net-ev-move svg{stroke-width:2.4}
+  .net-ev[data-dragging]{z-index:1091}
+  .net-ev[data-dragging] .net-ev-head{cursor:grabbing}
+}
 .net-ev button:focus-visible,.net-ev summary:focus-visible,.net-ev input:focus-visible+label{outline:2px solid var(--chrome-text-section);outline-offset:1px}
 .net-ev-k,.net-ev-muted,.net-ev-attrib,.net-ev-denominator{color:var(--chrome-text-control-caption)}
 .net-ev-muted,.net-ev-attrib{font-size:var(--t-micro)}
@@ -2707,6 +2722,7 @@ body.hist-compare-mode .hist-entry-actions,body.hist-compare-mode #histEntryNote
 .net-ev-x,.net-ev-fac{background:none;border:0}
 @media(max-width:850px){
   .net-ev{left:calc(var(--s-2) + var(--safe-left));right:calc(var(--s-2) + var(--safe-right));width:auto;max-height:52dvh}
+  .net-ev-iconbtn{width:44px;height:44px}
 }
 .net-ev-areas label{min-width:0}
 .net-ev-compare{width:100%;margin:var(--s-1) 0;border-collapse:collapse;font-size:var(--t-micro)}
