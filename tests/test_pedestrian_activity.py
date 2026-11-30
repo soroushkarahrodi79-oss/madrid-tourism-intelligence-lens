@@ -95,6 +95,59 @@ class PedestrianActivityBuilderTests(unittest.TestCase):
         self.assertEqual(parsed["observationCount"], 0)
         self.assertEqual(parsed["rejectedRows"], 2)
 
+    def test_unavailable_payload_names_a_portal_refusal_apart_from_other_failures(self):
+        # WHY. The interface used to explain every unavailable snapshot as "a
+        # local checkout carries no counter evidence", which is false on the
+        # deployed site, where the build ran and the portal returned 403. The
+        # artifact now carries the cause as a value the interface can translate.
+        rejected = MODULE.unavailable_payload(
+            "CKAN DataStore: HTTP Error 403: Forbidden; HTTP Error 403: Forbidden"
+        )
+        self.assertFalse(rejected["available"])
+        self.assertEqual(rejected["unavailableReason"], "source_request_rejected")
+
+        failed = MODULE.unavailable_payload(
+            "source produced zero valid pedestrian stations inside the central-Madrid envelope"
+        )
+        self.assertEqual(failed["unavailableReason"], "source_request_failed")
+
+        # The committed checkout stub keeps its own reason; the builder never
+        # writes that one, because the builder only runs in a real deployment.
+        self.assertEqual(MODULE.REASON_NOT_BUILT, "not_built_in_checkout")
+
+        # An unavailable payload still carries no numeric evidence at all.
+        for payload in (rejected, failed):
+            self.assertEqual(payload["stations"], [])
+            self.assertEqual(payload["stationCount"], 0)
+            self.assertEqual(payload["observationCount"], 0)
+            self.assertIsNone(payload["dateMin"])
+            self.assertIsNone(payload["dateMax"])
+
+    def test_unavailable_payload_keeps_every_failed_route(self):
+        payload = MODULE.unavailable_payload(
+            "CKAN DataStore: HTTP Error 403: Forbidden; HTTP Error 403: Forbidden",
+            ["CKAN DataStore: HTTP Error 403: Forbidden"],
+        )
+        self.assertEqual(
+            payload["source"]["retrievalErrors"],
+            ["CKAN DataStore: HTTP Error 403: Forbidden"],
+        )
+        self.assertIsNone(payload["source"]["retrievalRoute"])
+        # No argument means no claim about any route.
+        self.assertEqual(MODULE.unavailable_payload("boom")["source"]["retrievalErrors"], [])
+
+    def test_reason_classifier_reads_only_what_the_error_states(self):
+        self.assertEqual(
+            MODULE.classify_unavailable_reason("HTTP Error 403: Forbidden"),
+            "source_request_rejected",
+        )
+        self.assertEqual(
+            MODULE.classify_unavailable_reason("urllib.error.HTTPError: Forbidden"),
+            "source_request_rejected",
+        )
+        self.assertEqual(MODULE.classify_unavailable_reason("timed out"), "source_request_failed")
+        self.assertEqual(MODULE.classify_unavailable_reason(""), "source_request_failed")
+
 
 if __name__ == "__main__":
     unittest.main()

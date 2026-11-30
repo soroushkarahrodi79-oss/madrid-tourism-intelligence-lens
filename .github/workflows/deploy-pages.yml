@@ -57,6 +57,16 @@ jobs:
           DEPLOYMENT_BUILD_OUTCOME: ${{ steps.build.outcome }}
         run: node scripts/validate_deployment.mjs
 
+      # THE AVISO A UNA PERSONA. A green deployment that published with warnings
+      # used to say nothing anywhere a person looks: the notice lived in the
+      # build log and inside the published manifest. This step restates the
+      # manifest's errors, warnings and degraded source routes as the run's job
+      # summary. It only reads and always exits 0, so it can never decide
+      # whether a build ships — that stays with the validate step above.
+      - name: Report deployment notices in the run summary
+        if: ${{ !cancelled() }}
+        run: node scripts/report_deployment_warnings.mjs
+
       # Runs even when the build or the validation failed, which is when the
       # manifest naming the failure is most useful. Only compact generated
       # artifacts are archived, never raw upstream downloads and never anything

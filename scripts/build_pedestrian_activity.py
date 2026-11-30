@@ -289,7 +289,31 @@ def fetch_bytes(url: str, timeout: int = 60, accept: str = "text/csv,text/plain,
         return response.read()
 
 
-def unavailable_payload(error: str) -> dict:
+# WHY THIS EXISTS. "Unavailable" had a single public explanation ("a local
+# checkout carries no counter evidence"), which is true in a checkout and FALSE
+# on the deployed site, where the build did run and the portal refused the
+# request. The artifact already carried the error text; what was missing was a
+# machine-readable reason the interface can translate without parsing prose.
+REASON_NOT_BUILT = "not_built_in_checkout"
+REASON_SOURCE_REJECTED = "source_request_rejected"
+REASON_SOURCE_FAILED = "source_request_failed"
+
+
+def classify_unavailable_reason(detail: str) -> str:
+    """Name the cause of an unavailable snapshot built by a real deployment.
+
+    A 403 is the portal refusing the request, which is a different public fact
+    from any other retrieval failure (timeout, empty parse, changed resource).
+    Anything that is not recognisably a refusal stays in the generic bucket; the
+    builder never guesses a cause it cannot read in the error.
+    """
+    text = str(detail or "").casefold()
+    if "403" in text or "forbidden" in text:
+        return REASON_SOURCE_REJECTED
+    return REASON_SOURCE_FAILED
+
+
+def unavailable_payload(error: str, retrieval_errors: list[str] | None = None) -> dict:
     return {
         "available": False,
         "generatedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
@@ -299,6 +323,8 @@ def unavailable_payload(error: str) -> dict:
             "resourceUrl": SOURCE_URL,
             "resourceId": RESOURCE_ID,
             "dataApiUrl": DATASTORE_URL,
+            "retrievalRoute": None,
+            "retrievalErrors": list(retrieval_errors or []),
             "year": SOURCE_YEAR,
         },
         "scope": {
@@ -314,6 +340,7 @@ def unavailable_payload(error: str) -> dict:
         "dateMin": None,
         "dateMax": None,
         "error": error,
+        "unavailableReason": classify_unavailable_reason(error),
     }
 
 
@@ -343,6 +370,11 @@ def main() -> int:
                 "resourceId": RESOURCE_ID,
                 "dataApiUrl": DATASTORE_URL,
                 "retrievalRoute": retrieval_route,
+                # KEPT EVEN ON SUCCESS. When the CSV fallback saves the build,
+                # the API's refusal used to leave no trace anywhere: only the
+                # word "route" changed in the log, so a recurring 403 was
+                # documented at half strength.
+                "retrievalErrors": list(retrieval_errors),
                 "year": SOURCE_YEAR,
             },
             "scope": {
@@ -359,13 +391,17 @@ def main() -> int:
     except Exception as exc:
         detail = "; ".join(retrieval_errors + [str(exc)]) if retrieval_errors else str(exc)
         print(f"[pedestrian-activity] unavailable: {detail}", file=sys.stderr)
-        output = unavailable_payload(detail)
+        output = unavailable_payload(detail, retrieval_errors)
 
     OUTPUT_PATH.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # ALWAYS, not only in the failure branch: a route that failed is a fact about
+    # the portal whether or not another route rescued this run.
+    for failure in retrieval_errors:
+        print(f"[pedestrian-activity] retrieval-route failed: {failure}", file=sys.stderr)
     print(
         "[pedestrian-activity] "
         f"available={output['available']} stations={output['stationCount']} observations={output['observationCount']} "
-        f"route={output.get('source', {}).get('retrievalRoute', 'none')}"
+        f"route={output.get('source', {}).get('retrievalRoute') or 'none'}"
     )
     return 0
 

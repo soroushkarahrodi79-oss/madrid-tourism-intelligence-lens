@@ -4081,6 +4081,41 @@ function isPedestrianVisible() {
 // The control therefore looked identical to a working one and silently refused to
 // activate. It now stays focusable (`aria-disabled`), the row carries a visual
 // state, and the reason is rendered as text that `aria-describedby` points at.
+// WHY THIS EXISTS. There is more than one reason the counter layer can be
+// missing, and they are not interchangeable in public. In a checkout the
+// snapshot was never built; on the deployed site the build DID run and the
+// municipal portal refused the request (HTTP 403, recorded in the artifact).
+// Showing the checkout sentence on the live site states a cause that is
+// verifiably false, in a tool whose whole value is evidence traceability.
+// The artifact names its own reason in `unavailableReason`; an artifact that
+// names none (or that could not be read at all) gets a message that says the
+// cause is unknown rather than inventing one.
+function pedestrianUnavailableCopyKey(meta = pedestrianMeta) {
+  switch (meta?.unavailableReason) {
+    case "not_built_in_checkout":
+      return "layer.pedestrianUnavailable";
+    case "source_request_rejected":
+      return "layer.pedestrianUnavailableSourceRejected";
+    case "source_request_failed":
+      return "layer.pedestrianUnavailableSourceFailed";
+    default:
+      break;
+  }
+  // FALLBACK FOR AN ARTIFACT OLDER THAN THIS FIELD. The deployed snapshot is
+  // rebuilt on every push, but the one already being served was written before
+  // `unavailableReason` existed and states its cause only in prose. Read that
+  // prose rather than fall back to "unknown" on a cause the artifact does name.
+  const error = typeof meta?.error === "string" ? meta.error : "";
+  if (!error.trim()) return "layer.pedestrianUnavailableUnknown";
+  if (/checkout/i.test(error)) return "layer.pedestrianUnavailable";
+  if (/\b403\b|forbidden/i.test(error)) return "layer.pedestrianUnavailableSourceRejected";
+  return "layer.pedestrianUnavailableSourceFailed";
+}
+
+function pedestrianUnavailableReason() {
+  return shellT(pedestrianUnavailableCopyKey());
+}
+
 function renderPedestrianLayerAvailability() {
   const toggle = document.querySelector('[data-layer="pedestrian"]');
   const row = document.querySelector('[data-layer-row="pedestrian"]');
@@ -4091,11 +4126,11 @@ function renderPedestrianLayerAvailability() {
     // which is exactly what hid the reason from keyboard users.
     toggle.disabled = false;
     toggle.setAttribute("aria-disabled", String(unavailable));
-    toggle.title = shellT(unavailable ? "layer.pedestrianUnavailable" : "layer.pedestrianAvailable");
+    toggle.title = unavailable ? pedestrianUnavailableReason() : shellT("layer.pedestrianAvailable");
   }
   if (row) row.dataset.state = unavailable ? "unavailable" : "available";
   if (state) {
-    state.textContent = unavailable ? shellT("layer.pedestrianUnavailable") : "";
+    state.textContent = unavailable ? pedestrianUnavailableReason() : "";
     state.hidden = !unavailable;
   }
 }
@@ -13119,7 +13154,7 @@ function nlCommandPrepareView(result) {
     nlCommand.fingerprint = null;
     const layer = result.command.layer;
     // A refused layer is named, with the rail's own reason where it states one.
-    const reason = layer === "pedestrian" ? shellT("layer.pedestrianUnavailable") : "";
+    const reason = layer === "pedestrian" ? pedestrianUnavailableReason() : "";
     // A refused barrio is named as the official index names it.
     const named = result.draft?.places?.map((place) => place.candidates.find((c) => c.id === prepared.error.detail?.id)).find(Boolean);
     return { type: "error", code: prepared.error.code, phrase: layer ? nlCommandLayerName(layer) : named?.name || "", reason, detail: prepared.error.detail };
