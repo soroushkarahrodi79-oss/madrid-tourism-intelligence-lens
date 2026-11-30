@@ -12791,7 +12791,8 @@ function nlCommandPointText(point) { return shellTemplate("cmd.spec.point", { la
 function nlCommandBarrios(areas) { return areas.map((a) => `${a.name} (${a.id.slice(a.id.indexOf(":") + 1)})`).join(" · "); }
 
 // The reading, in the card's own sentences, and the receipt it can be checked against.
-function nlCommandEvidenceAnswer(evidence) {
+function nlCommandEvidenceAnswer(executed) {
+  const { evidence } = executed;
   const wrap = nlCommandEl("div", "nl-command-answer");
   const said = networkEvidenceCommand.answer(evidence.reading, evidence.topic);
   for (const block of said.blocks) {
@@ -12817,7 +12818,9 @@ function nlCommandEvidenceAnswer(evidence) {
     row.append(link);
     receipt.append(row);
   }
-  receipt.append(nlCommandEl("pre", "nl-command-receipt-json", JSON.stringify(evidence.reading, null, 1)), nlCommandEl("p", "nl-command-effect", said.attribution));
+  // What was executed, how it ended, and the record it returned.
+  const record = { operation: executed.action, status: executed.status, command: executed.command, evidence };
+  receipt.append(nlCommandEl("pre", "nl-command-receipt-json", JSON.stringify(record, null, 1)), nlCommandEl("p", "nl-command-effect", said.attribution));
   wrap.append(receipt);
   return wrap;
 }
@@ -13175,7 +13178,7 @@ function nlCommandExecute() {
 function nlCommandFinish(receipt, description) {
   if (receipt.status === SPATIAL_COMMAND_STATUS.APPLIED || receipt.status === SPATIAL_COMMAND_STATUS.NO_CHANGE) {
     nlCommand.result = null;
-    nlCommandSetView({ type: "done", status: receipt.status, description, notes: receipt.notes || [], evidence: receipt.evidence });
+    nlCommandSetView({ type: "done", status: receipt.status, description, notes: receipt.notes || [], executed: receipt.evidence ? receipt : null });
   } else if (receipt.status === SPATIAL_COMMAND_STATUS.REJECTED) {
     nlCommandSetView({ type: "error", code: receipt.error.code, detail: receipt.error.detail });
   } else {
@@ -13291,7 +13294,7 @@ function nlCommandRender() {
     statusText = view.status === SPATIAL_COMMAND_STATUS.NO_CHANGE ? shellT("cmd.result.no_change") : shellTemplate("cmd.result.applied", { summary: nlCommandSummary(view.description) });
     // The scope warning outlives execution: the circles are not the areas.
     if (view.notes.includes("LENS_CIRCLE_NOT_AREA")) output.append(nlCommandEl("p", "nl-command-warning", shellT("cmd.note.LENS_CIRCLE_NOT_AREA")));
-    if (view.evidence) output.append(nlCommandEvidenceAnswer(view.evidence));
+    if (view.executed) output.append(nlCommandEvidenceAnswer(view.executed));
   } else if (view.type === "running") {
     statusText = shellT("cmd.running");
   } else if (view.type === "failed") {

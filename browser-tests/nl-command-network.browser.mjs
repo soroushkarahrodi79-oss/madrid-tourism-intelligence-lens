@@ -99,7 +99,8 @@ async function ask(page, text) {
   assert.equal(await state(page), "applied", `${text}: ${await page.textContent("#nlCommandStatus")}`);
 }
 const answerText = (page) => page.textContent(".nl-command-answer");
-const reading = async (page) => JSON.parse(await page.textContent(".nl-command-receipt-json"));
+const receipt = async (page) => JSON.parse(await page.textContent(".nl-command-receipt-json"));
+const reading = async (page) => (await receipt(page)).evidence.reading;
 const es = (n) => Number(n).toLocaleString("es-ES", { maximumFractionDigits: 1 });
 
 test("preview changes nothing; Execute opens the panel and answers with the published figures", async (t) => {
@@ -122,7 +123,10 @@ test("preview changes nothing; Execute opens the panel and answers with the publ
   assert.match(text, /Aceras mapeadas como vías propias/, "Lista warning");
   assert.equal(Number(await page.locator('.net-ev-row[data-class="GAP"] .net-ev-row-count').textContent()), expected.gap, "answer and panel agree");
 
-  const record = await reading(page);
+  const executed = await receipt(page);
+  assert.deepEqual([executed.operation, executed.status], ["show_network_evidence", "applied"]);
+  assert.deepEqual(executed.command, { version: 3, action: "show_network_evidence", topic: "summary", area: "BARRIO:045", thresholdM: 500 });
+  const record = executed.evidence.reading;
   assert.deepEqual(record.rows, [expected]);
   assert.equal(record.data_version.summary_sha256, summarySha);
   assert.deepEqual(verifyNetworkReading(record, summary, summarySha), { ok: true, problems: [] });
