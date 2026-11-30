@@ -128,7 +128,7 @@ test("public release: nothing fetched until switched on; then public files, lice
     facilities: "data/network/reach/municipal/facilities.json", municipalReadme: "data/network/reach/municipal/README.md", checksums: "data/network/reach/SHA256SUMS",
   });
   assert.match(await page.locator("#reachPanel").textContent(), /ODbL 1\.0[\s\S]*CC BY 4\.0[\s\S]*no una garantía jurídica/);
-  assert.match(await page.locator(".leaflet-control-attribution").textContent(), /OpenStreetMap[\s\S]*ODbL/);
+  assert.match(await page.locator("#map .leaflet-control-attribution").textContent(), /OpenStreetMap[\s\S]*ODbL/);
   assert.deepEqual(errors, []);
 });
 

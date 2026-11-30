@@ -144,7 +144,7 @@ test("the published release: fingerprints, network-only graph, separate licences
   const facilities = JSON.parse(bytes(PUBLIC.facilities));
   assert.equal(facilities.licence, "CC-BY-4.0");
   assert.equal(JSON.stringify(facilities).includes("network-reach-graph"), false);
-  assert.match(bytes("data/network/reach/network/LICENSE.md").toString("utf8"), /Open Database License[\s\S]*Database Contents License/);
+  assert.match(bytes("data/network/reach/network/LICENSE.md").toString("utf8"), /Open Database License[\s\S]*Database\s+Contents License/);
   assert.match(bytes("data/network/reach/network/README.md").toString("utf8"), new RegExp(entry.graph.sha256));
   assert.match(bytes("data/network/reach/municipal/README.md").toString("utf8"), /CC BY 4\.0|Creative Commons Attribution 4\.0/);
   // SHA256SUMS covers every published file.
