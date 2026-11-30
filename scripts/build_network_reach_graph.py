@@ -157,7 +157,7 @@ def facilities_document(cache: pathlib.Path) -> dict:
             {"id": a["access_point_id"], "title": a["title"], "x": round(a["x"], 2), "y": round(a["y"], 2)}
             for a in sorted(s2["_internal"]["access_points"], key=lambda a: a["access_point_id"])
         ],
-        "source": {"dataset": "200215-0-instalaciones-deportivas", "sha256": source.get("sha256"), "retrieved_at": source.get("retrieved_at")},
+        "source": {"dataset": "200215-0-instalaciones-deportivas", "sha256": source.get("sha256"), "retrieved_at": source.get("first_retrieved_at") or source.get("retrieved_at")},
         "licence": "CC-BY-4.0",
         "attribution": "Instalaciones deportivas (c) Ayuntamiento de Madrid, CC BY 4.0",
         "changes": "Records within 1,000 m of the barrio; identical coordinates merged into one access point; reprojected to EPSG:25830 and rounded to 1 cm; only id, title and coordinates kept.",

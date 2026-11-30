@@ -1,0 +1,22 @@
+{
+  "attribution": "Walking network (c) OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright",
+  "built_with": "Python 3.14.5, pyproj 3.7.2 (PROJ 9.5.1), shapely 2.1.2 (2026-11-30); Python 3.9.6, pyproj 3.6.1 (PROJ 9.3.0), shapely 2.0.7 (2026-11-30)",
+  "bytes": 1819817,
+  "contents_licence": "DbCL-1.0",
+  "crs": "EPSG:25830",
+  "file": "barrio-113-graph.json",
+  "licence": "ODbL-1.0",
+  "nodes": 66181,
+  "osm": {
+    "archive_doi": "10.5281/zenodo.24288645",
+    "attic_query": "[out:json][timeout:900][date:\"2026-11-16T17:20:19Z\"];way(40.373931,-3.759517,40.420115,-3.696278)[\"highway\"];(._;>;);out body qt;",
+    "extract_sha256": "74416526312589d95fc5857c9469850545ec0649abbb197c49faca548d085edf",
+    "filter_rule": "research/network_accessibility_pilot/run_pilot.py, variant 'baseline'",
+    "state_date": "2026-11-16T17:20:19Z"
+  },
+  "publication_status": "PUBLIC",
+  "segments": 77399,
+  "sha256": "d348c376aa0183ccf863d2bb45b752cdcdf62e401eca1dbb987e55c58ef2600c",
+  "title": "Walking graph of San Isidro (Madrid) and its surroundings, derived from OpenStreetMap",
+  "version": "1.0.0"
+}

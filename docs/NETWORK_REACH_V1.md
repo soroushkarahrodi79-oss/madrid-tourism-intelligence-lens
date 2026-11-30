@@ -1,6 +1,6 @@
 # Network Reach V1 (Level 2B) — alcance peatonal desde un punto
 
-Estado: **vertical slice local** (autorizado el 30-nov-2026). No publicado, no desplegado.
+Estado: **versión pública mínima preparada** (decisión del propietario del 30-nov-2026, opción A). Se publica al desplegar `main`; hasta entonces, solo en la rama. La exportación del dossier está **desactivada** en la versión pública.
 
 ## 1. Qué responde
 
@@ -30,7 +30,18 @@ Paquete de distribución (local, no publicado):
 py -3.14 scripts/prepare_network_reach_odbl_package.py
 ```
 
-Servir el repositorio en `localhost` y abrir con `?networkReach=1`. Interruptor en «Evidencia de investigación».
+Copia pública (la que lee la aplicación sin parámetros):
+
+```powershell
+py -3.14 scripts/prepare_network_reach_odbl_package.py --publish
+```
+
+Escribe `data/network/reach/` (seguida por Git): `network/` (grafo, `LICENSE.md`, `README.md`, `metadata.json`), `municipal/` (instalaciones y su `README.md`), `README.md`, `SHA256SUMS` y `manifest.json` (`publication_status: PUBLIC`, `export: DISABLED`).
+
+Interruptor «Alcance peatonal desde un punto» en «Evidencia de investigación»:
+
+- sin parámetros (cualquier host): **modo público**, lee `data/network/reach/`, muestra «Datos, licencias y descarga» y no ofrece exportación;
+- `?networkReach=1` en `localhost`/red privada: **modo local**, lee la compilación ignorada por Git `data/network/local/reach/` y mantiene la exportación `LOCAL_ONLY`.
 
 ## 3. Arquitectura y por qué
 
@@ -87,12 +98,12 @@ No es asesoramiento jurídico.
 
 | Artefacto | Lectura | Situación |
 |---|---|---|
-| `barrio-113-graph.json` (solo OSM, filtrado) | *Derivative Database* ODbL 1.0. Distribuirlo exigiría ofrecerlo bajo ODbL 1.0, con atribución y aviso en el propio archivo | **Solo local.** Escribirlo a disco cambia la fila «Grafo filtrado: nunca se escribe a disco» de `NETWORK_EVIDENCE_V1.md` §9: ahora existe como archivo local ignorado por Git |
-| `barrio-113-facilities.json` (solo municipal) | CC BY 4.0, atribución | Local junto al grafo |
+| `barrio-113-graph.json` (solo OSM, filtrado) | *Derivative Database* ODbL 1.0, ofrecida bajo ODbL 1.0 con atribución y aviso en el propio archivo | **Publicado** en `data/network/reach/network/` con `LICENSE.md` (ODbL 1.0 + DbCL 1.0) y `README.md` |
+| `barrio-113-facilities.json` (solo municipal) | CC BY 4.0, atribución y cambios declarados | **Publicado** aparte, en `data/network/reach/municipal/` |
 | Mapa dibujado y capturas | *Produced Work* | Con atribución visible |
-| Dossier de un punto | **Incierto:** une instalaciones municipales con distancias derivadas de OSM para un punto | Generado en local; `LOCAL_ONLY` |
+| Dossier de un punto | **Incierto:** une instalaciones municipales con distancias derivadas de OSM para un punto | **Desactivado** en la versión pública; solo en modo local, `LOCAL_ONLY` |
 
-### 7.1 Paquete de distribución preparado (versión 1.0.0, no publicado)
+### 7.1 Paquete de distribución (versión 1.0.0)
 
 `data/network/local/odbl-reach-1.0.0/` (ignorado por Git), generado por `scripts/prepare_network_reach_odbl_package.py`:
 
@@ -102,7 +113,9 @@ No es asesoramiento jurídico.
 
 El script se niega a empaquetar un archivo de red con cualquier campo que no sea del grafo.
 
-**Reconstrucción verificada (30-nov-2026):** descargado `osm_highway_extract.json.gz` del registro `10.5281/zenodo.24288645` (MD5 igual al declarado; SHA-256 descomprimido `74416526…`), el constructor produjo un grafo **byte a byte idéntico**, sin caché municipal. Python 3.14.5, pyproj 3.7.2 (PROJ 9.5.1), shapely 2.1.2; otra versión de PROJ podría cambiar la huella sin cambiar la red de forma apreciable.
+**Reconstrucción verificada (30-nov-2026)**, dos veces. En otro equipo: descargado `osm_highway_extract.json.gz` del registro `10.5281/zenodo.24288645` (MD5 igual al declarado; SHA-256 descomprimido `74416526…`), el constructor produjo un grafo **byte a byte idéntico**, sin caché municipal. Python 3.14.5, pyproj 3.7.2 (PROJ 9.5.1), shapely 2.1.2; otra versión de PROJ podría cambiar la huella sin cambiar la red de forma apreciable. En un MacBook (Python 3.9.6, pyproj 3.6.1, PROJ 9.3.0, shapely 2.0.7) el grafo salió también **byte a byte idéntico**.
+
+**Instalaciones:** la edición del 16-nov-2026 de la fuente municipal ya no es descargable (se actualiza a diario). El archivo publicado sale de la edición del 29-nov-2026 (SHA-256 `159cdebd…`, descargada el 30-nov-2026T17:21:27Z) y da **los mismos 38 puntos de acceso** (ids, títulos y coordenadas a menos de 2 cm) que el piloto (`research/network_accessibility_pilot/results/facility_access_points.geojson`).
 
 ### 7.2 ¿Hace falta otro depósito en Zenodo? No, por ahora
 
@@ -112,11 +125,15 @@ El script se niega a empaquetar un archivo de red con cualquier campo que no sea
 
 Es una lectura del proyecto, no asesoramiento jurídico.
 
-### 7.3 Pendiente antes de publicar
+### 7.3 Decisión de publicación (30-nov-2026)
 
-1. **Decisión del propietario** de distribuir el grafo bajo ODbL 1.0 en un repositorio con código MIT (consulta al LWG, preguntas 3a–3c; `OSMF_LWG_CONSULTATION_DRAFT.md`, **no enviada**).
-2. **Dossier dinámico:** estado incierto (pregunta 4b). Puede publicarse la función con la exportación desactivada.
-3. **Activación en código**, no hecha: mover el grafo y las instalaciones a una ruta pública con sus avisos, enlazar la licencia y la descarga desde la interfaz, cambiar la puerta de acceso local y adaptar la guarda que hoy prohíbe rastrear estos archivos.
+El propietario eligió la **opción A** (publicación mínima):
+
+1. Grafo publicado como base de datos propia bajo **ODbL 1.0**, en un repositorio cuyo código sigue bajo MIT. La consulta al LWG (preguntas 3a–3c, `OSMF_LWG_CONSULTATION_DRAFT.md`) sigue **sin enviar**; si su respuesta lo exige, se retira o se ajusta.
+2. **Dossier dinámico desactivado** en la versión pública (pregunta 4b sin resolver). En la interfaz pública no hay botón ni función de exportación.
+3. Activación en código hecha: `NETWORK_REACH_PUBLIC_ACTIVATED` en `js/app.js`, modo `public` en `js/network-reach-view.js` con enlaces a descarga, licencia, método y huellas; la guarda de `tests/network_reach.test.mjs` admite **un** grafo en **una** ruta y comprueba huellas, contenido y avisos.
+
+Separar los archivos es una decisión de diseño, **no una garantía jurídica**. No se ha certificado esta lectura de las licencias.
 
 El grafo no contiene registros municipales, así que la duda de combinación con CC BY 4.0 (pregunta 5) no afecta al archivo de red.
 

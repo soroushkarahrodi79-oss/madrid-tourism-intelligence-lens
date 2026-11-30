@@ -1,0 +1,32 @@
+{
+  "areas": [
+    {
+      "facilities": {
+        "bytes": 5097,
+        "licence": "CC-BY-4.0",
+        "path": "data/network/reach/municipal/barrio-113-facilities.json",
+        "sha256": "ef5a1aece75ae7fbf5efedfec7c30b19d406110c1c01476841abb8a8dd897010"
+      },
+      "graph": {
+        "bytes": 1819817,
+        "licence": "ODbL-1.0",
+        "path": "data/network/reach/network/barrio-113-graph.json",
+        "sha256": "d348c376aa0183ccf863d2bb45b752cdcdf62e401eca1dbb987e55c58ef2600c"
+      },
+      "id": "BARRIO:113",
+      "max_reach_m": 1000,
+      "name": "San Isidro"
+    }
+  ],
+  "documents": {
+    "checksums": "data/network/reach/SHA256SUMS",
+    "municipal_readme": "data/network/reach/municipal/README.md",
+    "network_licence": "data/network/reach/network/LICENSE.md",
+    "network_readme": "data/network/reach/network/README.md",
+    "package": "data/network/reach/README.md"
+  },
+  "export": "DISABLED",
+  "export_reason": "The legal status of a per-point dossier joining municipal records with OSM-derived distances is unresolved (docs/OSMF_LWG_CONSULTATION_DRAFT.md, question 4b).",
+  "publication_status": "PUBLIC",
+  "schema": "network-reach-manifest/1"
+}

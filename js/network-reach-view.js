@@ -1,14 +1,16 @@
-// Level 2B — network reach from a point: browser view (DOM + Leaflet). LOCAL ONLY:
-// js/app.js loads it on a loopback / private-LAN host with ?networkReach=1, and the
-// files it reads (data/network/local/reach/) are never committed or deployed.
+// Level 2B — network reach from a point: browser view (DOM + Leaflet).
+// mode "public": reads the published databases (data/network/reach/: OSM graph under
+// ODbL 1.0, facilities under CC BY 4.0, docs/NETWORK_REACH_V1.md §7); the per-point
+// dossier export is DISABLED. mode "local" (loopback / private-LAN host with
+// ?networkReach=1): reads the git-ignored local build and keeps the LOCAL_ONLY export.
 // Every figure comes from js/network-reach.js; this file renders and wires controls.
 import {
   buildReachDossier, covers, FACILITY_CLASS, fromUtm30, prepareFacilities, prepareGraph, reachFrom,
   REACH_MAX_M, REACH_MIN_M, REACH_STEP_M, SEARCH_LIMIT_M, STATUS, verifyReachDossier,
-} from "./network-reach.js?v=20261130-reach-v1";
-import { createFloatingPanel } from "./floating-panel.js?v=20261130-reach-v1";
+} from "./network-reach.js?v=20261130-reach-v2";
+import { createFloatingPanel } from "./floating-panel.js?v=20261130-reach-v2";
 
-const MANIFEST_URL = "data/network/local/reach/manifest.json";
+const MANIFEST_URL = { public: "data/network/reach/manifest.json", local: "data/network/local/reach/manifest.json" };
 const GEOGRAPHY_URL = "data/geography/madrid_admin.geojson";
 const MAP_ATTRIBUTION = 'Red peatonal: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> (ODbL)';
 const PRESETS = [300, 500, 800];
@@ -16,15 +18,15 @@ const REACH_COLOUR = "#0b5fae";
 
 const COPY = {
   es: {
-    rail: "Alcance peatonal desde un punto (2B)", railNote: "experimental · solo local · San Isidro",
+    rail: "Alcance peatonal desde un punto (2B)", railNote: (mode) => (mode === "local" ? "experimental · solo local · San Isidro" : "experimental · San Isidro"),
     title: "Alcance por red", move: "Mover panel: arrastra o usa las flechas", resetPos: "Restablecer posición del panel",
     minimise: "Minimizar panel", restore: "Restaurar panel", close: "Cerrar alcance por red",
     intro: "Distancia modelizada sobre la red de OpenStreetMap desde un punto, no un tiempo de viaje ni una ruta verificada. Cubre solo puntos dentro del barrio de San Isidro.",
-    loading: "Cargando la red local…",
+    loading: "Cargando la red…",
     abstain: {
-      NOT_BUILT: "La red local no está construida aquí (scripts/build_network_reach_graph.py). No se muestra nada.",
-      FINGERPRINT: "La huella de la red local no coincide con su manifiesto: no se muestran cifras.",
-      INVALID: "Los archivos de la red local no son válidos: no se muestran cifras.",
+      NOT_BUILT: "La red no está disponible aquí (en local: scripts/build_network_reach_graph.py). No se muestra nada.",
+      FINGERPRINT: "La huella de la red no coincide con su manifiesto: no se muestran cifras.",
+      INVALID: "Los archivos de la red no son válidos: no se muestran cifras.",
       OUT_OF_RANGE: "La distancia debe estar entre 100 y 1000 m, en pasos de 50.",
       OUTSIDE_AREA: "El punto está fuera del barrio de San Isidro: no se calcula (fuera del ámbito cubierto).",
       NOT_SNAPPED: "No hay ningún tramo de la red a 30 m o menos del punto: no se puede medir. No significa que no haya acceso.",
@@ -58,21 +60,26 @@ const COPY = {
       "El punto es sensible: moverlo menos de un metro puede cambiar el tramo de enganche y la distancia en decenas de metros.",
       "No mide tiempo, pendiente, comodidad, accesibilidad sin escalones ni horarios. No cuenta personas.",
       "Cobertura de OpenStreetMap no auditada. Sin verificación de campo.",
-      "Publicación: solo local. La distribución del grafo está pendiente de decisión de licencia.",
     ],
+    publication: (mode) => (mode === "local"
+      ? "Publicación: compilación local (no la publicada)."
+      : "La red se publica como base de datos propia bajo ODbL 1.0 y las instalaciones, aparte, bajo CC BY 4.0. Separar los archivos es una decisión de diseño, no una garantía jurídica."),
+    data: "Datos, licencias y descarga",
+    links: { graph: "Red peatonal (JSON, ODbL 1.0)", licence: "Licencia de la red (ODbL 1.0)", readme: "Método y reconstrucción de la red", facilities: "Instalaciones (JSON, CC BY 4.0)", municipalReadme: "Procedencia de las instalaciones", checksums: "Huellas SHA-256" },
+    exportOff: "La exportación de evidencia por punto no está disponible en la versión pública: su encaje de licencia está sin resolver.",
     export: "Exportar evidencia (JSON)", exported: (ok) => (ok ? "Evidencia exportada y verificada." : "La evidencia exportada no se verifica."),
     mapFacility: (title, cls) => `${title}: ${cls}`,
   },
   en: {
-    rail: "Walking reach from a point (2B)", railNote: "experimental · local only · San Isidro",
+    rail: "Walking reach from a point (2B)", railNote: (mode) => (mode === "local" ? "experimental · local only · San Isidro" : "experimental · San Isidro"),
     title: "Network reach", move: "Move panel: drag or use the arrow keys", resetPos: "Reset panel position",
     minimise: "Minimise panel", restore: "Restore panel", close: "Close network reach",
     intro: "Modelled distance over the OpenStreetMap network from a point, not a travel time nor a verified route. Only points inside the San Isidro barrio are covered.",
-    loading: "Loading the local network…",
+    loading: "Loading the network…",
     abstain: {
-      NOT_BUILT: "The local network is not built here (scripts/build_network_reach_graph.py). Nothing is shown.",
-      FINGERPRINT: "The local network's fingerprint does not match its manifest: no figures shown.",
-      INVALID: "The local network files are not valid: no figures shown.",
+      NOT_BUILT: "The network is not available here (locally: scripts/build_network_reach_graph.py). Nothing is shown.",
+      FINGERPRINT: "The network's fingerprint does not match its manifest: no figures shown.",
+      INVALID: "The network files are not valid: no figures shown.",
       OUT_OF_RANGE: "The distance must be 100 to 1000 m, in steps of 50.",
       OUTSIDE_AREA: "The point is outside the San Isidro barrio: not computed (outside the covered area).",
       NOT_SNAPPED: "No network segment within 30 m of the point: it cannot be measured. It does not mean there is no access.",
@@ -106,8 +113,13 @@ const COPY = {
       "The point is sensitive: moving it less than a metre can change the segment it joins and the distance by tens of metres.",
       "Does not measure time, slope, comfort, step-free access or opening hours. Counts no people.",
       "OpenStreetMap coverage not audited. No field verification.",
-      "Publication: local only. Distributing the graph awaits a licence decision.",
     ],
+    publication: (mode) => (mode === "local"
+      ? "Publication: local build (not the published one)."
+      : "The network is published as its own database under ODbL 1.0 and the facilities, separately, under CC BY 4.0. Keeping the files apart is a design choice, not a legal guarantee."),
+    data: "Data, licences and download",
+    links: { graph: "Walking network (JSON, ODbL 1.0)", licence: "Network licence (ODbL 1.0)", readme: "Network method and rebuild", facilities: "Facilities (JSON, CC BY 4.0)", municipalReadme: "Facility provenance", checksums: "SHA-256 checksums" },
+    exportOff: "Per-point evidence export is not available in the public release: its licence position is unresolved.",
     export: "Export evidence (JSON)", exported: (ok) => (ok ? "Evidence exported and verified." : "The exported evidence does not verify."),
     mapFacility: (title, cls) => `${title}: ${cls}`,
   },
@@ -139,7 +151,8 @@ async function sha256Hex(buffer) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploymentCommit, onActivate }) {
+export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploymentCommit, onActivate, mode = "public" }) {
+  const local = mode === "local";
   const state = { on: false, status: null, data: null, point: null, distance: 500, picking: false, result: null, note: "", timings: {} };
   const lang = () => ((document.documentElement.lang || "es").slice(0, 2) === "en" ? "en" : "es");
   const t = () => COPY[lang()];
@@ -180,7 +193,7 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
     render();
     const started = performance.now();
     try {
-      const response = await fetch(MANIFEST_URL, { cache: "no-store" });
+      const response = await fetch(MANIFEST_URL[local ? "local" : "public"], { cache: "no-store" });
       if (!response.ok) throw Object.assign(new Error("manifest"), { code: "NOT_BUILT" });
       const manifest = await response.json();
       const entry = manifest.areas[0];
@@ -196,6 +209,7 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
       state.data = {
         graph, facilities: prepareFacilities(graph, facilityJson), area, sources: facilityJson.source,
         fingerprints: { graph: entry.graph.sha256, facilities: entry.facilities.sha256 }, name: entry.name,
+        downloads: local ? null : { graph: entry.graph.path, facilities: entry.facilities.path, ...(manifest.documents || {}) },
       };
       state.timings = { fetch_ms: Math.round(fetched - started), prepare_ms: Math.round(performance.now() - fetched), graph_bytes: graphBytes.byteLength };
       state.status = "READY";
@@ -322,7 +336,7 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
 
   async function exportDossier() {
     const result = state.result;
-    if (!result || result.status !== STATUS.OK) return null;
+    if (!local || !result || result.status !== STATUS.OK) return null;
     const commit = getDeploymentCommit ? await getDeploymentCommit() : null;
     const dossier = buildReachDossier({
       result, graph: state.data.graph, fingerprints: state.data.fingerprints, sources: state.data.sources,
@@ -373,10 +387,12 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
         el("ul", { class: "net-ev-method" }, [c.legendReach, c.legendCircle, c.legendArea].map((text) => el("li", { text }))),
         el("p", { class: "net-ev-muted", text: c.noPolygon }),
       ]),
-      el("div", { class: "net-ev-actions" }, [
-        el("button", { type: "button", id: "reachExport", class: "net-ev-export", text: c.export, onclick: exportDossier }),
-        el("p", { class: "net-ev-export-note", role: "status", text: state.note }),
-      ]),
+      local
+        ? el("div", { class: "net-ev-actions" }, [
+          el("button", { type: "button", id: "reachExport", class: "net-ev-export", text: c.export, onclick: exportDossier }),
+          el("p", { class: "net-ev-export-note", role: "status", text: state.note }),
+        ])
+        : el("p", { class: "net-ev-muted reach-export-off", "data-export": "disabled", text: c.exportOff }),
     ];
   }
 
@@ -406,15 +422,22 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
       ...(state.result ? resultNodes(state.result) : []),
       el("details", { class: "net-ev-details", "data-part": "method" }, [
         el("summary", { text: c.method }),
-        el("ul", { class: "net-ev-method" }, c.methodItems(state.data.graph, state.data.sources).map((text) => el("li", { text }))),
+        el("ul", { class: "net-ev-method" }, [...c.methodItems(state.data.graph, state.data.sources), c.publication(mode)].map((text) => el("li", { text }))),
       ]),
+      state.data.downloads ? el("details", { class: "net-ev-details", "data-part": "data" }, [
+        el("summary", { text: c.data }),
+        el("ul", { class: "net-ev-method reach-links" }, [
+          ["graph", state.data.downloads.graph], ["licence", state.data.downloads.network_licence], ["readme", state.data.downloads.network_readme],
+          ["facilities", state.data.downloads.facilities], ["municipalReadme", state.data.downloads.municipal_readme], ["checksums", state.data.downloads.checksums],
+        ].filter(([, href]) => href).map(([key, href]) => el("li", {}, [el("a", { href, "data-link": key, target: "_blank", rel: "noopener", text: c.links[key] })]))),
+      ]) : null,
     ];
   }
 
   function render() {
     const c = t();
     railText.textContent = c.rail;
-    railNote.textContent = c.railNote;
+    railNote.textContent = c.railNote(mode);
     panel.hidden = !state.on;
     if (!state.on) return;
     const focusId = panel.contains(document.activeElement) ? document.activeElement.id : "";
@@ -458,7 +481,7 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
     compute,
     exportDossier,
     snapshot: () => ({
-      on: state.on, status: state.status, point: state.point, distance: state.distance, picking: state.picking,
+      mode, on: state.on, status: state.status, point: state.point, distance: state.distance, picking: state.picking,
       minimised: floating.minimised, timings: { ...state.timings },
       result: state.result ? { status: state.result.status, summary: state.result.summary || null, facilities: state.result.facilities?.map(({ id, class: cls, straight_m, network_m }) => ({ id, class: cls, straight_m, network_m })) || [], pieces: state.result.pieces?.length || 0 } : null,
     }),

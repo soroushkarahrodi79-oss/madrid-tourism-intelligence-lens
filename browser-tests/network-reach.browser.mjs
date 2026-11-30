@@ -1,6 +1,7 @@
 // Level 2B — network reach from a point, in a real browser. The network here is a
-// SYNTHETIC grid served by route interception (the real graph is local-only and
-// never in CI). Proves: OFF adds and fetches nothing; the click that picks the
+// SYNTHETIC grid served by route interception, for both the public files
+// (data/network/reach/) and the local build. Proves: OFF fetches nothing; the public
+// mode offers downloads and licences and disables the export; the click that picks the
 // origin moves no Lens; card and dossier agree with the pure engine; abstentions
 // show no figure; a tampered file is refused; the phone layout fits.
 
@@ -57,6 +58,10 @@ const facilityBytes = bytes(facilityJson);
 const manifest = { schema: "network-reach-manifest/1", publication_status: "LOCAL_ONLY", areas: [{ id: "BARRIO:113", name: "San Isidro (sintético)", max_reach_m: 1000,
   graph: { path: "data/network/local/reach/graph.json", sha256: sha(graphBytes) },
   facilities: { path: "data/network/local/reach/facilities.json", sha256: sha(facilityBytes) } }] };
+const publicManifest = { schema: "network-reach-manifest/1", publication_status: "PUBLIC", export: "DISABLED", areas: [{ ...manifest.areas[0],
+  graph: { path: "data/network/reach/network/graph.json", sha256: sha(graphBytes), licence: "ODbL-1.0" },
+  facilities: { path: "data/network/reach/municipal/facilities.json", sha256: sha(facilityBytes), licence: "CC-BY-4.0" } }],
+  documents: { network_licence: "data/network/reach/network/LICENSE.md", network_readme: "data/network/reach/network/README.md", municipal_readme: "data/network/reach/municipal/README.md", checksums: "data/network/reach/SHA256SUMS" } };
 const geography = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "geography", "madrid_admin.geojson"), "utf8"));
 const graph = prepareGraph(graphJson);
 const context = { graph, facilities: prepareFacilities(graph, facilityJson), area: geography.features.find((f) => f.properties.geography_level === "barrio" && f.properties.official_id === "113"), fingerprints: { graph: sha(graphBytes), facilities: sha(facilityBytes) }, sources: facilityJson.source };
@@ -73,11 +78,12 @@ async function open(t, { flag = true, viewport = { width: 1366, height: 900 }, m
     const url = new URL(route.request().url());
     if (url.hostname !== "127.0.0.1") return route.abort();
     requests.push(url.pathname);
-    if (!url.pathname.startsWith("/data/network/local/reach/")) return route.continue();
+    const isPublic = url.pathname.startsWith("/data/network/reach/");
+    if (!isPublic && !url.pathname.startsWith("/data/network/local/reach/")) return route.continue();
     if (mode === "missing") return route.fulfill({ status: 404, body: "Not found" });
     const name = url.pathname.split("/").pop();
     const graphBody = mode === "tampered" ? bytes({ ...graphJson, nodes: [...nodes.slice(0, -1), 1] }) : graphBytes;
-    const body = name === "manifest.json" ? bytes(manifest) : name === "graph.json" ? graphBody : facilityBytes;
+    const body = name === "manifest.json" ? bytes(isPublic ? publicManifest : manifest) : name === "graph.json" ? graphBody : facilityBytes;
     return route.fulfill({ contentType: "application/json", body });
   });
   await page.goto(`http://127.0.0.1:${port}/?lg=es${flag ? "&networkReach=1" : ""}`, { waitUntil: "load" });
@@ -97,10 +103,33 @@ async function turnOn(page) {
 const sharedState = (page) => page.evaluate(() => new URLSearchParams(window.location.search).get("s"));
 const setPoint = (page, lat, lon) => page.evaluate(([a, b]) => window.__NETWORK_REACH__.setPoint(a, b), [lat, lon]);
 
-test("without the flag nothing is added and nothing is fetched", async (t) => {
-  const { page, requests } = await open(t, { flag: false });
-  assert.equal(await page.locator("#reachToggle, #reachPanel").count(), 0);
-  assert.equal(requests.some((p) => /network-reach|local\/reach/.test(p)), false);
+test("public release: nothing fetched until switched on; then public files, licences and downloads, no export", async (t) => {
+  const { page, requests, errors } = await open(t, { flag: false });
+  await page.waitForFunction(() => Boolean(window.__NETWORK_REACH__));
+  assert.equal(await page.locator("#reachToggle").count(), 1);
+  assert.equal(await page.locator("#reachPanel").isHidden(), true);
+  assert.equal(requests.some((p) => /\/data\/network\/(reach|local)\//.test(p)), false, "nothing is fetched while OFF");
+  await turnOn(page);
+  const state = await snap(page);
+  assert.equal(state.mode, "public");
+  assert.equal(state.status, "READY");
+  assert.equal(requests.some((p) => p.startsWith("/data/network/local/")), false, "the public mode never reads the local build");
+  assert.ok(requests.includes("/data/network/reach/manifest.json"));
+  await setPoint(page, CENTRE.lat, CENTRE.lon);
+  await page.click("#reachPreset300");
+  await page.click("#reachCompute");
+  assert.deepEqual((await snap(page)).result.summary, reachFrom(context, CENTRE.lon, CENTRE.lat, 300).summary);
+  assert.equal(await page.locator("#reachExport").count(), 0, "no per-point export on the public release");
+  assert.equal(await page.locator('[data-export="disabled"]').count(), 1);
+  assert.equal(await page.evaluate(() => window.__NETWORK_REACH__.exportDossier()), null);
+  const links = await page.locator(".reach-links a").evaluateAll((as) => Object.fromEntries(as.map((a) => [a.dataset.link, a.getAttribute("href")])));
+  assert.deepEqual(links, {
+    graph: "data/network/reach/network/graph.json", licence: "data/network/reach/network/LICENSE.md", readme: "data/network/reach/network/README.md",
+    facilities: "data/network/reach/municipal/facilities.json", municipalReadme: "data/network/reach/municipal/README.md", checksums: "data/network/reach/SHA256SUMS",
+  });
+  assert.match(await page.locator("#reachPanel").textContent(), /ODbL 1\.0[\s\S]*CC BY 4\.0[\s\S]*no una garantía jurídica/);
+  assert.match(await page.locator("#map .leaflet-control-attribution").textContent(), /OpenStreetMap[\s\S]*ODbL/);
+  assert.deepEqual(errors, []);
 });
 
 test("pick on the map, compute, read, export: card and dossier agree with the engine", async (t) => {

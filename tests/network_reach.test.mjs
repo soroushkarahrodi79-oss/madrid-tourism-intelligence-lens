@@ -1,6 +1,7 @@
 // Level 2B engine: synthetic graphs with known answers, the projection against
-// pyproj, and (only where the local build exists) the full-population comparison
-// with the offline Network Evidence distances.
+// pyproj, the publication guard of the public release (data/network/reach/), and the
+// full-population comparison with the offline Network Evidence distances (on the
+// published files, or the local build where present).
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -11,6 +12,8 @@ import {
   buildReachDossier, computeReach, covers, FACILITY_CLASS, fromUtm30, prepareFacilities,
   prepareGraph, reachFrom, snap, STATUS, toUtm30, verifyReachDossier,
 } from "../js/network-reach.js";
+
+const bytes = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url));
 
 const X0 = 440000;
 const Y0 = 4470000;
@@ -107,22 +110,53 @@ test("the dossier re-derives to the same figures and rejects a changed one", () 
 });
 
 // ---------------------------------------------------------------- publication guard
-// Pages deploys the checkout: nothing derived from the walking graph may be tracked.
-test("no reach graph, package or local network file is tracked by Git (and so none can be deployed)", () => {
+// Pages deploys the checkout. Owner decision 2026-11-30 (option A, docs/NETWORK_REACH_V1.md §7):
+// ONE graph is published, at ONE path, as its own ODbL database with its notices; the
+// facilities sit apart under CC BY 4.0. Any other tracked graph, package or local file fails.
+const PUBLIC = {
+  graph: "data/network/reach/network/barrio-113-graph.json",
+  facilities: "data/network/reach/municipal/barrio-113-facilities.json",
+};
+const GRAPH_KEYS = ["area_id", "attribution", "contents_licence_uri", "crs", "edges", "licence", "licence_uri", "nodes", "origin_m", "osm", "schema", "title", "unit", "version"];
+test("only the published graph and facilities are tracked, at their own paths (nothing local, no copy elsewhere)", () => {
   const git = (...args) => execFileSync("git", args, { cwd: new URL("..", import.meta.url), encoding: "utf8", maxBuffer: 1 << 28 });
   const tracked = git("ls-files", "-z").split("\0").filter(Boolean);
-  assert.deepEqual(tracked.filter((name) => name.startsWith("data/network/local/") || /(^|\/)barrio-\d+-(graph|facilities)\.json(\.gz)?$/.test(name)), []);
+  assert.deepEqual(tracked.filter((name) => name.startsWith("data/network/local/")), []);
+  const networkFiles = tracked.filter((name) => /(^|\/)barrio-\d+-(graph|facilities)\.json(\.gz)?$/.test(name));
+  assert.deepEqual(networkFiles.filter((name) => !Object.values(PUBLIC).includes(name)), []);
   // By content too, wherever it might be copied: a graph file declares its schema.
   const candidates = git("grep", "-l", "-z", '"schema":"network-reach-graph/1"').split("\0").filter(Boolean);
-  assert.deepEqual(candidates.filter((name) => /\.json$/.test(name)), []);
+  assert.deepEqual(candidates.filter((name) => /\.json$/.test(name) && name !== PUBLIC.graph), []);
+});
+
+test("the published release: fingerprints, network-only graph, separate licences and notices, export disabled", { skip: !fs.existsSync(new URL("../data/network/reach/manifest.json", import.meta.url)) && "not published in this checkout" }, () => {
+  const manifest = JSON.parse(bytes("data/network/reach/manifest.json"));
+  assert.equal(manifest.publication_status, "PUBLIC");
+  assert.equal(manifest.export, "DISABLED");
+  const entry = manifest.areas[0];
+  assert.deepEqual([entry.graph.path, entry.facilities.path], [PUBLIC.graph, PUBLIC.facilities]);
+  assert.deepEqual([entry.graph.licence, entry.facilities.licence], ["ODbL-1.0", "CC-BY-4.0"]);
+  for (const part of [entry.graph, entry.facilities]) assert.equal(createHash("sha256").update(bytes(part.path)).digest("hex"), part.sha256, part.path);
+  const graph = JSON.parse(bytes(PUBLIC.graph));
+  assert.deepEqual(Object.keys(graph).sort(), GRAPH_KEYS, "the network file holds the graph and nothing else");
+  assert.equal(graph.licence, "ODbL-1.0");
+  assert.match(graph.attribution, /OpenStreetMap contributors/);
+  const facilities = JSON.parse(bytes(PUBLIC.facilities));
+  assert.equal(facilities.licence, "CC-BY-4.0");
+  assert.equal(JSON.stringify(facilities).includes("network-reach-graph"), false);
+  assert.match(bytes("data/network/reach/network/LICENSE.md").toString("utf8"), /Open Database License[\s\S]*Database\s+Contents License/);
+  assert.match(bytes("data/network/reach/network/README.md").toString("utf8"), new RegExp(entry.graph.sha256));
+  assert.match(bytes("data/network/reach/municipal/README.md").toString("utf8"), /CC BY 4\.0|Creative Commons Attribution 4\.0/);
+  // SHA256SUMS covers every published file.
+  const sums = bytes("data/network/reach/SHA256SUMS").toString("utf8").trim().split("\n").map((line) => line.split(/\s+/));
+  for (const [digest, name] of sums) assert.equal(createHash("sha256").update(bytes(`data/network/reach/${name}`)).digest("hex"), digest, name);
 });
 
 // ---------------------------------------------------------------- real data (local only)
-const bytes = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url));
-const built = fs.existsSync(new URL("../data/network/local/reach/manifest.json", import.meta.url));
+const realManifest = ["data/network/local/reach/manifest.json", "data/network/reach/manifest.json"].find((rel) => fs.existsSync(new URL(`../${rel}`, import.meta.url)));
 
-test("every portal of San Isidro: state and nearest-facility distance equal the offline measure", { skip: built ? false : "local reach build not present" }, (t) => {
-  const entry = JSON.parse(bytes("data/network/local/reach/manifest.json")).areas[0];
+test("every portal of San Isidro: state and nearest-facility distance equal the offline measure", { skip: realManifest ? false : "no reach build or release present" }, (t) => {
+  const entry = JSON.parse(bytes(realManifest)).areas[0];
   assert.equal(createHash("sha256").update(bytes(entry.graph.path)).digest("hex"), entry.graph.sha256);
   const real = prepareGraph(JSON.parse(bytes(entry.graph.path)));
   const points = prepareFacilities(real, JSON.parse(bytes(entry.facilities.path)));
