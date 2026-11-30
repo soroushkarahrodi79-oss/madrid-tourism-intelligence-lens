@@ -177,3 +177,39 @@ llama a un servicio oficial en tiempo de ejecución. No es una serie temporal
 propia: cada actualización sustituye la instantánea, y el historial de ediciones
 vive en Git, no en el artefacto. No es una garantía de frescura: si el
 publicador deja de publicar, esta pieza lo hace visible, no lo arregla.
+
+## 11. Primera ejecución real (30-nov-2026, `dry_run`)
+
+Ejecución manual `46534459220` sobre `main` @ `8dacd3e`, con `dry_run = true`:
+nada escrito, ninguna PR abierta. Resultado observado, no inferido:
+
+| Fuente | Resultado |
+|---|---|
+| `hotel_demand` | contenido nuevo; 1 valor fijado contradicho |
+| `vut_licences` | contenido nuevo; 2 valores fijados contradichos |
+| `urban_licences` | **el builder falló** (salida 1) |
+
+Interpretación: las dos primeras confirman lo que la auditoría decía, que las
+instantáneas de septiembre están desactualizadas, y confirman también que los
+guardarraíles fijados se contradicen en la primera actualización real, tal como
+se diseñó (§3).
+
+El fallo de `urban_licences` no está diagnosticado. [H] Lo que sí está
+comprobado: `datos.madrid.es` devuelve `403 Forbidden` a los runners de GitHub.
+Se observó en esa misma ejecución (prebuild de peatones:
+`CKAN DataStore: HTTP Error 403: Forbidden`) y también en el despliegue de Pages
+en verde del mismo día (run 46533830271, `[pedestrian-activity] available=False
+... route=none`), así que no es un incidente puntual de esta pieza: la capa de
+peatones se publica como «sin evidencia» por ese motivo. [I] Inferencia, no
+hecho: `urban_licences` descarga del mismo host y probablemente falla por lo
+mismo, aunque usa `package_show` y la descarga del CSV y no el DataStore, que es
+el endpoint donde el 403 está observado. `vut_licences`, en
+`geoportal.madrid.es`, funcionó. Si se confirma, esa fuente no es automatizable
+desde Actions y pasa a la tabla de exclusiones del §6 con ese motivo; la
+ejecución siguiente lo dirá, porque el informe ya llega al log.
+
+Defecto corregido a raíz de esta ejecución: el informe era el único sitio donde
+vivía el error del builder y el workflow lo publicaba solo en el resumen de la
+ejecución, así que el log —que es donde se lee un fallo— decía únicamente
+«builder exited 1». Ahora el informe se escribe también en la salida de error
+cuando la ejecución falla.
