@@ -3,11 +3,12 @@
 // docs/NETWORK_COMPARE_V1.md.
 //
 // It does not compute reach. Each origin goes through js/network-reach.js
-// (reachFrom / computeReach, its Dijkstra, its snapping, its abstentions); this
-// module only sets the two results side by side. The one thing it re-derives is
-// which part of each segment was reached, because the engine's `pieces` carry no
-// segment index. That re-derivation is checked against the engine's own pieces
-// and total on every call: any disagreement abstains, it never reports figures.
+// (reachFrom / computeReach, its Dijkstra, its snapping, its cut of partly
+// reached segments, its abstentions); this module only sets the two results side
+// by side. It reads which part of each segment was reached from the engine's own
+// `pieces` ([x1, y1, x2, y2, edge, lo, hi]); it never cuts segments itself. Those
+// pieces are checked for internal consistency on every call (segment index,
+// interval, coordinates, total): any disagreement abstains, it never reports figures.
 //
 // Nothing here says which origin is better. A longer reachable network is a
 // description of the mapped network, not a measure of urban quality.
@@ -34,54 +35,33 @@ const mm = (v) => Math.round(v * 1000) / 1000;
 const pct = (num, den) => (den > 0 ? Math.round((num / den) * 1000) / 10 : null);
 
 // ---------------------------------------------------------------- reached intervals
-// Per segment, the reached parameter intervals [lo, hi] (0..1 along a→b). Same
-// arithmetic and order as computeReach in network-reach.js, so the pieces it
-// rebuilds must equal the engine's pieces exactly; reachedIntervals() checks that.
-function rebuild(graph, result) {
+// Per segment, the reached parameter intervals [lo, hi] (0..1 along ea→eb), read
+// from the engine's pieces. Returns null when the pieces are not a consistent
+// engine output: no segment index (an older engine), an index or interval out of
+// range, unordered or overlapping intervals, coordinates that are not the stated
+// interval of the stated segment, or a total that is not the engine's.
+export function reachedIntervals(graph, result) {
+  if (!result || result.status !== STATUS.OK || !result.distances || !result.snap || !result.summary || !Array.isArray(result.pieces)) return null;
   const { x, y, ea, eb, len } = graph;
-  const dist = result.distances;
-  const hit = result.snap;
-  const maxM = result.summary.max_m;
-  const budget = maxM - hit.offset;
   const byEdge = new Map();
-  const pieces = [];
   let reached = 0;
-  for (let e = 0; e < graph.m; e += 1) {
+  let lastEdge = -1;
+  for (const piece of result.pieces) {
+    if (!Array.isArray(piece) || piece.length !== 7) return null;
+    const [x1, y1, x2, y2, e, lo, hi] = piece;
+    if (!Number.isInteger(e) || e < 0 || e >= graph.m || e < lastEdge) return null;
+    if (!(lo >= 0 && lo <= hi && hi <= 1)) return null;
+    if (graph.component[ea[e]] !== graph.main) return null;
+    const list = byEdge.get(e) || [];
+    if (list.length && lo < list[list.length - 1][1]) return null;
     const a = ea[e];
     const b = eb[e];
-    const L = len[e];
-    if (!L || graph.component[a] !== graph.main) continue;
-    const spans = [];
-    if (maxM - dist[a] > 0) spans.push([0, Math.min(1, (maxM - dist[a]) / L)]);
-    if (maxM - dist[b] > 0) spans.push([Math.max(0, 1 - (maxM - dist[b]) / L), 1]);
-    if (e === hit.edge && budget > 0) spans.push([Math.max(0, hit.t - budget / L), Math.min(1, hit.t + budget / L)]);
-    if (!spans.length) continue;
-    spans.sort((p, q) => p[0] - q[0]);
-    const merged = [];
-    let [lo, hi] = spans[0];
-    const emit = () => {
-      merged.push([lo, hi]);
-      reached += (hi - lo) * L;
-      pieces.push([x[a] + (x[b] - x[a]) * lo, y[a] + (y[b] - y[a]) * lo, x[a] + (x[b] - x[a]) * hi, y[a] + (y[b] - y[a]) * hi]);
-    };
-    for (const [from, to] of spans.slice(1)) {
-      if (from <= hi) hi = Math.max(hi, to);
-      else { emit(); lo = from; hi = to; }
-    }
-    emit();
-    byEdge.set(e, merged);
-  }
-  return { byEdge, pieces, reached };
-}
-
-// Returns the per-segment intervals, or null when they do not reproduce the
-// engine's own output (the engine changed, or the result was altered).
-export function reachedIntervals(graph, result) {
-  if (!result || result.status !== STATUS.OK || !result.distances || !result.snap || !Array.isArray(result.pieces)) return null;
-  const { byEdge, pieces, reached } = rebuild(graph, result);
-  if (pieces.length !== result.pieces.length) return null;
-  for (let i = 0; i < pieces.length; i += 1) {
-    for (let k = 0; k < 4; k += 1) if (Math.abs(pieces[i][k] - result.pieces[i][k]) > 1e-6) return null;
+    const expected = [x[a] + (x[b] - x[a]) * lo, y[a] + (y[b] - y[a]) * lo, x[a] + (x[b] - x[a]) * hi, y[a] + (y[b] - y[a]) * hi];
+    if ([x1, y1, x2, y2].some((v, k) => !(Math.abs(v - expected[k]) <= 1e-6))) return null;
+    list.push([lo, hi]);
+    byEdge.set(e, list);
+    reached += (hi - lo) * len[e];
+    lastEdge = e;
   }
   if (Math.round(reached) !== result.summary.reached_length_m) return null;
   return byEdge;
