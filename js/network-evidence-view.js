@@ -49,6 +49,10 @@ const COPY = {
     ],
     title: "Brecha de proximidad",
     close: "Cerrar evidencia de red",
+    minimise: "Minimizar panel",
+    restore: "Restaurar panel",
+    move: "Mover panel: arrastra o usa las flechas",
+    resetPos: "Restablecer posición del panel",
     area: "Ámbito",
     frame: "Encuadrar",
     category: "Equipamiento",
@@ -153,6 +157,10 @@ const COPY = {
     ],
     title: "Proximity gap",
     close: "Close network evidence",
+    minimise: "Minimise panel",
+    restore: "Restore panel",
+    move: "Move panel: drag or use the arrow keys",
+    resetPos: "Reset panel position",
     area: "Area",
     frame: "Frame",
     category: "Facility",
@@ -246,6 +254,19 @@ const GLYPH = {
   NOT_EVALUABLE: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="#5b6878" stroke-width="2"/></svg>',
   SENSITIVE: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="#e07a1f" fill-opacity=".35" stroke="#1b1b1b" stroke-width="2" stroke-dasharray="3 2"/></svg>',
 };
+// Panel chrome icons (stroke inherits the button colour).
+const icon = (path) => `<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
+const ICON = {
+  move: icon("M7 5h.01M13 5h.01M7 10h.01M13 10h.01M7 15h.01M13 15h.01"),
+  reset: icon("M4.5 8a6 6 0 1 1 .3 4.8M4 4v4.5h4.5"),
+  minimise: icon("M5 10h10"),
+  restore: icon("M5 10h10M10 5v10"),
+  close: icon("M5 5l10 10M15 5L5 15"),
+};
+// Presentation only (where the panel sits, whether it is minimised): kept for the
+// browser session, never in a link or export, and never touches the analysis.
+const PANEL_UI_KEY = "lens.netEvPanel.v1";
+const KEY_STEP = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -267,7 +288,7 @@ async function sha256Hex(buffer) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "local" }) {
+export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "local", clampPosition, isDesktop }) {
   // mode "public": aggregate-only release — never requests per-portal data.
   const state = {
     on: false, threshold: MUNICIPAL_THRESHOLD_M, artifact: null, manifest: null, entry: null, sha: null, selected: null, status: null, layers: null, highlight: null,
@@ -290,6 +311,115 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "loca
   document.body.append(panel);
   const live = el("p", { class: "sr-only", role: "status", "aria-live": "polite" });
   document.body.append(live);
+
+  const ui = { minimised: false, pos: null, drag: null };
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(PANEL_UI_KEY) || "null");
+    ui.minimised = saved?.minimised === true;
+    if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) ui.pos = { x: saved.x, y: saved.y };
+  } catch (_) { /* storage is optional; the default placement applies */ }
+  const saveUi = () => {
+    try { sessionStorage.setItem(PANEL_UI_KEY, JSON.stringify({ minimised: ui.minimised, ...(ui.pos || {}) })); } catch (_) { /* optional */ }
+  };
+
+  // The default (bottom) placement sits above what it must not cover: the map credit
+  // on desktop; on a phone, once minimised, the analysis sheet.
+  function liftPx() {
+    const blocker = isDesktop() ? map.getContainer().querySelector(".leaflet-control-attribution")
+      : ui.minimised ? document.getElementById("analysisPanel") : null;
+    const r = blocker?.getBoundingClientRect();
+    if (!r?.height || r.top >= window.innerHeight || (isDesktop() && r.top < window.innerHeight / 2)) return 0;
+    return Math.min(Math.ceil(window.innerHeight - r.top), Math.round(window.innerHeight * 0.65));
+  }
+
+  // A chosen position applies to the desktop layout only; it is clamped for display
+  // but kept as the preference, so it comes back if the window grows again.
+  function applyUi() {
+    panel.dataset.mode = ui.minimised ? "minimised" : "expanded";
+    const toggle = panel.querySelector("#netEvMinimise");
+    if (toggle) {
+      const label = ui.minimised ? t().restore : t().minimise;
+      if (toggle.title !== label) {
+        toggle.setAttribute("aria-label", label);
+        toggle.title = label;
+        toggle.innerHTML = ui.minimised ? ICON.restore : ICON.minimise;
+      }
+      toggle.setAttribute("aria-expanded", String(!ui.minimised));
+    }
+    const reset = panel.querySelector("#netEvResetPos");
+    if (reset) reset.hidden = !(ui.pos && isDesktop());
+    if (panel.hidden) return;
+    panel.style.setProperty("--net-ev-lift", `${liftPx()}px`);
+    if (ui.pos && isDesktop()) {
+      panel.dataset.placed = "true";
+      panel.style.left = `${ui.pos.x}px`;
+      panel.style.top = `${ui.pos.y}px`;
+      const fit = clampPosition(ui.pos, panel);
+      panel.style.left = `${fit.x}px`;
+      panel.style.top = `${fit.y}px`;
+    } else {
+      delete panel.dataset.placed;
+      panel.style.removeProperty("left");
+      panel.style.removeProperty("top");
+    }
+  }
+
+  function toggleMinimised() {
+    ui.minimised = !ui.minimised;
+    saveUi();
+    applyUi();
+  }
+
+  function resetPosition() {
+    ui.pos = null;
+    saveUi();
+    applyUi();
+    panel.querySelector("#netEvMinimise")?.focus({ preventScroll: true });
+  }
+
+  function moveByKey(event) {
+    const step = KEY_STEP[event.key];
+    if (!step || !isDesktop()) return;
+    event.preventDefault();
+    const rect = panel.getBoundingClientRect();
+    const size = event.shiftKey ? 64 : 16;
+    ui.pos = clampPosition({ x: rect.left + step[0] * size, y: rect.top + step[1] * size }, panel);
+    saveUi();
+    applyUi();
+  }
+
+  // Drag by the header (desktop only). The panel is outside the Leaflet container and
+  // the pointer is captured on it, so the map never pans; the capture is on the panel
+  // because the header is rebuilt by every render.
+  panel.addEventListener("pointerdown", (event) => {
+    if (!isDesktop() || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (!event.target.closest(".net-ev-head") || event.target.closest("button:not(.net-ev-move), input, select, textarea, a, label")) return;
+    const rect = panel.getBoundingClientRect();
+    ui.drag = { id: event.pointerId, dx: event.clientX - rect.left, dy: event.clientY - rect.top, from: ui.pos };
+    panel.setPointerCapture(event.pointerId);
+    panel.dataset.dragging = "true";
+    event.preventDefault();
+    event.target.closest(".net-ev-move")?.focus({ preventScroll: true });
+  });
+  panel.addEventListener("pointermove", (event) => {
+    if (!ui.drag || event.pointerId !== ui.drag.id) return;
+    ui.pos = clampPosition({ x: event.clientX - ui.drag.dx, y: event.clientY - ui.drag.dy }, panel);
+    applyUi();
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    panel.addEventListener(type, (event) => {
+      const drag = ui.drag;
+      if (!drag || event.pointerId !== drag.id) return;
+      ui.drag = null;
+      delete panel.dataset.dragging;
+      if (type === "pointercancel") ui.pos = drag.from; else saveUi();
+      applyUi();
+    });
+  }
+  // Content that grows (comparison, method) or a resized window must not push it off screen.
+  const resized = new ResizeObserver(() => { if (!ui.drag) applyUi(); });
+  for (const node of [panel, document.getElementById("analysisPanel")]) if (node) resized.observe(node);
+  window.addEventListener("resize", applyUi);
 
   function railCopy() {
     railText.textContent = t().railLabel;
@@ -476,10 +606,12 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "loca
     const box = panel.hidden ? null : panel.getBoundingClientRect();
     const options = { maxZoom, paddingTopLeft: [32, 32], paddingBottomRight: [32, 32] };
     if (box && window.innerWidth > 850) {
-      options.paddingTopLeft = [Math.max(32, box.right - mapBox.left + 16), 32];
       const side = document.getElementById("analysisPanel");
       const sideBox = side && !side.hidden ? side.getBoundingClientRect() : null;
       if (sideBox && sideBox.width && sideBox.left < mapBox.right) options.paddingBottomRight = [Math.max(32, mapBox.right - sideBox.left + 16), 32];
+      // A minimised bar needs no room; an expanded card is avoided on the side it sits.
+      if (!ui.minimised && box.left + box.width / 2 <= mapBox.left + mapBox.width / 2) options.paddingTopLeft = [Math.max(32, box.right - mapBox.left + 16), 32];
+      else if (!ui.minimised) options.paddingBottomRight = [Math.max(options.paddingBottomRight[0], mapBox.right - box.left + 16), 32];
     } else if (box) options.paddingBottomRight = [32, Math.max(32, mapBox.bottom - box.top + 16)];
     return options;
   }
@@ -732,17 +864,37 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "loca
     return box;
   }
 
+  // Rebuilding the card must not throw a keyboard user back to the page body.
   function render() {
+    const focusId = panel.contains(document.activeElement) ? document.activeElement.id : "";
+    renderContent();
+    applyUi();
+    if (focusId) panel.querySelector(`#${CSS.escape(focusId)}`)?.focus({ preventScroll: true });
+  }
+
+  function renderHead() {
+    const c = t();
+    const area = state.manifest?.areas.find((entry) => entry.id === state.areaId);
+    const button = (id, cls, label, glyph, attrs) => el("button", { type: "button", id, class: `net-ev-iconbtn ${cls}`, "aria-label": label, title: label, html: glyph, ...attrs });
+    return el("div", { class: "net-ev-head" }, [
+      button("netEvMove", "net-ev-move", c.move, ICON.move, { onkeydown: moveByKey }),
+      el("div", { class: "net-ev-head-text" }, [
+        el("h2", { id: "netEvTitle", class: "net-ev-title", text: c.title }),
+        el("p", { class: "net-ev-summary", text: area ? `${area.name} · ${state.threshold} m` : `${state.threshold} m` }),
+      ]),
+      button("netEvResetPos", "net-ev-reset", c.resetPos, ICON.reset, { onclick: resetPosition }),
+      button("netEvMinimise", "net-ev-min", "", ICON.minimise, { onclick: toggleMinimised }),
+      button("netEvClose", "net-ev-close", c.close, ICON.close, { onclick: () => setOn(false) }),
+    ]);
+  }
+
+  function renderContent() {
     const c = t();
     railCopy();
     panel.hidden = !state.on;
     if (!state.on) return;
     panel.replaceChildren();
-    const head = el("div", { class: "net-ev-head" }, [
-      el("h2", { id: "netEvTitle", class: "net-ev-title", text: c.title }),
-      el("button", { type: "button", class: "net-ev-close", "aria-label": c.close, onclick: () => setOn(false), html: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>' }),
-    ]);
-    panel.append(head);
+    panel.append(renderHead());
     if (state.manifest && state.manifest.areas.length > 1) {
       const areas = el("fieldset", { class: "net-ev-thresholds net-ev-areas" }, [el("legend", { text: c.area })]);
       for (const entry of state.manifest.areas) {
@@ -832,6 +984,7 @@ export function mountNetworkEvidence({ map, L, getDeploymentCommit, mode = "loca
     openComparison: () => { state.compareOpen = true; return loadComparison(); },
     snapshot: () => ({
       on: state.on, status: state.status, threshold: state.threshold, selected: state.selected,
+      minimised: ui.minimised, position: ui.pos ? { ...ui.pos } : null,
       areaId: state.areaId,
       aggregate: state.status === "AGGREGATE",
       mode,
