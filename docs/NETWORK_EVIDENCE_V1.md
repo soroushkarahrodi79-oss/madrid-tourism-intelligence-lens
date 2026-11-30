@@ -1,6 +1,6 @@
 # Network Evidence V1 — Brecha de proximidad
 
-**Estado: Fase 1C, activación pública agregada preparada en Draft PR; sin merge ni despliegue.**
+**Estado: Fase 1C, vista pública agregada activada** (#245, fusionada y desplegada el 30-nov-2026). Estado general del proyecto: [`STATUS.md`](STATUS.md).
 El artefacto por portal **no está publicado** (ver Licencias). La Fase 1A partió de `origin/main` @ `399103b` y del barrio **113 San Isidro** (Carabanchel), no Embajadores.
 
 ## 1. Qué responde

@@ -1,6 +1,6 @@
 # Network Reach V1 (Level 2B) — alcance peatonal desde un punto
 
-Estado: **versión pública mínima preparada** (decisión del propietario del 30-nov-2026, opción A). Se publica al desplegar `main`; hasta entonces, solo en la rama. La exportación del dossier está **desactivada** en la versión pública.
+Estado: **versión pública mínima publicada** (decisión del propietario del 30-nov-2026, opción A; #251, fusionada y desplegada el 30-nov-2026). La exportación del dossier está **desactivada** en la versión pública. Estado general del proyecto: [`STATUS.md`](STATUS.md).
 
 ## 1. Qué responde
 

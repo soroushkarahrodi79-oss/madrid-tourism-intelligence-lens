@@ -33,7 +33,7 @@
 | **Also** | place search, a guided tour, system / light / dark appearance, adjustable text size and an English / Español switch |
 | **Runs as** | a static browser app — vanilla JS in `js/`, Leaflet vendored, no framework, no build |
 
-> **Why trust it.** Figures are shown with their source, unit and date wherever the publisher provides them; unavailable data reads `N/A`, never a silent zero; and nothing is scored, ranked or presented as the thing it only approximates. The next architecture (Gate K / #64) formalizes **scope, freshness and interpretation ceiling** as explicit, uniform properties of every evidence object; today they are documented per source rather than guaranteed on every value.
+> **Why trust it.** Figures are shown with their source, unit and date wherever the publisher provides them; unavailable data reads `N/A`, never a silent zero; and nothing is scored, ranked or presented as the thing it only approximates. The spatial-scope and source-freshness contract (K2, #64, closed on 6 October 2026) defines **scope and freshness** in code (`js/evidence-scope.js`), and the evidence drawer shows each source's **interpretation ceiling** verbatim. Making those three properties uniform across all evidence objects is still the next architecture step, not a guarantee: today the ceiling is documented per source, and coverage across all views has not been re-audited.
 
 ## Three ways to read the same evidence
 
@@ -85,15 +85,20 @@ Optional tests: unit tests use the Node built-in runner (`node --test tests/<nam
 
 | Read this | For |
 |---|---|
+| [`docs/STATUS.md`](docs/STATUS.md) | **one page: what is public, what is local only, what is decided and what is pending** |
 | [`docs/PRODUCT_SEMANTICS.md`](docs/PRODUCT_SEMANTICS.md) | the vocabulary that keeps the citizen and analyst readings honest |
 | [`docs/CLAIMS_AND_LIMITATIONS.md`](docs/CLAIMS_AND_LIMITATIONS.md) | what the project does and does not claim |
 | [`docs/DATA_PROVENANCE.md`](docs/DATA_PROVENANCE.md) | every dataset's source, licence and vintage |
 | [`docs/NETWORK_EVIDENCE_V1.md`](docs/NETWORK_EVIDENCE_V1.md) | Network Evidence Level 1 method, scope and limits |
+| [`docs/NETWORK_REACH_V1.md`](docs/NETWORK_REACH_V1.md) | Network Reach (Level 2B): walking reach from a point in San Isidro, method, licences and limits |
 | [`docs/GATE_K_URBAN_DECISION_WORKSPACE.md`](docs/GATE_K_URBAN_DECISION_WORKSPACE.md) | current scope, product boundary and next direction |
 | [`docs/INFORMATION_ARCHITECTURE_V2.md`](docs/INFORMATION_ARCHITECTURE_V2.md) | Place / Compare / City, scope-and-freshness rail, evidence drawer |
 | [`docs/EVIDENCE_EXPORT.md`](docs/EVIDENCE_EXPORT.md) | shareable URLs and the five-file export bundle |
 
-Network Evidence Level 1 preserves its historical OSM inputs in two version-specific Zenodo datasets: [San Isidro road network](https://doi.org/10.5281/zenodo.24288645) and [four comparison-area road networks plus five barrier extracts](https://doi.org/10.5281/zenodo.24664797). The public aggregate view remains disabled pending a separate activation decision; per-portal results are not part of these deposits.
+Network Evidence Level 1 preserves its historical OSM inputs in two version-specific Zenodo datasets: [San Isidro road network](https://doi.org/10.5281/zenodo.24288645) and [four comparison-area road networks plus five barrier extracts](https://doi.org/10.5281/zenodo.24664797). Two network views are public (state on 30 November 2026, see [`docs/STATUS.md`](docs/STATUS.md)):
+
+- **Network Evidence** (aggregate, five neighbourhoods): counts only, activated in #245. Per-portal results are not published and are not part of the Zenodo deposits.
+- **Network Reach** (San Isidro only): walking reach from a point the user picks, activated in #251 and deployed on 30 November 2026. The browser reads two separate files from [`data/network/reach/`](data/network/reach/): a walking graph derived only from OpenStreetMap, distributed under **ODbL 1.0**, and 38 municipal sports-facility points under **CC BY 4.0**. The per-point dossier export is **disabled** in the public view because its licence status is unresolved.
 
 The sections below are the full reference. The two longest are collapsed; expand what you need.
 
@@ -483,6 +488,8 @@ See [Gate G — Decision utility and next evidence increment](docs/DECISION_UTIL
 
 ## 11. What is next?
 
+> Current state and pending decisions are kept in [`docs/STATUS.md`](docs/STATUS.md). The text below records the product direction set by Gate K in October 2026; it is history, not the current plan.
+
 **Gate K has closed and set the next product direction.** Gates H, I and J are closed and
 shipped (Destination Origin Context, the spatial comparison contract and the independent-radius
 contract). [Gate K — Madrid Urban Decision Workspace](docs/GATE_K_URBAN_DECISION_WORKSPACE.md)
@@ -555,6 +562,13 @@ software this project reads or bundles:
 - **OpenStreetMap-derived references** cited in HATI's own asset records remain
   subject to the [ODbL](https://opendatacommons.org/licenses/odbl/) and its
   attribution requirement.
+- **Network Reach walking graph** (`data/network/reach/network/`) is a
+  database derived only from OpenStreetMap and is distributed under the
+  [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) (contents: DbCL 1.0),
+  with its own `LICENSE.md`, not under MIT. The sports-facility points beside it
+  (`data/network/reach/municipal/`) are City of Madrid data under CC BY 4.0. The
+  two files are kept separate; this is a design choice, not a certified legal
+  reading (see [NETWORK_REACH_V1.md §7](docs/NETWORK_REACH_V1.md)).
 - **Madrid Open Data** (museums, tourist information, administrative geography,
   registered residents, licensed VUT activity licences), **Madrid Destino /
   esmadrid.com** (accommodation), **EMT Madrid open data** (BiciMAD),
