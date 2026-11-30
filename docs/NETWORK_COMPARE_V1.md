@@ -1,6 +1,8 @@
 # Dynamic Network Compare V1 — núcleo analítico A/B
 
-Estado (30-nov-2026): **núcleo puro con pruebas sintéticas**, fusionado en `main` (#250). Sin interfaz, sin integración en `js/app.js`, Command ni panel: el código está en el repositorio público, pero la aplicación no lo usa. Sin datos reales nuevos.
+Estado (30-nov-2026): **núcleo puro**, fusionado en `main` (#250) y probado en CI con el grafo publicado de San Isidro (#255, T03). Sin interfaz, sin integración en `js/app.js`, Command ni panel: el código está en el repositorio público, pero la aplicación no lo usa. Sin datos reales nuevos: la prueba usa solo archivos ya publicados.
+
+> Nota de versión: hasta #255 este documento describía una reconstrucción de los tramos alcanzados dentro de `network-compare.js` y decía que el núcleo no se había probado con el grafo real. Las dos cosas dejaron de ser ciertas con #255; las secciones 2, 4 y 5 están actualizadas.
 
 ## 1. Qué responde
 
@@ -21,11 +23,12 @@ No responde cuál de los dos puntos es «mejor». Más red alcanzable describe l
 |---|---|
 | Módulo nuevo `js/network-compare.js`, puro (sin DOM, Leaflet, red ni reloj) | Mismo patrón que `network-reach.js`; se prueba en Node; no toca archivos que trabaja otro hilo |
 | Cada origen pasa por `reachFrom` / `computeReach` de `network-reach.js` | Un solo motor: mismo enganche a 30 m, misma componente principal, mismo Dijkstra, mismas abstenciones |
-| Reconstrucción de intervalos por tramo, **verificada contra el motor** | `computeReach` devuelve `pieces` sin índice de tramo, y sin índice no se puede intersecar A con B. El núcleo repite la aritmética del corte de tramos y exige que reproduzca exactamente las `pieces` y el total del motor; si no, abstiene con `ENGINE_CONTRACT_MISMATCH` |
-| No se modifica `network-reach.js` | Instrucción de no pisar el trabajo de Network Reach. Coste: el corte de tramos está escrito dos veces. La guarda lo convierte en un fallo visible, no en una divergencia silenciosa |
+| Las `pieces` del motor llevan tramo e intervalo: `[x1, y1, x2, y2, edge, lo, hi]` | Sin índice de tramo no se puede intersecar A con B. Cambio aditivo en `computeReach` (#255): la vista solo lee los cuatro primeros valores y el dossier solo cuenta piezas. **No cambia ninguna distancia**: la huella SHA-256 de 7.953 resultados reales (2.651 portales × 100, 400 y 1000 m: estado, resumen, instalaciones, vector de distancias y geometría) es idéntica antes y después |
+| El corte de tramos existe una sola vez, en `network-reach.js` | Hasta #255 el núcleo repetía esa aritmética y exigía que reprodujera la del motor. Ahora lee los intervalos de las `pieces`. En 600 pares reales, la salida completa es idéntica a la de la versión anterior |
+| Guarda `ENGINE_CONTRACT_MISMATCH` sobre la coherencia interna de las `pieces` | Abstiene si una pieza no trae tramo (motor anterior), el tramo o el intervalo están fuera de rango, los intervalos de un tramo se solapan o desordenan, las coordenadas no son las del intervalo declarado o la suma no da el total del motor. 0 falsas alarmas sobre 7.908 resultados reales evaluables. Límite en §4 |
 | Distancia A→B con la fórmula del motor para instalaciones, comprobada en ambos sentidos | El grafo es no dirigido; si A→B ≠ B→A, abstención |
 
-Alternativa mejor a medio plazo (requiere tocar `network-reach.js`, fuera de este hilo): que `computeReach` devuelva el índice de tramo de cada pieza. Eliminaría la reconstrucción. Es un cambio aditivo que no altera la semántica.
+La alternativa que este documento proponía (índice de tramo en las `pieces`) es la que se aplicó en #255.
 
 ## 3. Contrato
 
@@ -64,7 +67,7 @@ Reglas de interpretación:
 | `ORIGIN_A_NOT_EVALUABLE` / `ORIGIN_B_NOT_EVALUABLE` | El motor devuelve `OUTSIDE_AREA`, `OUT_OF_RANGE`, `NOT_SNAPPED` o `DISCONNECTED` para ese origen (se conserva en `origins.x.status`) |
 | `IDENTICAL_ORIGINS` | A y B son el mismo punto tras el redondeo |
 | `DIFFERENT_DISTANCE` | Dos resultados calculados con umbrales distintos |
-| `ENGINE_CONTRACT_MISMATCH` | Los intervalos reconstruidos no reproducen las `pieces` o el total del motor, o A→B ≠ B→A |
+| `ENGINE_CONTRACT_MISMATCH` | Las `pieces` de un origen no son coherentes (ver §2) o A→B ≠ B→A |
 
 ### Registro reproducible `network-compare-record/1`
 
@@ -75,11 +78,12 @@ Reglas de interpretación:
 - Hereda todos los de Network Reach (`NETWORK_REACH_V1.md` §1, §4, §5): distancia modelizada, OSM no auditado, coordenadas representativas, sensibilidad a desplazamientos de menos de un metro del origen.
 - Solo compara dos puntos del mismo barrio cubierto. Hoy es solo San Isidro, cuyo grafo es público desde el 30-nov-2026 (#251, `data/network/reach/network/`). No compara barrios, categorías ni umbrales distintos.
 - El registro combina distancias derivadas de OSM con instalaciones municipales, igual que el dossier de Network Reach: misma incertidumbre jurídica (pregunta 4b de la consulta al LWG, no enviada). El dossier está desactivado en la versión pública de Network Reach; este registro debe seguir `LOCAL_ONLY` mientras esa duda no se resuelva.
-- Rendimiento: medido solo en Node sobre una rejilla **sintética** de 66.049 nodos y 131.584 tramos (más tramos que el grafo real), umbral 1000 m: 46–76 ms por comparación además de los dos cálculos de alcance. No se ha medido con el grafo real ni en navegador; no se generaliza a otros dispositivos.
+- **La guarda vigila menos que antes de #255.** Al recalcular los tramos desde el vector `distances`, la versión anterior detectaba también un vector de distancias alterado. Ahora solo comprueba la coherencia interna de las `pieces`; un `distances` alterado solo lo detecta la comprobación A→B = B→A (si afecta a esa distancia). Es el coste de no duplicar el corte: la divergencia entre dos implementaciones, que era lo que la guarda protegía, ya no puede darse.
+- Rendimiento, **con el grafo real y solo en Node** (v22.23.5, contenedor de desarrollo, 30-nov-2026; no se generaliza a navegador ni a otros dispositivos): `compareReachFrom` completo (dos cálculos de alcance + comparación), mediana 13,4 ms, p95 24,6 ms, máx. 59,9 ms en los 200 pares de la prueba. Medido aparte en el mismo entorno: dos alcances, mediana 11,1 ms; comparación sola, mediana 1,4 ms (p95 6,5). La prueba imprime estas cifras como diagnóstico en cada ejecución, sin aserción de tiempo. La medición anterior sobre una rejilla sintética (46–76 ms por comparación) queda sustituida.
 
 ## 5. Validación (`tests/network_compare.test.mjs`)
 
-Todos los grafos e instalaciones son **fixtures sintéticos** con resultado derivado a mano. Caso principal: calle de 300 m con ramal de 100 m en x = 100; A en (50, 0), B en (250, 0), umbral 150 m.
+Salvo la última prueba, todos los grafos e instalaciones son **fixtures sintéticos** con resultado derivado a mano. Caso principal: calle de 300 m con ramal de 100 m en x = 100; A en (50, 0), B en (250, 0), umbral 150 m.
 
 - A alcanza 0–200 por la calle y el ramal entero: 300 m. B alcanza 100–300: 200 m.
 - Común 100 m (100–200); solo A 200 m; solo B 100 m; unión 400 m; solapamiento 25 %.
@@ -87,14 +91,16 @@ Todos los grafos e instalaciones son **fixtures sintéticos** con resultado deri
 - Entre orígenes: 200 m en recta y por red.
 - Instalaciones: una común (105 m desde ambos), una solo A, una solo B, una no evaluable (50 m del tramo más cercano).
 
-Además: tramos parciales con solape dentro de un mismo tramo, abstenciones de cada tipo, resultado alterado (guarda del motor), distancia entre orígenes por encima de 1500 m, invariantes sobre 40 pares pseudoaleatorios deterministas en una rejilla sintética (común + exclusivo = total del motor; simetría; red ≥ recta; recuentos iguales a los del motor), registro verificado y alterado, y ausencia de un segundo motor de caminos mínimos.
+Además: tramos parciales con solape dentro de un mismo tramo, abstenciones de cada tipo, resultado alterado o de un motor sin índice de tramo (guarda del motor: coordenada movida, tramo o intervalo cambiado, intervalo invertido o repetido, pieza ausente, total alterado), ausencia de un segundo corte de tramos, distancia entre orígenes por encima de 1500 m, invariantes sobre 40 pares pseudoaleatorios deterministas en una rejilla sintética (común + exclusivo = total del motor; simetría; red ≥ recta; recuentos iguales a los del motor), registro verificado y alterado, y ausencia de un segundo motor de caminos mínimos.
 
-**Qué no valida:** ningún resultado con el grafo real de San Isidro. Desde #251 el grafo está versionado en `data/network/reach/network/barrio-113-graph.json`, así que la prueba ya puede ejecutarse en CI sin depender de archivos locales. Sigue pendiente y debe hacerse antes de cualquier interfaz.
+**Con el grafo publicado** (sin `skip`, en CI Linux y Windows): huella del grafo y de las instalaciones contra `manifest.json` y `SHA256SUMS`; 200 pares deterministas (semilla fija) de portales del piloto, umbral 100–1000 m, **todos por la entrada pública `compareReachFrom`** y otra vez con A y B intercambiados. Resultado: 196 pares comparados, 4 abstenciones `ORIGIN_*_NOT_EVALUABLE` (portales sin tramo a 30 m), 0 `ENGINE_CONTRACT_MISMATCH`. Se cumplen común + exclusivo = total del motor, unión, simetría, A→B = B→A, red ≥ recta y recuentos de instalaciones iguales a los del motor. En 10 pares se comprueba además que `compareReachResults` sobre los resultados del motor da lo mismo. En `tests/network_reach.test.mjs`, la prueba de los 2.651 portales mantiene sus cifras (2.636 comparados, 0 discrepancias de estado, peor diferencia 0,035 m) y comprueba que las etiquetas de tramo suman el total de cada resultado.
+
+**Qué no valida:** que las cifras sean correctas como descripción de San Isidro más allá de lo que ya valida Network Reach (las invariantes no dicen nada de la calidad de OSM); rendimiento en navegador; comparaciones fuera de San Isidro.
 
 ## 6. Plan mínimo de integración posterior
 
-1. Con el grafo publicado (`data/network/reach/`, verificando su huella contra `SHA256SUMS`): ejecutar en CI comparaciones reales de San Isidro (pares deterministas) y comprobar que `ENGINE_CONTRACT_MISMATCH` no aparece. Como el archivo está en el repositorio, la prueba no necesita `skip`.
-2. Opcional, en un PR propio: índice de tramo en las `pieces` de `computeReach` y eliminar la reconstrucción.
+1. ~~Con el grafo publicado: comparaciones reales en CI sin `ENGINE_CONTRACT_MISMATCH`.~~ Hecho en #255 (§5).
+2. ~~Índice de tramo en las `pieces` de `computeReach` y eliminar la reconstrucción.~~ Hecho en #255 (§2).
 3. Vista: segundo origen en `network-reach-view.js`, tres colores (común / solo A / solo B) con leyenda que no ordene los orígenes, y la tabla de este contrato. Exportación del registro desactivada mientras siga la duda 4b.
 4. Command: acción tipada «comparar alcance» con vista previa y Ejecutar, como las demás.
 5. Documentación: quitar «comparación A/B» de la lista «Fuera de alcance» de `NETWORK_REACH_V1.md` §8 cuando haya interfaz.

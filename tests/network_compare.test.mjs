@@ -1,11 +1,15 @@
 // Dynamic Network Compare core. Every graph, facility and figure in this file is
-// a SYNTHETIC TEST FIXTURE with a hand-derived answer. None of it describes Madrid.
+// a SYNTHETIC TEST FIXTURE with a hand-derived answer, except the last section,
+// which runs on the published San Isidro graph (data/network/reach/) and checks
+// invariants only: it asserts no figure about Madrid.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
+import { performance } from "node:perf_hooks";
 import test from "node:test";
 
 import {
-  computeReach, fromUtm30, prepareFacilities, prepareGraph, STATUS,
+  computeReach, fromUtm30, prepareFacilities, prepareGraph, reachFrom, REACH_MAX_M, REACH_MIN_M, REACH_STEP_M, STATUS,
 } from "../js/network-reach.js";
 import {
   ABSTAIN_REASON, buildCompareRecord, COMPARE_STATUS, compareReachFrom, compareReachResults,
@@ -123,11 +127,19 @@ test("abstains with no figures when either origin is not evaluable", () => {
   assert.equal(c.origins.b.status, STATUS.OK);
 });
 
-test("abstains when the engine output cannot be reproduced (altered or changed engine)", () => {
+test("abstains when the engine output is not consistent (altered result or older engine)", () => {
   const a = at(50, 0, 150);
   const b = at(250, 0, 150);
-  const moved = { ...a, pieces: a.pieces.map((p, i) => (i ? p : [p[0] + 1, p[1], p[2], p[3]])) };
-  assert.deepEqual(compareReachResults(graph, moved, b).reasons, [ABSTAIN_REASON.ENGINE_CONTRACT_MISMATCH]);
+  const mismatch = (pieces) => assert.deepEqual(compareReachResults(graph, { ...a, pieces }, b).reasons, [ABSTAIN_REASON.ENGINE_CONTRACT_MISMATCH]);
+  const first = (change) => a.pieces.map((p, i) => (i ? p : change([...p])));
+  mismatch(first((p) => { p[0] += 1; return p; })); // coordinate moved off its stated interval
+  mismatch(first((p) => { p[4] = 2; return p; })); // labelled with another segment
+  mismatch(first((p) => { p[4] = graph.m; return p; })); // segment index out of range
+  mismatch(first((p) => { p[6] = 1.2; return p; })); // interval beyond the segment
+  mismatch(first((p) => { [p[5], p[6]] = [p[6], p[5]]; return p; })); // reversed interval
+  mismatch(a.pieces.map((p) => p.slice(0, 4))); // older engine: no segment label
+  mismatch([...a.pieces, a.pieces[0]]); // same interval twice
+  mismatch(a.pieces.slice(1)); // a piece missing: total no longer adds up
   const total = { ...a, summary: { ...a.summary, reached_length_m: a.summary.reached_length_m + 1 } };
   assert.deepEqual(compareReachResults(graph, total, b).reasons, [ABSTAIN_REASON.ENGINE_CONTRACT_MISMATCH]);
   assert.equal(reachedIntervals(graph, { status: STATUS.NOT_SNAPPED }), null);
@@ -238,4 +250,120 @@ test("no second shortest-path engine: the module delegates reach to network-reac
   assert.doesNotMatch(src, /function\s+(dijkstra|push|pop|snap|prepareGraph)\b/);
   const code = src.replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(code, /\b(document|window|fetch|Date\.now|L\.\w)/, "pure module");
+  // Nor a second cut of partly reached segments: the intervals come from the engine's pieces.
+  assert.doesNotMatch(code, /\bbudget\b|maxM\s*-\s*dist|function\s+rebuild\b/, "no duplicated segment cut");
+});
+
+// ---------------------------------------------------------------- published San Isidro graph
+// The released files (data/network/reach/, verified against the manifest and SHA256SUMS),
+// the official barrio boundary and the pilot's committed portal coordinates as origins.
+// Pairs and distances are drawn by a fixed seed, so every run checks the same 200 pairs,
+// all through the public entry point compareReachFrom (and again with A and B swapped).
+// Only invariants and the engine contract are asserted; the figures are not a result.
+const REAL = {
+  manifest: "data/network/reach/manifest.json",
+  sums: "data/network/reach/SHA256SUMS",
+  geography: "data/geography/madrid_admin.geojson",
+  portals: "research/network_accessibility_pilot/results/origin_facility_distances.csv",
+};
+const REAL_PAIRS = 200;
+const realBytes = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url));
+
+test(`published San Isidro graph: ${REAL_PAIRS} deterministic origin pairs keep the engine contract and the invariants`, (t) => {
+  const manifest = JSON.parse(realBytes(REAL.manifest));
+  const entry = manifest.areas[0];
+  const sums = new Map(realBytes(REAL.sums).toString("utf8").trim().split(/\r?\n/).map((line) => line.split(/\s+/)).map(([d, name]) => [`data/network/reach/${name}`, d]));
+  const loaded = {};
+  for (const part of ["graph", "facilities"]) {
+    const raw = realBytes(entry[part].path);
+    const digest = createHash("sha256").update(raw).digest("hex");
+    assert.equal(digest, entry[part].sha256, `${part}: manifest fingerprint`);
+    assert.equal(digest, sums.get(entry[part].path), `${part}: SHA256SUMS`);
+    loaded[part] = JSON.parse(raw);
+  }
+  const realGraph = prepareGraph(loaded.graph);
+  const area = JSON.parse(realBytes(REAL.geography)).features
+    .find((f) => f.properties.geography_level === "barrio" && `BARRIO:${f.properties.official_id}` === entry.id);
+  assert.ok(area, "official barrio geometry");
+  const ctx = {
+    graph: realGraph, facilities: prepareFacilities(realGraph, loaded.facilities), area,
+    fingerprints: { graph: entry.graph.sha256, facilities: entry.facilities.sha256 }, sources: loaded.facilities.source,
+  };
+
+  const [head, ...rows] = realBytes(REAL.portals).toString("utf8").trim().split(/\r?\n/);
+  const cols = head.split(",");
+  const portals = rows.map((row) => {
+    const cells = row.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map((cell) => cell.replace(/,$/, ""));
+    const p = Object.fromEntries(cols.map((name, i) => [name, cells[i]]));
+    const [lon, lat] = fromUtm30(Number(p.x_25830), Number(p.y_25830));
+    return { lon, lat };
+  });
+  assert.equal(portals.length, 2651);
+
+  let seed = 20261130;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const steps = (REACH_MAX_M - REACH_MIN_M) / REACH_STEP_M + 1;
+  const reasons = {};
+  const entryMs = [];
+  let ok = 0;
+  let crossChecked = 0;
+  for (let k = 0; k < REAL_PAIRS; k += 1) {
+    const pa = portals[Math.floor(rnd() * portals.length)];
+    let pb = portals[Math.floor(rnd() * portals.length)];
+    if (pb === pa) pb = portals[(portals.indexOf(pa) + 1) % portals.length];
+    const maxM = REACH_MIN_M + REACH_STEP_M * Math.floor(rnd() * steps);
+    // Every pair goes through the public entry point, as a view would call it.
+    const t0 = performance.now();
+    const ab = compareReachFrom(ctx, { a: pa, b: pb }, maxM);
+    entryMs.push(performance.now() - t0);
+    if (ab.status !== COMPARE_STATUS.OK) {
+      for (const r of ab.reasons) reasons[r] = (reasons[r] || 0) + 1;
+      assert.ok(!ab.reasons.includes(ABSTAIN_REASON.ENGINE_CONTRACT_MISMATCH), `pair ${k}: engine contract mismatch`);
+      assert.equal(ab.network, undefined, "no figures when abstaining");
+      continue;
+    }
+    ok += 1;
+    const n = ab.network;
+    const sa = ab.origins.a.summary;
+    const sb = ab.origins.b.summary;
+    assert.equal(n.reached_a_m, sa.reached_length_m, "A is the engine's total");
+    assert.equal(n.reached_b_m, sb.reached_length_m, "B is the engine's total");
+    // Each figure is rounded on its own, so sums may differ by 1 m of rounding.
+    assert.ok(Math.abs(n.shared_m + n.only_a_m - n.reached_a_m) <= 1, `pair ${k}: shared + only A = A`);
+    assert.ok(Math.abs(n.shared_m + n.only_b_m - n.reached_b_m) <= 1, `pair ${k}: shared + only B = B`);
+    assert.ok(Math.abs(n.shared_m + n.only_a_m + n.only_b_m - n.union_m) <= 1, `pair ${k}: union`);
+    assert.ok(n.shared_m <= Math.min(n.reached_a_m, n.reached_b_m) + 1);
+    const ba = compareReachFrom(ctx, { a: pb, b: pa }, maxM);
+    assert.equal(ba.status, COMPARE_STATUS.OK);
+    assert.deepEqual([ba.network.shared_m, ba.network.only_a_m, ba.network.only_b_m, ba.network.union_m], [n.shared_m, n.only_b_m, n.only_a_m, n.union_m], `pair ${k}: symmetry`);
+    assert.deepEqual(ba.between, ab.between, `pair ${k}: A→B = B→A`);
+    assert.equal(ba.differences.reached_length_b_minus_a_m, -ab.differences.reached_length_b_minus_a_m);
+    assert.ok(ab.between.network_m === null || ab.between.network_m + 1e-6 >= ab.between.straight_m, `pair ${k}: network >= straight line`);
+    const c = ab.facilities.counts;
+    assert.equal(c.by_network_a, sa.facilities_by_network);
+    assert.equal(c.by_network_b, sb.facilities_by_network);
+    assert.deepEqual([ba.facilities.counts.only_a, ba.facilities.counts.only_b], [c.only_b, c.only_a]);
+    // On the first pairs, the engine results themselves: consistent pieces, same comparison.
+    if (crossChecked < 10) {
+      const ra = reachFrom(ctx, pa.lon, pa.lat, maxM);
+      const rb = reachFrom(ctx, pb.lon, pb.lat, maxM);
+      assert.ok(reachedIntervals(realGraph, ra) && reachedIntervals(realGraph, rb), `pair ${k}: intervals`);
+      const direct = compareReachResults(realGraph, ra, rb);
+      assert.deepEqual(direct.network, n);
+      assert.deepEqual(direct.facilities.counts, c);
+      crossChecked += 1;
+    }
+  }
+  const stat = (list) => {
+    const s = [...list].sort((p, q) => p - q);
+    const at = (q) => s[Math.min(s.length - 1, Math.floor(q * s.length))];
+    return `median ${at(0.5).toFixed(1)} ms · p95 ${at(0.95).toFixed(1)} ms · max ${s[s.length - 1].toFixed(1)} ms`;
+  };
+  t.diagnostic(`pairs ${REAL_PAIRS} via compareReachFrom · compared ${ok} · abstentions ${JSON.stringify(reasons)} · engine results cross-checked ${crossChecked}`);
+  t.diagnostic(`Node ${process.version}, this machine only: compareReachFrom (two reaches + comparison) ${stat(entryMs)}`);
+  assert.equal(reasons[ABSTAIN_REASON.ENGINE_CONTRACT_MISMATCH], undefined);
+  // Only origins that the engine itself does not evaluate may abstain (portals with no segment within 30 m).
+  assert.deepEqual(Object.keys(reasons).filter((r) => r !== ABSTAIN_REASON.ORIGIN_A && r !== ABSTAIN_REASON.ORIGIN_B), []);
+  assert.ok(ok >= REAL_PAIRS * 0.9, `only ${ok} of ${REAL_PAIRS} pairs compared`);
+  assert.equal(crossChecked, 10);
 });

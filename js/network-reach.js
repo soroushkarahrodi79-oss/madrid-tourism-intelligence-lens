@@ -253,8 +253,11 @@ function insideCircle(ax, ay, bx, by, cx, cy, r) {
 }
 
 // Reach from a metric point. `pieces` are the reachable parts of segments, as
-// [x1, y1, x2, y2] in EPSG:25830: a partly reachable segment is cut where the
-// budget ends. No polygon is built: nothing is claimed about the land between.
+// [x1, y1, x2, y2, edge, lo, hi]: the cut in EPSG:25830, then the graph segment
+// it lies on and the reached interval along that segment (0..1 from ea to eb).
+// A partly reachable segment is cut where the budget ends. The last three values
+// only label the cut (network-compare.js intersects two origins with them); they
+// change no distance. No polygon is built: nothing is claimed about the land between.
 export function computeReach(graph, facilities, px, py, maxM) {
   const hit = snap(graph, px, py);
   if (!hit) return { status: STATUS.NOT_SNAPPED };
@@ -281,7 +284,7 @@ export function computeReach(graph, facilities, px, py, maxM) {
     let [lo, hi] = spans[0];
     const emit = () => {
       reached += (hi - lo) * L;
-      pieces.push([x[a] + (x[b] - x[a]) * lo, y[a] + (y[b] - y[a]) * lo, x[a] + (x[b] - x[a]) * hi, y[a] + (y[b] - y[a]) * hi]);
+      pieces.push([x[a] + (x[b] - x[a]) * lo, y[a] + (y[b] - y[a]) * lo, x[a] + (x[b] - x[a]) * hi, y[a] + (y[b] - y[a]) * hi, e, lo, hi]);
     };
     for (const [from, to] of spans.slice(1)) {
       if (from <= hi) hi = Math.max(hi, to);
