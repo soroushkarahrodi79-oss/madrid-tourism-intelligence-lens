@@ -1,7 +1,7 @@
 // Level 2B — network reach from a point. PURE: no DOM, no Leaflet, no fetch, no
 // clock. Runs in the browser and under node. docs/NETWORK_REACH_V1.md.
 //
-// Same rules as the offline measure (research/network_accessibility_pilot): the
+// Same rules as the offline measure behind Network Evidence: the
 // unsimplified walking graph in EPSG:25830, projection snapping onto the nearest
 // segment within 30 m, snap connectors counted as walking distance at both ends,
 // main connected component only, inclusive thresholds on millimetre values.
