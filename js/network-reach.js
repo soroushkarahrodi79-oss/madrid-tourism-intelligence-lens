@@ -328,6 +328,100 @@ export function computeReach(graph, facilities, px, py, maxM) {
   };
 }
 
+// ---------------------------------------------------------------- snap sensitivity
+// Every segment of the main component within the snap radius, as the hit that
+// snap() would return if that segment were the nearest one. Sorted by offset, then
+// segment index, so the first one is exactly snap()'s choice.
+export function snapCandidates(graph, px, py, radius = SNAP_RADIUS_M) {
+  const { x, y, ea, eb, grid } = graph;
+  const reach = Math.ceil(radius / CELL_M);
+  const ci = Math.floor(px / CELL_M);
+  const cj = Math.floor(py / CELL_M);
+  const seen = new Set();
+  const out = [];
+  for (let i = ci - reach; i <= ci + reach; i += 1) {
+    for (let j = cj - reach; j <= cj + reach; j += 1) {
+      for (const e of grid.get(`${i},${j}`) || []) {
+        if (seen.has(e)) continue;
+        seen.add(e);
+        const ax = x[ea[e]];
+        const ay = y[ea[e]];
+        const dx = x[eb[e]] - ax;
+        const dy = y[eb[e]] - ay;
+        const d2 = dx * dx + dy * dy;
+        const t = d2 ? Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / d2)) : 0;
+        const sx = ax + t * dx;
+        const sy = ay + t * dy;
+        const offset = Math.hypot(sx - px, sy - py);
+        if (offset <= radius) out.push({ edge: e, t, x: sx, y: sy, offset });
+      }
+    }
+  }
+  return out.sort((p, q) => p.offset - q.offset || p.edge - q.edge);
+}
+
+// Network distance from an origin hit to every facility, with the same formula as
+// computeReach (connector at both ends; same-segment shortcut). null = beyond
+// SEARCH_LIMIT_M or facility not evaluable.
+function facilityDistances(graph, facilities, hit) {
+  const { ea, eb, len } = graph;
+  const dist = dijkstra(graph, hit, SEARCH_LIMIT_M);
+  return facilities.map((f) => {
+    if (!f.hit) return null;
+    const { edge, t, offset } = f.hit;
+    let d = Math.min(dist[ea[edge]] + t * len[edge], dist[eb[edge]] + (1 - t) * len[edge]);
+    if (edge === hit.edge) d = Math.min(d, hit.offset + Math.abs(t - hit.t) * len[edge]);
+    d += offset;
+    return d <= SEARCH_LIMIT_M ? mm(d) : null;
+  });
+}
+
+const range = (values) => {
+  const known = values.filter((v) => v !== null);
+  return {
+    min_m: known.length ? Math.min(...known) : null,
+    // null when some candidate leaves the value beyond SEARCH_LIMIT_M ("more than").
+    max_m: known.length === values.length ? Math.max(...values) : null,
+  };
+};
+
+// Snap sensitivity of a reach result (docs/NETWORK_REACH_V1.md §5). The engine
+// attaches the origin to the nearest segment only; here the same distances are
+// recomputed as if the origin were attached to each other segment of the main
+// component within the snap radius (optionally only those whose offset is within
+// `toleranceM` of the nearest). Returns the engine's value and the [min, max]
+// across candidates. It never changes computeReach: the first candidate IS the
+// engine's snap, so `value` equals what computeReach reports. Abstains exactly
+// where the engine abstains; facility snaps are held fixed.
+export function snapSensitivity(graph, facilities, px, py, maxM, { radius = SNAP_RADIUS_M, toleranceM = Infinity } = {}) {
+  const hit = snap(graph, px, py, radius);
+  if (!hit) return { status: STATUS.NOT_SNAPPED };
+  if (graph.component[graph.ea[hit.edge]] !== graph.main) return { status: STATUS.DISCONNECTED };
+  const all = snapCandidates(graph, px, py, radius);
+  const main = all.filter((c) => graph.component[graph.ea[c.edge]] === graph.main);
+  const used = main.filter((c) => c.offset <= hit.offset + toleranceM);
+  const perCandidate = used.map((c) => facilityDistances(graph, facilities, c));
+  const nearestOf = (row) => { const known = row.filter((d) => d !== null); return known.length ? Math.min(...known) : null; };
+  const countOf = (row) => row.filter((d) => d !== null && d <= maxM).length;
+  const nearest = perCandidate.map(nearestOf);
+  const counts = perCandidate.map(countOf);
+  const nearestRange = range(nearest);
+  return {
+    status: STATUS.OK,
+    max_m: maxM,
+    candidates: used.length,
+    candidates_disconnected: all.length - main.length,
+    offset_m: { engine: mm(hit.offset), max: mm(Math.max(...used.map((c) => c.offset))) },
+    nearest_facility: {
+      value_m: nearest[0],
+      ...nearestRange,
+      band_m: nearestRange.min_m !== null && nearestRange.max_m !== null ? mm(nearestRange.max_m - nearestRange.min_m) : null,
+    },
+    facilities_by_network: { value: counts[0], min: Math.min(...counts), max: Math.max(...counts) },
+    facilities: facilities.map((f, i) => ({ id: f.id, value_m: perCandidate[0][i], ...range(perCandidate.map((row) => row[i])) })),
+  };
+}
+
 // The covered entry point: abstains outside the barrio or the distance range.
 // Coordinates are rounded to 7 decimals first, so an exported query reproduces.
 export function reachFrom({ graph, facilities, area }, lon, lat, maxM) {
