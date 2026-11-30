@@ -88,6 +88,34 @@ Una instalación sin tramo a 30 m es `NOT_EVALUABLE`, nunca «no alcanzable».
 
 Mover el punto menos de un metro puede cambiar el tramo de enganche: al repetir la comparación con coordenadas redondeadas a 6 decimales (~0,1 m), un portal cambió de estado y una distancia varió 48 m. Un resultado es el de **ese** punto exacto.
 
+#### Banda de sensibilidad del enganche
+
+`snapCandidates` y `snapSensitivity` (en `js/network-reach.js`, funciones puras, probadas en `tests/network_reach_sensitivity.test.mjs`) recalculan las distancias como si el origen se hubiera enganchado a cada tramo candidato dentro del radio, y devuelven el valor del motor junto con el mínimo y el máximo. No tocan `computeReach`: el primer candidato **es** el enganche del motor, así que la cifra publicada siempre queda dentro de la banda. El parámetro `toleranceM` limita los candidatos a los que están a menos de esa distancia extra del más cercano. Las instalaciones conservan su propio enganche; solo se mueve el del origen. Se abstiene donde se abstiene el motor.
+
+Medido sobre los 2651 portales de San Isidro del piloto, con el grafo publicado (2636 con cifra; banda = diferencia entre el máximo y el mínimo de la distancia por red a la instalación más cercana):
+
+| Tolerancia | Candidatos (mediana / máx) | Banda mediana | p95 | Banda > 5 m | Banda > 50 m |
+|---|---|---|---|---|---|
+| 1 m | 1 / 5 | 0 m | 2,3 m | 2,2 % | 0,3 % |
+| 5 m | 1 / 15 | 0 m | 42,6 m | 21,6 % | 4,6 % |
+| 30 m (radio completo) | 4 / 61 | 23 m | 150,2 m | 76,5 % | 27,1 % |
+
+Lectura: la banda con el **radio completo de 30 m es una cota pesimista**, porque trata como igual de plausible cualquier tramo a 30 m, incluida la calle del otro lado de la manzana. La inestabilidad real documentada arriba es un **empate de enganche**, y la recoge la tolerancia pequeña. Con tolerancia 1 m, el recuento de instalaciones dentro de 500 m cambia en el 0,23 % de los portales y la más cercana cruza el umbral en 1 de 2636.
+
+#### Decisión de presentación (propietario, 30-nov-2026)
+
+Umbral elegido: **banda > 5 m, medida con tolerancia de enganche de 1 m**. En el código, `SENSITIVITY_TOLERANCE_M` y `SENSITIVITY_REPORT_THRESHOLD_M`; `reachBand()` aplica esa lectura y devuelve `report: true` cuando merece decirse. Sobre los 2636 portales con cifra, avisaría en **57 (2,16 %)**, con una banda máxima de 166,8 m. El radio completo de 30 m avisaría en el 76,5 %, y por eso no se usa para el aviso.
+
+La interfaz se ejecuta en otro hilo, con estas reglas:
+
+1. **La cifra principal no cambia:** sigue siendo la del enganche más cercano, la que verifican el dossier y la prueba de población.
+2. Se muestra siempre el enganche en metros (`snap_offset_m`), que hoy se calcula y no se ve.
+3. El aviso de banda aparece solo cuando `reachBand()` lo indica, en una línea junto a la distancia.
+4. Si el extremo superior cae más allá del límite de búsqueda se dice «más de 1500 m»; nunca se inventa.
+5. La banda **no** se dibuja en el mapa: ni segundo círculo ni tramos alternativos, para no sugerir un área de alcance.
+6. En la tarjeta se enlaza la cifra ya medida del piloto (465 de 2636 portales dentro de 500 m en línea recta y fuera por red, `research/network_accessibility_pilot/RESULTS.md`). No se construye ningún índice compuesto de accesibilidad.
+7. Si algún día se reactiva la exportación, la banda y la tolerancia usada van en el dossier.
+
 ## 6. Exportación
 
 `network-reach-dossier/1`: consulta (lon, lat a 7 decimales, distancia), resumen, instalaciones dentro de la distancia en recta o por red, huellas SHA-256 de ambos archivos, estado y DOI de OSM, fuente municipal, método y límites. No incluye geometría de la red. `verifyReachDossier` lo recalcula con los mismos archivos.
