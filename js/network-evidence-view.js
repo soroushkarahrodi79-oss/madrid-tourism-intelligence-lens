@@ -6,8 +6,8 @@ import {
   aggregateFromArtifact, buildAggregateDossier, buildNetworkDossier, compareAggregates, describePortal, dossierFileName, gapShareClass,
   MUNICIPAL_THRESHOLD_M, portalsInClass, validateSummary,
   summarize, THRESHOLDS_M, validateArtifact, readNetworkEvidence, verifyAggregateDossier,
-} from "./network-evidence.js?v=20261130-reach-v1";
-import { createFloatingPanel } from "./floating-panel.js?v=20261130-reach-v1";
+} from "./network-evidence.js?v=20261130-reach-v2";
+import { createFloatingPanel } from "./floating-panel.js?v=20261130-reach-v2";
 
 // Positions in `publicLimits`, so a command answer can quote the card's own sentences.
 const LIMIT = Object.freeze({ UNIT_AND_DESTINATIONS: 0, NETWORK: 1, ROBUST: 2, BARRIER_CAUSE: 4, CONTRAST_BARRIOS: 5 });

@@ -1,4 +1,4 @@
-"""Prepare (do NOT publish) the ODbL distribution package of the Network Reach graph.
+"""Prepare the ODbL distribution package of the Network Reach graph.
 
 Reads the local build (data/network/local/reach/, scripts/build_network_reach_graph.py),
 verifies it against its manifest, checks that the network file holds nothing but
@@ -10,9 +10,12 @@ the OSM-derived graph, and writes a local, git-ignored package:
     network/    graph .json and deterministic .json.gz, LICENSE.md, README.md, metadata.json   (ODbL 1.0)
     municipal/  facilities .json, README.md                                                    (CC BY 4.0)
 
-Nothing is uploaded or deposited.
+With --publish (owner decision of 2026-11-30, option A, docs/NETWORK_REACH_V1.md §7)
+the same two databases are written to the TRACKED data/network/reach/ (without the
+.gz copy) together with the public manifest the application reads. Nothing is
+uploaded or deposited anywhere else.
 
-Usage: py -3.14 scripts/prepare_network_reach_odbl_package.py
+Usage: py -3.14 scripts/prepare_network_reach_odbl_package.py [--publish]
 """
 
 from __future__ import annotations
@@ -32,7 +35,11 @@ GRAPH_KEYS = frozenset({
     "licence", "licence_uri", "contents_licence_uri", "attribution",
 })
 OSM_KEYS = frozenset({"state_date", "extract_sha256", "archive_doi", "attic_query", "filter_rule"})
-TOOLS = "Python 3.14.5, pyproj 3.7.2 (PROJ 9.5.1), shapely 2.1.2"
+# Environments in which a rebuild from the Zenodo extract was checked byte-identical.
+TOOLS = ("Python 3.14.5, pyproj 3.7.2 (PROJ 9.5.1), shapely 2.1.2 (2026-11-30); "
+         "Python 3.9.6, pyproj 3.6.1 (PROJ 9.3.0), shapely 2.0.7 (2026-11-30)")
+PUBLIC_DIR = REPO / "data" / "network" / "reach"
+PUBLIC_PREFIX = "data/network/reach"
 
 
 def sha256(data: bytes) -> str:
@@ -107,7 +114,7 @@ def municipal_readme(facilities: dict, digest: str) -> str:
 **Separate database. Not part of the ODbL network file.**
 
 Source: Ayuntamiento de Madrid, dataset {source['dataset']} (datos.madrid.es),
-retrieved {source.get('retrieved_at')}, source SHA-256 `{source.get('sha256')}`.
+retrieved {source.get('retrieved_at') or 'date not recorded'}, source SHA-256 `{source.get('sha256')}`.
 Licence: Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/
 
 > {facilities['attribution']}
@@ -131,7 +138,7 @@ Contents License: https://opendatacommons.org/licenses/dbcl/1-0/
 OpenStreetMap copyright and licence: https://www.openstreetmap.org/copyright
 """
 
-ROOT_README = """# Network Reach - distribution package (PREPARED, NOT PUBLISHED)
+ROOT_README = """# Network Reach - distribution package
 
 Two independent databases that are never merged into one file:
 
@@ -141,13 +148,43 @@ Two independent databases that are never merged into one file:
 | `municipal/` | sports facility access points from Madrid open data | CC BY 4.0 |
 
 The application joins them in the user's browser at run time. Verify with `sha256sum -c SHA256SUMS`.
-Publication needs the project owner's explicit decision (docs/NETWORK_REACH_V1.md).
+Keeping the two files apart is a design choice, not a legal guarantee: no legal review
+has certified this reading of the licences (docs/NETWORK_REACH_V1.md, section 7).
 """
+
+
+def public_manifest(build: dict, files: dict) -> dict:
+    """Pure: the manifest the application reads on a public host (paths into data/network/reach/)."""
+    area = build["areas"][0]
+
+    def entry(name: str) -> dict:
+        data = files[name]
+        return {"path": f"{PUBLIC_PREFIX}/{name}", "sha256": sha256(data), "bytes": len(data)}
+
+    return {
+        "schema": "network-reach-manifest/1",
+        "publication_status": "PUBLIC",
+        "export": "DISABLED",
+        "export_reason": "The legal status of a per-point dossier joining municipal records with OSM-derived distances is unresolved (docs/OSMF_LWG_CONSULTATION_DRAFT.md, question 4b).",
+        "areas": [{
+            "id": area["id"], "name": area["name"], "max_reach_m": area["max_reach_m"],
+            "graph": {**entry("network/barrio-113-graph.json"), "licence": "ODbL-1.0"},
+            "facilities": {**entry("municipal/barrio-113-facilities.json"), "licence": "CC-BY-4.0"},
+        }],
+        "documents": {
+            "package": f"{PUBLIC_PREFIX}/README.md",
+            "network_licence": f"{PUBLIC_PREFIX}/network/LICENSE.md",
+            "network_readme": f"{PUBLIC_PREFIX}/network/README.md",
+            "municipal_readme": f"{PUBLIC_PREFIX}/municipal/README.md",
+            "checksums": f"{PUBLIC_PREFIX}/SHA256SUMS",
+        },
+    }
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=pathlib.Path, default=BUILD)
+    parser.add_argument("--publish", action="store_true", help="write to the tracked data/network/reach/ with the public manifest")
     args = parser.parse_args(argv)
     manifest = json.loads((args.build / "manifest.json").read_text(encoding="utf-8"))
     area = manifest["areas"][0]
@@ -161,9 +198,9 @@ def main(argv=None) -> int:
     check_network_only(graph)
     facilities = json.loads(raw["facilities"])
 
-    out = REPO / "data" / "network" / "local" / f"odbl-reach-{graph['version']}"
+    out = PUBLIC_DIR if args.publish else REPO / "data" / "network" / "local" / f"odbl-reach-{graph['version']}"
     metadata = {
-        "title": graph["title"], "version": graph["version"], "publication_status": "PREPARED_NOT_PUBLISHED",
+        "title": graph["title"], "version": graph["version"], "publication_status": "PUBLIC" if args.publish else "PREPARED_NOT_PUBLISHED",
         "licence": "ODbL-1.0", "contents_licence": "DbCL-1.0", "attribution": graph["attribution"],
         "osm": graph["osm"], "crs": graph["crs"], "nodes": len(graph["nodes"]) // 2, "segments": len(graph["edges"]) // 2,
         "file": "barrio-113-graph.json", "bytes": len(raw["graph"]), "sha256": sha256(raw["graph"]), "built_with": TOOLS,
@@ -175,18 +212,21 @@ def main(argv=None) -> int:
     files = {
         "README.md": text(ROOT_README),
         "network/barrio-113-graph.json": raw["graph"],
-        "network/barrio-113-graph.json.gz": gzip.compress(raw["graph"], compresslevel=9, mtime=0),
         "network/LICENSE.md": text(LICENSE_NOTICE),
         "network/README.md": text(network_readme(graph, area["graph"])),
         "network/metadata.json": text(json.dumps(metadata, ensure_ascii=False, indent=2, sort_keys=True) + "\n"),
         "municipal/barrio-113-facilities.json": raw["facilities"],
         "municipal/README.md": text(municipal_readme(facilities, sha256(raw["facilities"]))),
     }
+    if not args.publish:
+        files["network/barrio-113-graph.json.gz"] = gzip.compress(raw["graph"], compresslevel=9, mtime=0)
     for name, data in files.items():
         target = out / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (out / "SHA256SUMS").write_bytes(text("".join(f"{sha256(data)}  {name}\n" for name, data in sorted(files.items()))))
+    if args.publish:
+        (out / "manifest.json").write_bytes(text(json.dumps(public_manifest(manifest, files), ensure_ascii=False, indent=2, sort_keys=True) + "\n"))
     for name, data in sorted(files.items()):
         print(f"{len(data):>9}  {name}")
     print(f"package: {out}")
