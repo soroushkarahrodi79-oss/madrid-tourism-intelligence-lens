@@ -452,9 +452,15 @@ function main(argv) {
   if (options.report) {
     fs.writeFileSync(path.resolve(REPO_ROOT, options.report), report);
     console.log(`[refresh] report written to ${options.report}`);
-  } else {
-    console.log(`\n${report}`);
   }
+  // The report always reaches the log too, and on failure it goes to stderr.
+  // The first real run (2026-11-30) showed why: the report held the only copy
+  // of the builder's error, the workflow had put it in the run summary alone,
+  // and the run log — the one place a failure is read from — said nothing but
+  // "builder exited 1". A diagnosis that lives in exactly one place that the
+  // caller may not print is not a diagnosis.
+  if (failed) console.error(`\n${report}`);
+  else if (!options.report) console.log(`\n${report}`);
 
   return failed ? 1 : 0;
 }

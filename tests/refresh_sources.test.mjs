@@ -174,3 +174,11 @@ test("the pull-request body carries the project's attribution line and the publi
   assert.match(workflow, /claude-projects-attribution/);
   assert.ok(workflow.includes("despliega a GitHub Pages"), "the body must say that merging publishes");
 });
+
+test("a failing run prints the report to the log, not only to a file", () => {
+  // Regression from the first real run (2026-11-30): the workflow passed
+  // --report, the report went to the run summary alone, and the run log said
+  // only "builder exited 1". The reason a source failed must be readable from
+  // the log of the run that failed.
+  assert.match(orchestrator, /if \(failed\) console\.error\(`\\n\$\{report\}`\);/);
+});
