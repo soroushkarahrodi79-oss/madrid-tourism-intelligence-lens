@@ -18,6 +18,18 @@ No es un tiempo de viaje, una ruta verificada ni una medida de personas. No hay 
 py -3.14 scripts/build_network_reach_graph.py --cache <repo con caché de Fase 1B>/data/network/local/cache/area-113
 ```
 
+Solo el grafo, desde el depósito público, sin ningún dato municipal:
+
+```powershell
+py -3.14 scripts/build_network_reach_graph.py --extract osm_highway_extract.json
+```
+
+Paquete de distribución (local, no publicado):
+
+```powershell
+py -3.14 scripts/prepare_network_reach_odbl_package.py
+```
+
 Servir el repositorio en `localhost` y abrir con `?networkReach=1`. Interruptor en «Evidencia de investigación».
 
 ## 3. Arquitectura y por qué
@@ -80,12 +92,33 @@ No es asesoramiento jurídico.
 | Mapa dibujado y capturas | *Produced Work* | Con atribución visible |
 | Dossier de un punto | **Incierto:** une instalaciones municipales con distancias derivadas de OSM para un punto | Generado en local; `LOCAL_ONLY` |
 
-**Para publicar la función** hace falta decidir:
+### 7.1 Paquete de distribución preparado (versión 1.0.0, no publicado)
 
-1. Publicar el grafo como archivo separado bajo ODbL 1.0 (con su licencia, atribución y, preferiblemente, depósito versionado) dentro de un repositorio con código MIT. Es la pregunta 3 de la consulta al LWG de la OSMF (`OSMF_LWG_CONSULTATION_DRAFT.md`), **redactada y no enviada**.
-2. Qué estado tiene un dossier de un solo punto (pregunta 4 de la misma consulta).
+`data/network/local/odbl-reach-1.0.0/` (ignorado por Git), generado por `scripts/prepare_network_reach_odbl_package.py`:
 
-El grafo no contiene registros municipales, por lo que la duda de combinación con CC BY 4.0 (pregunta 5) no afecta al archivo de red.
+- `network/`: `barrio-113-graph.json` (1.819.817 B, SHA-256 `d348c376aa0183ccf863d2bb45b752cdcdf62e401eca1dbb987e55c58ef2600c`), su `.gz` determinista, `LICENSE.md` (ODbL 1.0 + DbCL 1.0), `README.md` (procedencia, estado histórico, método, reconstrucción, límites) y `metadata.json`.
+- `municipal/`: `barrio-113-facilities.json` y su `README.md` (CC BY 4.0, con los cambios realizados).
+- `README.md` y `SHA256SUMS`.
+
+El script se niega a empaquetar un archivo de red con cualquier campo que no sea del grafo.
+
+**Reconstrucción verificada (30-nov-2026):** descargado `osm_highway_extract.json.gz` del registro `10.5281/zenodo.24288645` (MD5 igual al declarado; SHA-256 descomprimido `74416526…`), el constructor produjo un grafo **byte a byte idéntico**, sin caché municipal. Python 3.14.5, pyproj 3.7.2 (PROJ 9.5.1), shapely 2.1.2; otra versión de PROJ podría cambiar la huella sin cambiar la red de forma apreciable.
+
+### 7.2 ¿Hace falta otro depósito en Zenodo? No, por ahora
+
+- La fuente ya está depositada (DOI) y el método es código público y determinista.
+- Si la aplicación sirve el propio archivo con su aviso, la base derivada queda ofrecida a quien la usa (ODbL 4.4 y 4.6).
+- Un depósito nuevo duplicaría lo anterior. Solo se justificaría si el grafo va a citarse como conjunto de datos de investigación, o si deja de servirse y siguen circulando resultados derivados.
+
+Es una lectura del proyecto, no asesoramiento jurídico.
+
+### 7.3 Pendiente antes de publicar
+
+1. **Decisión del propietario** de distribuir el grafo bajo ODbL 1.0 en un repositorio con código MIT (consulta al LWG, preguntas 3a–3c; `OSMF_LWG_CONSULTATION_DRAFT.md`, **no enviada**).
+2. **Dossier dinámico:** estado incierto (pregunta 4b). Puede publicarse la función con la exportación desactivada.
+3. **Activación en código**, no hecha: mover el grafo y las instalaciones a una ruta pública con sus avisos, enlazar la licencia y la descarga desde la interfaz, cambiar la puerta de acceso local y adaptar la guarda que hoy prohíbe rastrear estos archivos.
+
+El grafo no contiene registros municipales, así que la duda de combinación con CC BY 4.0 (pregunta 5) no afecta al archivo de red.
 
 ## 8. Fuera de alcance
 
