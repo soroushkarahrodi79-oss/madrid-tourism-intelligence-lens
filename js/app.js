@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261130-ne-command-v1";
-const AREA_PROFILE_MODULE_VERSION = "20261130-ne-command-v1";
-const REGISTRY_ASSET_VERSION = "20261130-ne-command-v1";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261130-reach-v1";
+const AREA_PROFILE_MODULE_VERSION = "20261130-reach-v1";
+const REGISTRY_ASSET_VERSION = "20261130-reach-v1";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -3042,7 +3042,7 @@ const NETWORK_EVIDENCE_QUERY = new URLSearchParams(window.location.search).get("
 const NETWORK_EVIDENCE_STAGING = isLoopbackOrPrivateLanHost(window.location.hostname) && (NETWORK_EVIDENCE_QUERY === "1" || NETWORK_EVIDENCE_QUERY === "public");
 const NETWORK_EVIDENCE_ENABLED = NETWORK_EVIDENCE_PUBLIC_ACTIVATED || NETWORK_EVIDENCE_STAGING;
 const NETWORK_EVIDENCE_MODE = NETWORK_EVIDENCE_STAGING && NETWORK_EVIDENCE_QUERY === "1" ? "local" : "public";
-const NETWORK_EVIDENCE_MODULE_VERSION = "20261130-ne-command-v1";
+const NETWORK_EVIDENCE_MODULE_VERSION = "20261130-reach-v1";
 // Keep the staging flag in the ADDRESS BAR across K11's canonical rewrites so a
 // reload stays in the same staging session. Only for local staging (never on a
 // public host); the copied share link never carries it.
@@ -3051,6 +3051,24 @@ function networkEvidenceKeepFlag(url) {
   const next = new URL(url);
   next.searchParams.set("networkEvidence", NETWORK_EVIDENCE_QUERY);
   return next.href;
+}
+// NETWORK REACH (Level 2B, docs/NETWORK_REACH_V1.md): LOCAL ONLY. Loopback / private-LAN
+// host AND ?networkReach=1; the OSM-derived graph it reads is git-ignored and never
+// deployed (its distribution awaits a licence decision).
+const NETWORK_REACH_STAGING = isLoopbackOrPrivateLanHost(window.location.hostname) && new URLSearchParams(window.location.search).get("networkReach") === "1";
+function networkReachKeepFlag(url) {
+  if (!NETWORK_REACH_STAGING) return url;
+  const next = new URL(url);
+  next.searchParams.set("networkReach", "1");
+  return next.href;
+}
+if (NETWORK_REACH_STAGING) {
+  import(moduleUrl("network-reach-view.js", "20261130-reach-v1")).then((module) => {
+    window.__NETWORK_REACH__ = module.mountNetworkReach({
+      map, L, clampPosition: histClampPos, isDesktop: histDesktop, getDeploymentCommit: histDeploymentCommit,
+      onActivate: () => window.__NETWORK_EVIDENCE__?.setOn(false),
+    });
+  }).catch((error) => console.error("network reach failed to load", error));
 }
 // The view's command surface (Level 2A), once mounted; Spatial Command reads and drives
 // the panel only through it.
@@ -10522,7 +10540,7 @@ function k11ScheduleUrlCommit() {
 function k11CommitUrlState() {
   if (k11.suppress) return;
   try {
-    const url = networkEvidenceKeepFlag(buildShareUrl(window.location.href, k11CurrentState()));
+    const url = networkReachKeepFlag(networkEvidenceKeepFlag(buildShareUrl(window.location.href, k11CurrentState())));
     // An unchanged URL is not written. Chromium treats every replaceState as a
     // same-document navigation, and one landing while a Back traversal is still
     // pending cancels it — so a redundant write after load (e.g. on a refreshed
@@ -10561,7 +10579,7 @@ async function k11CopyShareLink() {
     return false;
   }
   const url = buildShareUrl(window.location.href, linkState);
-  try { window.history.replaceState(window.history.state, "", networkEvidenceKeepFlag(url)); } catch (error) { /* non-fatal */ }
+  try { window.history.replaceState(window.history.state, "", networkReachKeepFlag(networkEvidenceKeepFlag(url))); } catch (error) { /* non-fatal */ }
   let ok = false;
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(url); ok = true; }
