@@ -4,10 +4,10 @@
 //
 // It does not compute reach. Each origin goes through js/network-reach.js
 // (reachFrom / computeReach, its Dijkstra, its snapping, its abstentions); this
-// module only sets the two results side by side. The one thing it re-derives is
-// which part of each segment was reached, because the engine's `pieces` carry no
-// segment index. That re-derivation is checked against the engine's own pieces
-// and total on every call: any disagreement abstains, it never reports figures.
+// module only sets the two results side by side. Which part of each segment was
+// reached is read from the engine's `pieces`, which carry the segment index; they
+// are checked against the engine contract and total on every call: any
+// disagreement abstains, it never reports figures.
 //
 // Nothing here says which origin is better. A longer reachable network is a
 // description of the mapped network, not a measure of urban quality.
@@ -34,54 +34,53 @@ const mm = (v) => Math.round(v * 1000) / 1000;
 const pct = (num, den) => (den > 0 ? Math.round((num / den) * 1000) / 10 : null);
 
 // ---------------------------------------------------------------- reached intervals
-// Per segment, the reached parameter intervals [lo, hi] (0..1 along a→b). Same
-// arithmetic and order as computeReach in network-reach.js, so the pieces it
-// rebuilds must equal the engine's pieces exactly; reachedIntervals() checks that.
-function rebuild(graph, result) {
-  const { x, y, ea, eb, len } = graph;
-  const dist = result.distances;
-  const hit = result.snap;
-  const maxM = result.summary.max_m;
-  const budget = maxM - hit.offset;
-  const byEdge = new Map();
-  const pieces = [];
-  let reached = 0;
-  for (let e = 0; e < graph.m; e += 1) {
-    const a = ea[e];
-    const b = eb[e];
-    const L = len[e];
-    if (!L || graph.component[a] !== graph.main) continue;
-    const spans = [];
-    if (maxM - dist[a] > 0) spans.push([0, Math.min(1, (maxM - dist[a]) / L)]);
-    if (maxM - dist[b] > 0) spans.push([Math.max(0, 1 - (maxM - dist[b]) / L), 1]);
-    if (e === hit.edge && budget > 0) spans.push([Math.max(0, hit.t - budget / L), Math.min(1, hit.t + budget / L)]);
-    if (!spans.length) continue;
-    spans.sort((p, q) => p[0] - q[0]);
-    const merged = [];
-    let [lo, hi] = spans[0];
-    const emit = () => {
-      merged.push([lo, hi]);
-      reached += (hi - lo) * L;
-      pieces.push([x[a] + (x[b] - x[a]) * lo, y[a] + (y[b] - y[a]) * lo, x[a] + (x[b] - x[a]) * hi, y[a] + (y[b] - y[a]) * hi]);
-    };
-    for (const [from, to] of spans.slice(1)) {
-      if (from <= hi) hi = Math.max(hi, to);
-      else { emit(); lo = from; hi = to; }
-    }
-    emit();
-    byEdge.set(e, merged);
-  }
-  return { byEdge, pieces, reached };
+// Per segment, the reached parameter intervals [lo, hi] (0..1 along a→b), read
+// from the engine's own pieces: each piece carries the index of the segment it
+// lies on (computeReach in network-reach.js). Nothing is recomputed here; the
+// pieces are only checked to be what the engine contract says they are.
+const ON_SEGMENT_M = 1e-6;
+const ON_SEGMENT_T = 1e-9;
+
+// Parameter of a point known to lie on segment e, along its longer axis.
+function along(graph, e, px, py) {
+  const { x, y, ea, eb } = graph;
+  const dx = x[eb[e]] - x[ea[e]];
+  const dy = y[eb[e]] - y[ea[e]];
+  return Math.abs(dx) >= Math.abs(dy) ? (px - x[ea[e]]) / dx : (py - y[ea[e]]) / dy;
 }
 
-// Returns the per-segment intervals, or null when they do not reproduce the
-// engine's own output (the engine changed, or the result was altered).
+// Returns the per-segment intervals, or null when the pieces break the engine
+// contract: no segment index, a piece off its segment or outside it, pieces of a
+// segment out of order or overlapping, or a total that differs from the summary.
 export function reachedIntervals(graph, result) {
-  if (!result || result.status !== STATUS.OK || !result.distances || !result.snap || !Array.isArray(result.pieces)) return null;
-  const { byEdge, pieces, reached } = rebuild(graph, result);
-  if (pieces.length !== result.pieces.length) return null;
-  for (let i = 0; i < pieces.length; i += 1) {
-    for (let k = 0; k < 4; k += 1) if (Math.abs(pieces[i][k] - result.pieces[i][k]) > 1e-6) return null;
+  if (!result || result.status !== STATUS.OK || !result.summary || !result.distances || !result.snap || !Array.isArray(result.pieces)) return null;
+  const { x, y, ea, eb, len } = graph;
+  const byEdge = new Map();
+  let reached = 0;
+  let last = -1;
+  for (const piece of result.pieces) {
+    if (!Array.isArray(piece) || piece.length !== 5) return null;
+    const [x1, y1, x2, y2, e] = piece;
+    if (!Number.isInteger(e) || e < 0 || e >= graph.m || !len[e] || graph.component[ea[e]] !== graph.main) return null;
+    if (e < last) return null;
+    const t1 = along(graph, e, x1, y1);
+    const t2 = along(graph, e, x2, y2);
+    // Float noise only: x[a] + (x[b] - x[a]) * 1 need not be x[b] to the last bit.
+    if (!(t1 >= -ON_SEGMENT_T && t2 <= 1 + ON_SEGMENT_T && t2 > t1)) return null;
+    const lo = Math.max(0, t1);
+    const hi = Math.min(1, t2);
+    const a = ea[e];
+    const b = eb[e];
+    for (const [px, py, t] of [[x1, y1, t1], [x2, y2, t2]]) {
+      if (Math.hypot(px - (x[a] + (x[b] - x[a]) * t), py - (y[a] + (y[b] - y[a]) * t)) > ON_SEGMENT_M) return null;
+    }
+    const list = byEdge.get(e);
+    if (list) {
+      if (lo <= list[list.length - 1][1]) return null;
+      list.push([lo, hi]);
+    } else byEdge.set(e, [[lo, hi]]);
+    reached += (hi - lo) * len[e];
+    last = e;
   }
   if (Math.round(reached) !== result.summary.reached_length_m) return null;
   return byEdge;

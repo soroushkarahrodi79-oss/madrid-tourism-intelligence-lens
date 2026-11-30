@@ -56,7 +56,8 @@ test("known distances: partial segments are cut where the distance ends", () => 
   assert.equal(result.summary.snap_offset_m, 10);
   // 140 m of budget: the whole 100 m street and 40 m up the second one.
   assert.equal(result.summary.reached_length_m, 140);
-  assert.deepEqual(result.pieces.map((p) => p.map((v, i) => Math.round(v - (i % 2 ? Y0 : X0)))), [[0, 0, 100, 0], [100, 0, 100, 40]]);
+  assert.deepEqual(result.pieces.map((p) => p.slice(0, 4).map((v, i) => Math.round(v - (i % 2 ? Y0 : X0)))), [[0, 0, 100, 0], [100, 0, 100, 40]]);
+  assert.deepEqual(result.pieces.map((p) => p[4]), [0, 1], "each piece names the segment it lies on");
   const near = result.facilities.find((f) => f.id === "near");
   assert.equal(near.network_m, 75); // 10 + 60 + 5
   assert.equal(near.class, FACILITY_CLASS.IN_BOTH);

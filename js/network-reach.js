@@ -253,8 +253,10 @@ function insideCircle(ax, ay, bx, by, cx, cy, r) {
 }
 
 // Reach from a metric point. `pieces` are the reachable parts of segments, as
-// [x1, y1, x2, y2] in EPSG:25830: a partly reachable segment is cut where the
-// budget ends. No polygon is built: nothing is claimed about the land between.
+// [x1, y1, x2, y2, edge] in EPSG:25830: a partly reachable segment is cut where the
+// budget ends, and `edge` is the index of the graph segment the piece lies on
+// (pieces of one segment are consecutive, ordered along a→b and disjoint). No
+// polygon is built: nothing is claimed about the land between.
 export function computeReach(graph, facilities, px, py, maxM) {
   const hit = snap(graph, px, py);
   if (!hit) return { status: STATUS.NOT_SNAPPED };
@@ -281,7 +283,7 @@ export function computeReach(graph, facilities, px, py, maxM) {
     let [lo, hi] = spans[0];
     const emit = () => {
       reached += (hi - lo) * L;
-      pieces.push([x[a] + (x[b] - x[a]) * lo, y[a] + (y[b] - y[a]) * lo, x[a] + (x[b] - x[a]) * hi, y[a] + (y[b] - y[a]) * hi]);
+      pieces.push([x[a] + (x[b] - x[a]) * lo, y[a] + (y[b] - y[a]) * lo, x[a] + (x[b] - x[a]) * hi, y[a] + (y[b] - y[a]) * hi, e]);
     };
     for (const [from, to] of spans.slice(1)) {
       if (from <= hi) hi = Math.max(hi, to);
