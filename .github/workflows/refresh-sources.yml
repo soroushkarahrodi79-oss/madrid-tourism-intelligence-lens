@@ -1,0 +1,228 @@
+# Scheduled refresh of the committed source snapshots (T05).
+#
+# WHAT THIS IS: the only automated path from an official publisher to this
+# repository. It re-runs the builders the registry already names, validates the
+# result with the same gate the Pages deployment uses, and opens a DRAFT pull
+# request. It never pushes to main, never merges and never deploys, because in
+# this project a merge to main IS publication.
+#
+# WHY A PULL REQUEST AND NOT A COMMIT: every artifact here ships with an
+# interpretation ceiling and pinned guardrails. A number that moves is a
+# decision, not a deployment detail, so a human reads the diff.
+#
+# ENABLING THE CRON IS A SEPARATE, EXPLICIT ACT. The schedule below is in place
+# but every scheduled run exits immediately unless the repository variable
+# REFRESH_SOURCES_ENABLED is set to "true" (Settings > Secrets and variables >
+# Actions > Variables). Manual runs through "Run workflow" always work. That
+# keeps the owner's authorisation revocable without editing this file.
+#
+# COST AND SUSTAINABILITY: GitHub Actions minutes are free on a public
+# repository, and this workflow is built not to waste them anyway — one run a
+# month, a single ubuntu runner, no browser engines, no matrix, pip restricted
+# to the two libraries the VUT builder needs, a cache keyed on the pinned
+# requirements file, and no pull request at all when the publishers changed
+# nothing (the orchestrator compares with the retrieval clocks removed).
+name: Refresh sources
+
+on:
+  schedule:
+    # 06:10 UTC on day 25 of each month. Day 25 sits after INE publishes the
+    # provisional hotel-occupancy month (its calendar says "around day 23 of
+    # the following month"), and a monthly run also covers the bimonthly VUT
+    # extract and the monthly licence register without polling them.
+    # A fixed odd minute avoids the top-of-hour queue on GitHub's shared
+    # schedulers. GitHub disables scheduled workflows after 60 days without
+    # repository activity; that is a feature here, not a problem.
+    - cron: "10 6 25 * *"
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: "Comma-separated source ids (empty = all refreshable ones)"
+        required: false
+        default: ""
+      dry_run:
+        description: "Build and compare without writing anything or opening a pull request"
+        type: boolean
+        required: false
+        default: false
+
+# One refresh at a time, and never cancel one in flight: a half-finished
+# builder would leave a partially rewritten artifact in the working tree.
+concurrency:
+  group: refresh-sources
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    # A fork inherits this file but must never act as this repository: it would
+    # push a branch and open a pull request in its own copy for no reason.
+    if: >-
+      github.repository == 'soroushkarahrodi79-oss/madrid-tourism-intelligence-lens' &&
+      (github.event_name != 'schedule' || vars.REFRESH_SOURCES_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements-build.txt
+
+      # Only the two libraries the VUT builder needs, and at the versions the
+      # build requirements file pins: the constraints flag keeps the pins in one
+      # place instead of duplicating version numbers into this workflow. The
+      # other two builders are standard library only.
+      - name: Install the pinned build-time geospatial libraries
+        run: python -m pip install -c scripts/requirements-build.txt shapely pyproj
+
+      # The deployment gate verifies the WHOLE deployment, including the seven
+      # sources that are rebuilt at deploy time, so without this step the
+      # validation inside the next one would fail on a bare checkout for
+      # reasons that have nothing to do with the refresh. These are the same
+      # three commands the Pages deploy runs, in the same order, and
+      # tests/refresh_sources.test.mjs pins them to that workflow's build step
+      # so the two cannot drift apart.
+      - name: Build the deploy-time snapshots the validator expects
+        run: |
+          node scripts/build_runtime_poi.mjs
+          python3 scripts/fill_stays_from_esmadrid.py
+          python3 scripts/build_pedestrian_activity.py
+
+      # Opens no pull request and writes nothing: it re-runs the builders,
+      # compares each artifact with the retrieval clocks removed, updates only
+      # retrieved_at in the registry when the content really changed, runs the
+      # deployment gate and writes the report used as the pull-request body.
+      # A non-zero exit means a builder failed (a source changed shape), the
+      # deployment gate refused the result, or a pinned registry value is
+      # contradicted. The report is produced either way.
+      - name: Refresh the committed source snapshots
+        id: refresh
+        continue-on-error: true
+        run: |
+          ARGS=""
+          if [ -n "${{ inputs.sources }}" ]; then ARGS="$ARGS --only ${{ inputs.sources }}"; fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then ARGS="$ARGS --dry-run"; fi
+          node scripts/refresh_sources.mjs $ARGS --report refresh-report.md --changed-paths-out refresh-paths.txt
+
+      - name: Publish the report in the run summary
+        if: ${{ !cancelled() }}
+        run: cat refresh-report.md >> "$GITHUB_STEP_SUMMARY" || echo "no report produced" >> "$GITHUB_STEP_SUMMARY"
+
+      # The suites that assert the data contracts. A pull request opened with
+      # GITHUB_TOKEN does not trigger other workflows, so this is the only place
+      # these run for an automated refresh; without them the pull request would
+      # arrive unverified.
+      - name: Node data and deployment suites
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        id: node_tests
+        run: node --test
+
+      - name: Python builder suites
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        id: python_tests
+        run: python -m unittest discover -s tests -p "test_*.py"
+
+      # Only the paths the orchestrator itself listed. The prebuild above
+      # overwrites data/pedestrian_activity.json, a committed "no evidence"
+      # stub, and data/runtime_poi.json; neither belongs in a source refresh.
+      - name: Record which files the refresh changed
+        if: ${{ !cancelled() }}
+        id: diff
+        run: |
+          if [ -s refresh-paths.txt ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            cat refresh-paths.txt
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The branch carries the run id, so a later refresh never rewrites an
+      # earlier one: every edition of every source stays in the history as its
+      # own commit and its own pull request, which is what "the history is kept,
+      # not overwritten" means here.
+      - name: Commit the refreshed artifacts to a new branch
+        if: ${{ !cancelled() && steps.diff.outputs.changed == 'true' && inputs.dry_run != true }}
+        id: commit
+        env:
+          REFRESH_OUTCOME: ${{ steps.refresh.outcome }}
+        run: |
+          set -euo pipefail
+          BRANCH="data/refresh-sources-$(date -u +%Y-%m-%d)-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          xargs -a refresh-paths.txt git add --
+          git commit -m "data: actualización programada de fuentes ($(date -u +%Y-%m-%d))" \
+            -m "Reejecución de los builders registrados por scripts/refresh_sources.mjs. Solo retrieved_at cambia en data/source_registry.json; ningún guardarraíl fijado se reescribe automáticamente. Validación del despliegue: $REFRESH_OUTCOME." \
+            -m "Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          git push -u origin "$BRANCH"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      # One open refresh pull request at a time. If the previous one is still
+      # waiting for review, this run leaves its branch pushed and says so
+      # instead of adding a second pull request to the pile.
+      - name: Open a draft pull request
+        if: ${{ !cancelled() && steps.commit.outputs.branch != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ steps.commit.outputs.branch }}
+          REFRESH_OUTCOME: ${{ steps.refresh.outcome }}
+          NODE_OUTCOME: ${{ steps.node_tests.outcome }}
+          PYTHON_OUTCOME: ${{ steps.python_tests.outcome }}
+        run: |
+          set -euo pipefail
+          OPEN=$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&per_page=100" \
+            --jq '[.[] | select(.head.ref | startswith("data/refresh-sources-")) | .number] | join(",")')
+          if [ -n "$OPEN" ]; then
+            echo "Ya hay una PR de actualización abierta (#$OPEN). Rama empujada: $BRANCH. No se abre otra." \
+              >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "<!-- claude-projects-attribution: {\"github_login\":\"soroushkarahrodi79-oss\"} -->"
+            echo "_Actualización programada de fuentes (T05). Abierta por el workflow \`refresh-sources\`, no por una persona._"
+            echo
+            echo "**Fusionar esta PR publica: \`main\` despliega a GitHub Pages.**"
+            echo
+            echo "| Comprobación | Resultado |"
+            echo "|---|---|"
+            echo "| Orquestador + validación del despliegue | \`$REFRESH_OUTCOME\` |"
+            echo "| Suite Node (\`node --test\`) | \`$NODE_OUTCOME\` |"
+            echo "| Suite Python (\`unittest\`) | \`$PYTHON_OUTCOME\` |"
+            echo
+            cat refresh-report.md
+            echo
+            echo "Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } > pr-body.md
+          TITLE="data: actualización programada de fuentes ($(date -u +%Y-%m-%d))"
+          if [ "$REFRESH_OUTCOME" != "success" ] || [ "$NODE_OUTCOME" != "success" ] || [ "$PYTHON_OUTCOME" != "success" ]; then
+            TITLE="REVISAR: $TITLE (una comprobación falló)"
+          fi
+          NUMBER=$(gh api "repos/${GITHUB_REPOSITORY}/pulls" \
+            -f title="$TITLE" -f head="$BRANCH" -f base=main \
+            -F draft=true -F body=@pr-body.md --jq '.number')
+          echo "PR abierta: #$NUMBER" >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${NUMBER}" -f 'assignees[]=soroushkarahrodi79-oss' >/dev/null || true
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${NUMBER}/requested_reviewers" -f 'reviewers[]=soroushkarahrodi79-oss' >/dev/null || true
+
+      # The job's own verdict, after the pull request exists: a refresh whose
+      # builder failed, whose deployment gate refused the artifacts or whose
+      # suites went red must leave a RED run, not a quiet green one.
+      - name: Fail the run when any check failed
+        if: ${{ !cancelled() }}
+        run: |
+          test "${{ steps.refresh.outcome }}" = "success" \
+            && test "${{ steps.node_tests.outcome }}" = "success" \
+            && test "${{ steps.python_tests.outcome }}" = "success"
