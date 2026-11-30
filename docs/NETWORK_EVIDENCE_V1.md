@@ -132,7 +132,7 @@ No es asesoramiento jurídico.
 | Artefacto | Contenido | Lectura | Decisión |
 |---|---|---|---|
 | Extractos OSM (Overpass) | Datos OSM | *Derivative Database* | Caché local y dos depósitos ODbL: viario de 113 en `10.5281/zenodo.24288645`; viario de 174/052/115/045 y barreras de los cinco barrios en `10.5281/zenodo.24664797` |
-| Grafo filtrado | Red derivada de OSM | *Derivative Database* | Nunca se escribe a disco ni se publica |
+| Grafo filtrado | Red derivada de OSM | *Derivative Database* | Desde el Nivel 2B (30-nov-2026) existe como archivo **local** ignorado por Git (`NETWORK_REACH_V1.md` §7); no se publica |
 | Registros municipales (callejero 213605, IDB 200215) | CC BY 4.0 | Atribución | Citados en el artefacto, la tarjeta y el export |
 | `data/network/local/*.json` | Por portal: distancia por red, clases, indicios | **Incierta.** Las directrices no tratan valores derivados por registro. *Trivial Transformations* (en fase de propuesta) exige «ninguna otra fuente», y aquí intervienen fuentes municipales. *Collective Database* extiende el *share-alike* a lo «derivado de datos OSM» | **Solo local, no publicado** (`.gitignore`). El *flag* **no** es la restricción: lo es que el archivo no está en el repositorio ni en el despliegue |
 | `data/network/manifest.json` | Identidades, SHA-256, estado | Sin datos OSM ni derivados | Commiteado |
