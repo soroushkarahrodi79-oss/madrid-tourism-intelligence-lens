@@ -1,6 +1,6 @@
 # Dynamic Network Compare V1 — núcleo analítico A/B
 
-Estado: **núcleo puro con pruebas sintéticas**. Sin interfaz, sin integración en `js/app.js`, Command ni panel. Sin datos reales nuevos. No publicado.
+Estado (30-nov-2026): **núcleo puro con pruebas sintéticas**, fusionado en `main` (#250). Sin interfaz, sin integración en `js/app.js`, Command ni panel: el código está en el repositorio público, pero la aplicación no lo usa. Sin datos reales nuevos.
 
 ## 1. Qué responde
 
@@ -73,8 +73,8 @@ Reglas de interpretación:
 ## 4. Límites
 
 - Hereda todos los de Network Reach (`NETWORK_REACH_V1.md` §1, §4, §5): distancia modelizada, OSM no auditado, coordenadas representativas, sensibilidad a desplazamientos de menos de un metro del origen.
-- Solo compara dos puntos del mismo barrio cubierto (hoy, San Isidro en local). No compara barrios, categorías ni umbrales distintos.
-- El registro combina distancias derivadas de OSM con instalaciones municipales, igual que el dossier de Network Reach: misma incertidumbre jurídica (pregunta 4b de la consulta al LWG, no enviada). Debe seguir `LOCAL_ONLY` mientras la del dossier no se resuelva.
+- Solo compara dos puntos del mismo barrio cubierto. Hoy es solo San Isidro, cuyo grafo es público desde el 30-nov-2026 (#251, `data/network/reach/network/`). No compara barrios, categorías ni umbrales distintos.
+- El registro combina distancias derivadas de OSM con instalaciones municipales, igual que el dossier de Network Reach: misma incertidumbre jurídica (pregunta 4b de la consulta al LWG, no enviada). El dossier está desactivado en la versión pública de Network Reach; este registro debe seguir `LOCAL_ONLY` mientras esa duda no se resuelva.
 - Rendimiento: medido solo en Node sobre una rejilla **sintética** de 66.049 nodos y 131.584 tramos (más tramos que el grafo real), umbral 1000 m: 46–76 ms por comparación además de los dos cálculos de alcance. No se ha medido con el grafo real ni en navegador; no se generaliza a otros dispositivos.
 
 ## 5. Validación (`tests/network_compare.test.mjs`)
@@ -89,11 +89,11 @@ Todos los grafos e instalaciones son **fixtures sintéticos** con resultado deri
 
 Además: tramos parciales con solape dentro de un mismo tramo, abstenciones de cada tipo, resultado alterado (guarda del motor), distancia entre orígenes por encima de 1500 m, invariantes sobre 40 pares pseudoaleatorios deterministas en una rejilla sintética (común + exclusivo = total del motor; simetría; red ≥ recta; recuentos iguales a los del motor), registro verificado y alterado, y ausencia de un segundo motor de caminos mínimos.
 
-**Qué no valida:** ningún resultado con el grafo real de San Isidro. Esa prueba requiere el grafo local (Hilo de publicación de Network Reach) y debe hacerse antes de cualquier interfaz.
+**Qué no valida:** ningún resultado con el grafo real de San Isidro. Desde #251 el grafo está versionado en `data/network/reach/network/barrio-113-graph.json`, así que la prueba ya puede ejecutarse en CI sin depender de archivos locales. Sigue pendiente y debe hacerse antes de cualquier interfaz.
 
 ## 6. Plan mínimo de integración posterior
 
-1. Con el grafo local: ejecutar comparaciones reales de San Isidro y comprobar que `ENGINE_CONTRACT_MISMATCH` no aparece (prueba con `skip` si no existe el grafo, como en `network_reach.test.mjs`).
+1. Con el grafo publicado (`data/network/reach/`, verificando su huella contra `SHA256SUMS`): ejecutar en CI comparaciones reales de San Isidro (pares deterministas) y comprobar que `ENGINE_CONTRACT_MISMATCH` no aparece. Como el archivo está en el repositorio, la prueba no necesita `skip`.
 2. Opcional, en un PR propio: índice de tramo en las `pieces` de `computeReach` y eliminar la reconstrucción.
 3. Vista: segundo origen en `network-reach-view.js`, tres colores (común / solo A / solo B) con leyenda que no ordene los orígenes, y la tabla de este contrato. Exportación del registro desactivada mientras siga la duda 4b.
 4. Command: acción tipada «comparar alcance» con vista previa y Ejecutar, como las demás.
