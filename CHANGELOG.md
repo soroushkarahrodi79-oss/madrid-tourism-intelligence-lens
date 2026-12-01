@@ -28,7 +28,7 @@ its open questions, is in [`docs/RELEASE_V1_0_0_PROPOSAL.md`](docs/RELEASE_V1_0_
 
 ### Public surface as of 1 December 2026
 
-Verified against [`docs/STATUS.md`](docs/STATUS.md) and `main` @ `ba09957`.
+Verified against [`docs/STATUS.md`](docs/STATUS.md) and `main` @ `870dc1a`.
 
 - Base viewer: Place, Compare and City modes over official Madrid, INE, EMT and CRTM open
   data, each figure shown with its source, unit, date and interpretation ceiling; unavailable
@@ -99,10 +99,10 @@ and Dynamic Network Compare, which has no interface yet.
   `www.madridcitytourism.com`, which serves HTML, and the datos.madrid.es catalogue entry only
   links that dead file. The layer abstains until the publisher restores a route or publishes a
   new one, which nobody has asked them for yet.
-- Deployment to GitHub Pages failed on every run from 30 November 2026, 23:45 UTC onwards, so
-  the public site served the state of `8dacd3e` and everything merged after it was in `main`
-  but not online. #265 is what unblocks it; until that merge deploys green, treat no merge in
-  this window as published, and check the deployment run rather than the merge.
+- Deployment to GitHub Pages failed on every run between 30 November 2026, 23:45 UTC and the
+  merge of #265, so the public site served the state of `8dacd3e` for sixteen and a half hours
+  while five merges sat in `main` unpublished. Resolved: run 46689414895 published `870dc1a` on
+  1 December 2026 at 16:19 UTC. The lesson stands — check the deployment run, not the merge.
 - The cron of the scheduled source refresh is inert, so the monthly and bimonthly sources keep
   ageing without warning until the owner sets `REFRESH_SOURCES_ENABLED`.
 - The OSMF Licensing Working Group consultation about distributing the graph is drafted and
