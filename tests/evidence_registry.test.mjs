@@ -93,6 +93,8 @@ const DEPS = {
   ambitoComparisonInputFor,
   ambitoEditionDiff, // the real #69 model (see the AMBITO_EDITION_DIFF tests below)
   ambitoEditionCodeKnown,
+  // The committed Gate A1 co-location artifact (#184), read by AMBITO_BUILDING_LICENCES.
+  ambitoBuildingLicences: read("data/planning/madrid_ambito_building_licences.json"),
 };
 const reg = R.createEvidenceRegistry(DEPS);
 // A code present in BOTH committed editions — a genuine two-edition diff.
@@ -195,9 +197,9 @@ test("makeEvidence is structural; public queries authenticate source identity an
 
 // ============================================================ 2. closed shape set
 
-test("the registered shape set is exactly the ten documented shapes", () => {
+test("the registered shape set is exactly the eleven documented shapes", () => {
   assert.deepEqual([...reg.shapes].sort(), [
-    "AMBITOS_IN_LENS", "AMBITO_AT_POINT", "AMBITO_BUILDABILITY", "AMBITO_COMPARE",
+    "AMBITOS_IN_LENS", "AMBITO_AT_POINT", "AMBITO_BUILDABILITY", "AMBITO_BUILDING_LICENCES", "AMBITO_COMPARE",
     "AMBITO_EDITION_DIFF", "AMBITO_PHASES", "AREA_PROFILE_AT_POINT",
     "CITY_HOTEL_DEMAND", "LICENCES_IN_LENS", "SOURCE_PROVENANCE",
   ]);
@@ -1254,6 +1256,7 @@ test("every registered shape that resolves declares exactly one kind of basis", 
     ["SOURCE_PROVENANCE", { sourceId: "population" }],
     ["AREA_PROFILE_AT_POINT", { lon: SOL.lon, lat: SOL.lat }],
     ["CITY_HOTEL_DEMAND", {}],
+    ["AMBITO_BUILDING_LICENCES", { code: PUBLISHED_CODE }],
   ];
   for (const [shape, params] of probes) {
     const out = reg.query(shape, params);

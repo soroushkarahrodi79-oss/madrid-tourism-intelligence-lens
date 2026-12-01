@@ -63,6 +63,11 @@ const DERIVATION = Object.freeze({
   // A count of located records spatially included in a Lens circle, by family and
   // grant-date window. Never a barrio figure and never a density.
   IN_CIRCLE_FILTER: "IN_CIRCLE_FILTER",
+  // A count of located granted BUILDING-family licences whose official address
+  // point lies inside ONE planning ámbito, read from the committed build-time
+  // co-location artifact (Gate A0/A1, #184). Administrative co-location only:
+  // never a density, rate, ranking or cross-family total.
+  IN_AMBITO_COUNT: "IN_AMBITO_COUNT",
   // The provenance of a registered source, read from the registry.
   REGISTRY_LOOKUP: "REGISTRY_LOOKUP",
   // An edition-to-edition classification of one ámbito's published state.
@@ -95,6 +100,7 @@ const SHAPE = Object.freeze({
   AMBITOS_IN_LENS: "AMBITOS_IN_LENS",
   AMBITO_EDITION_DIFF: "AMBITO_EDITION_DIFF",
   LICENCES_IN_LENS: "LICENCES_IN_LENS",
+  AMBITO_BUILDING_LICENCES: "AMBITO_BUILDING_LICENCES",
   AMBITO_COMPARE: "AMBITO_COMPARE",
   SOURCE_PROVENANCE: "SOURCE_PROVENANCE",
   AREA_PROFILE_AT_POINT: "AREA_PROFILE_AT_POINT",
@@ -906,6 +912,132 @@ function resolveLicencesInLens(params, deps, ctx) {
   });
 }
 
+// --- AMBITO_BUILDING_LICENCES ----------------------------------------------------
+// Q: how many granted BUILDING-family licences have their official address point
+// inside this ámbito, and how many of those lie within 10 m of its boundary?
+//
+// The value is READ from the committed artifact built by
+// scripts/build_ambito_building_licences.mjs (Gate A0 MODIFY, Gate A1 GO, #184);
+// this resolver computes no geometry and no count of its own. Its only job is to
+// decide, for one exact code, which of these the reading is:
+//
+//   entry present                         -> evidence, the artifact's two integers
+//   entry absent, every condition below   -> evidence, 0 and 0 (a real zero)
+//   code outside the ámbito universe      -> OUTSIDE_SOURCE_UNIVERSE
+//   ámbito known but not PUBLISHED        -> NO_EVIDENCE_FOR_SCOPE (never 0: the
+//                                            artifact does not break those down)
+//   artifact built for another edition, or
+//   a different edition requested         -> OUTSIDE_TEMPORAL_COVERAGE
+//   artifact or planning model absent, or
+//   the artifact fails its own invariants -> NO_EVIDENCE_FOR_SCOPE
+//
+// An ABSENT entry is a zero only when the artifact is a complete enumeration of the
+// PUBLISHED group for the SAME edition as the loaded planning state: its per-ámbito
+// entries add up to `inside_published_ambito`, it names the building family, and
+// its `edition_identity` equals the loaded development-state snapshot. Byte
+// identity of the three inputs is checked where files are read (the builder's
+// `--check`, and any consumer that pins file hashes), not here: this layer does no
+// I/O. Even a real zero is "none among the located records"; the municipal count
+// of records with no location rides on the value so it is never read as certainty.
+const AMBITO_BUILDING_LICENCES_FAMILY = "BUILDING_URBANISTIC_LICENCE_FAMILY";
+const AMBITO_BUILDING_LICENCES_ARTIFACT = "planning/madrid_ambito_building_licences.json";
+const AMBITO_BUILDING_LICENCES_BUILDER = "scripts/build_ambito_building_licences.mjs";
+
+function ambitoBuildingLicencesIntact(artifact) {
+  if (!isObject(artifact) || !isObject(artifact.ambitos) || !isObject(artifact.groups)) return false;
+  if (artifact.family !== AMBITO_BUILDING_LICENCES_FAMILY) return false;
+  if (!isNonEmptyString(artifact.edition_identity)) return false;
+  let count = 0;
+  let near = 0;
+  for (const [key, entry] of Object.entries(artifact.ambitos)) {
+    if (!key.startsWith(`${artifact.edition_identity}:`) || !isObject(entry)) return false;
+    const n = entry.building_licences;
+    const m = entry.within_10m_of_boundary;
+    if (!Number.isInteger(n) || !Number.isInteger(m) || n < 1 || m < 0 || m > n) return false;
+    count += n;
+    near += m;
+  }
+  return count === artifact.groups.inside_published_ambito &&
+    near === artifact.groups.inside_published_ambito_within_10m_of_boundary;
+}
+
+function resolveAmbitoBuildingLicences(params, deps, ctx) {
+  const shape = SHAPE.AMBITO_BUILDING_LICENCES;
+  const scope = "PLANNING_AMBITO";
+  const artifact = deps.ambitoBuildingLicences;
+  const index = deps.planningIndex;
+  if (!isObject(artifact) || !index || typeof index.developmentState !== "function") {
+    return abstain(ABSTENTION_REASON.NO_EVIDENCE_FOR_SCOPE, {
+      shape, scope, message: "the building-licence co-location artifact or the planning ámbito model is not available",
+    });
+  }
+  const code = params && params.code;
+  if (!isNonEmptyString(code)) {
+    return abstain(ABSTENTION_REASON.AMBIGUOUS_SCOPE, { shape, message: "an exact official ámbito code is required" });
+  }
+  const known = typeof index.featureFor === "function" ? Boolean(index.featureFor(code)) : false;
+  if (!known) {
+    return abstain(ABSTENTION_REASON.OUTSIDE_SOURCE_UNIVERSE, {
+      shape, scope, message: `ámbito code "${code}" is not in the published universe`,
+    });
+  }
+  const edition = index.editions && index.editions.developmentState;
+  const loadedEdition = edition ? edition.snapshotIdentity : null;
+  if (params.edition != null && params.edition !== artifact.edition_identity) {
+    return abstain(ABSTENTION_REASON.OUTSIDE_TEMPORAL_COVERAGE, {
+      shape, scope, message: `only edition ${artifact.edition_identity} is available; a nearest edition is never substituted`,
+    });
+  }
+  if (!isNonEmptyString(loadedEdition) || artifact.edition_identity !== loadedEdition) {
+    return abstain(ABSTENTION_REASON.OUTSIDE_TEMPORAL_COVERAGE, {
+      shape, scope, message: "the co-location artifact was built against a different planning edition than the one loaded",
+    });
+  }
+  if (!ambitoBuildingLicencesIntact(artifact)) {
+    return abstain(ABSTENTION_REASON.NO_EVIDENCE_FOR_SCOPE, {
+      shape, scope, message: "the co-location artifact is not a complete enumeration of its published group",
+    });
+  }
+  const published = deps.planningModule && deps.planningModule.AVAILABILITY
+    ? deps.planningModule.AVAILABILITY.PUBLISHED
+    : "PUBLISHED";
+  const state = index.developmentState(code);
+  if (!state || state.availability !== published) {
+    return abstain(ABSTENTION_REASON.NO_EVIDENCE_FOR_SCOPE, {
+      shape, scope, message: `ámbito "${code}" has no published state in this edition; its licences are not broken down, so no count (and no zero) is given`,
+    });
+  }
+  const key = `${artifact.edition_identity}:${code}`;
+  const entry = Object.prototype.hasOwnProperty.call(artifact.ambitos, key) ? artifact.ambitos[key] : null;
+  const groups = artifact.groups;
+  return evidenceFromSource(ctx, {
+    value: {
+      ambito_code: code,
+      outcome: entry ? "COUNTED" : "ZERO_MATCHES",
+      building_licences: entry ? entry.building_licences : 0,
+      within_10m_of_boundary: entry ? entry.within_10m_of_boundary : 0,
+      family: artifact.family,
+      edition_identity: artifact.edition_identity,
+      edition_reference_date: artifact.edition_reference_date ?? null,
+      licence_period: artifact.licence_period ?? null,
+      proximity_flag: artifact.proximity_flag ?? null,
+      unresolved_geolocation_municipal: Number.isInteger(groups.unresolved_geolocation) ? groups.unresolved_geolocation : null,
+      interpretation_ceiling: artifact.interpretation_ceiling ?? null,
+    },
+    scope,
+    unit: "unit.buildingLicencesInAmbito",
+    sourceId: "urban_licences",
+    derivation: DERIVATION.IN_AMBITO_COUNT,
+    appliedInputs: {
+      code,
+      key,
+      derivedArtifact: AMBITO_BUILDING_LICENCES_ARTIFACT,
+      builder: AMBITO_BUILDING_LICENCES_BUILDER,
+    },
+    appliedArtifacts: ["urban_licences", "planning_ambito_geometry", "planning_ambito_state"],
+  });
+}
+
 // --- AMBITO_COMPARE ---------------------------------------------------------------
 // Q: how do two ámbitos compare on a published metric? (same scope only.)
 function resolveAmbitoCompare(params, deps, ctx) {
@@ -1237,6 +1369,7 @@ const RESOLVERS = Object.freeze({
   [SHAPE.AMBITOS_IN_LENS]: resolveAmbitosInLens,
   [SHAPE.AMBITO_EDITION_DIFF]: resolveAmbitoEditionDiff,
   [SHAPE.LICENCES_IN_LENS]: resolveLicencesInLens,
+  [SHAPE.AMBITO_BUILDING_LICENCES]: resolveAmbitoBuildingLicences,
   [SHAPE.AMBITO_COMPARE]: resolveAmbitoCompare,
   [SHAPE.SOURCE_PROVENANCE]: resolveSourceProvenance,
   [SHAPE.AREA_PROFILE_AT_POINT]: resolveAreaProfileAtPoint,

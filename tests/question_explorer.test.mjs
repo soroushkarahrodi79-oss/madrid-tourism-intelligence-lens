@@ -123,7 +123,7 @@ test("the catalogue is exactly six questions, each bound to a registered shape",
 
 test("shapes whose runtime integration is not demonstrated, or that duplicate an existing surface, are not exposed", () => {
   const exposed = new Set(Q.QUESTIONS.map((q) => q.shape));
-  for (const shape of ["AMBITO_BUILDABILITY", "AMBITO_COMPARE", "AREA_PROFILE_AT_POINT", "CITY_HOTEL_DEMAND"]) {
+  for (const shape of ["AMBITO_BUILDABILITY", "AMBITO_BUILDING_LICENCES", "AMBITO_COMPARE", "AREA_PROFILE_AT_POINT", "CITY_HOTEL_DEMAND"]) {
     assert.ok(R.REGISTERED_SHAPES.includes(shape));
     assert.ok(!exposed.has(shape), `${shape} must not be exposed by V1`);
   }
@@ -629,7 +629,9 @@ test("the model module is pure: importing it touches no DOM, no globals and no n
 });
 
 test("the registered shape set and abstention vocabulary are unchanged by M2", () => {
-  assert.equal(R.REGISTERED_SHAPES.length, 10);
+  // 11 since AMBITO_BUILDING_LICENCES (P2.1, SK Lab #27). The explorer does not
+  // expose it; the abstention and prohibition vocabularies are unchanged.
+  assert.equal(R.REGISTERED_SHAPES.length, 11);
   assert.equal(R.ABSTENTION_REASONS.length, 8);
   assert.equal(R.PROHIBITIONS.length, 8);
 });
