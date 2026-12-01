@@ -3069,7 +3069,7 @@ function networkReachKeepFlag(url) {
   return next.href;
 }
 if (NETWORK_REACH_ENABLED) {
-  import(moduleUrl("network-reach-view.js", "20261130-reach-v2")).then((module) => {
+  import(moduleUrl("network-reach-view.js", "20261201-reach-2c")).then((module) => {
     window.__NETWORK_REACH__ = module.mountNetworkReach({
       map, L, clampPosition: histClampPos, isDesktop: histDesktop, getDeploymentCommit: histDeploymentCommit,
       mode: NETWORK_REACH_STAGING ? "local" : "public",

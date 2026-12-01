@@ -60,6 +60,7 @@ const SHARDS = Object.freeze({
     "browser-tests/historical-ortho-compare.browser.mjs",
     "browser-tests/network-evidence.browser.mjs",
     "browser-tests/network-reach.browser.mjs",
+    "browser-tests/network-compare.browser.mjs",
   ],
 });
 

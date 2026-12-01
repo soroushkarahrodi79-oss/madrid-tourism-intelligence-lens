@@ -106,15 +106,17 @@ Lectura: la banda con el **radio completo de 30 m es una cota pesimista**, porqu
 
 Umbral elegido: **banda > 5 m, medida con tolerancia de enganche de 1 m**. En el código, `SENSITIVITY_TOLERANCE_M` y `SENSITIVITY_REPORT_THRESHOLD_M`; `reachBand()` aplica esa lectura y devuelve `report: true` cuando merece decirse. Sobre los 2636 portales con cifra, avisaría en **57 (2,16 %)**, con una banda máxima de 166,8 m. El radio completo de 30 m avisaría en el 76,5 %, y por eso no se usa para el aviso.
 
-La interfaz se ejecuta en otro hilo, con estas reglas:
+La interfaz se ejecutó en T10 (1-dic-2026), con estas reglas, todas aplicadas:
 
 1. **La cifra principal no cambia:** sigue siendo la del enganche más cercano, la que verifican el dossier y la prueba de población.
-2. Se muestra siempre el enganche en metros (`snap_offset_m`), que hoy se calcula y no se ve.
-3. El aviso de banda aparece solo cuando `reachBand()` lo indica, en una línea junto a la distancia.
+2. Se muestra siempre el enganche en metros (`snap_offset_m`); ya estaba en la tarjeta antes de T10, en la línea «Tu punto se engancha al tramo más cercano, a X m».
+3. El aviso de banda aparece solo cuando `reachBand()` lo indica, junto a las cifras de instalaciones, y dice entre qué dos valores estaría la instalación más cercana; si el recuento dentro de la distancia también cambiaría, lo añade.
 4. Si el extremo superior cae más allá del límite de búsqueda se dice «más de 1500 m»; nunca se inventa.
 5. La banda **no** se dibuja en el mapa: ni segundo círculo ni tramos alternativos, para no sugerir un área de alcance.
-6. En la tarjeta se enlaza la cifra ya medida del piloto (465 de 2636 portales dentro de 500 m en línea recta y fuera por red, `research/network_accessibility_pilot/RESULTS.md`). No se construye ningún índice compuesto de accesibilidad.
-7. Si algún día se reactiva la exportación, la banda y la tolerancia usada van en el dossier.
+6. En la tarjeta se enlaza la cifra ya medida del piloto (465 de 2636 portales dentro de 500 m en línea recta y fuera por red, `research/network_accessibility_pilot/RESULTS.md`). El enlace apunta al archivo en GitHub, no a una ruta del sitio: esa tabla está excluida del artefacto de Pages. No se construye ningún índice compuesto de accesibilidad.
+7. Si algún día se reactiva la exportación, la banda y la tolerancia usada van en el dossier. Sigue sin hacerse: la exportación continúa desactivada.
+
+Coste medido en navegador (Chromium, contenedor de desarrollo, 1-dic-2026, 15 ejecuciones): la banda añade una mediana de 6,6 ms a 1366×900 y 6,1 ms a 390×844 sobre el grafo publicado, con 3 candidatos de enganche. Se calcula después del resultado, nunca antes.
 
 ## 6. Exportación
 
@@ -167,4 +169,6 @@ El grafo no contiene registros municipales, así que la duda de combinación con
 
 ## 8. Fuera de alcance
 
-Tiempos de marcha, otros barrios o categorías, comparación A/B, escenarios What-If, teselas para todo Madrid, órdenes de Command. Una futura orden de Command sería otra acción tipada con el mismo esquema de vista previa y Ejecutar.
+Tiempos de marcha, otros barrios o categorías, escenarios What-If, teselas para todo Madrid, órdenes de Command. Una futura orden de Command sería otra acción tipada con el mismo esquema de vista previa y Ejecutar.
+
+La comparación A/B dejó de estar fuera de alcance el 1-dic-2026 (T10): es una sección opcional de esta misma tarjeta, descrita en [`NETWORK_COMPARE_V1.md`](NETWORK_COMPARE_V1.md) §7. No compara barrios, categorías ni umbrales distintos.
