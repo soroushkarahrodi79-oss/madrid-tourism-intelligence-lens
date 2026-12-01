@@ -10,6 +10,8 @@ from __future__ import annotations
 import html
 import json
 import sys
+import time
+import urllib.error
 import urllib.request
 from collections import Counter
 import xml.etree.ElementTree as ET
@@ -140,7 +142,20 @@ def parse_accommodation_xml(xml_text: str) -> list[dict]:
     return points
 
 
-def fetch_text(url: str, timeout: int = 25) -> str:
+# Bounded retry. A public portal is a shared resource: three attempts at most,
+# with a short fixed backoff, and only for transport-level failures. A response
+# that arrives is never retried, however unusable it is, because repeating the
+# request cannot change it.
+RETRY_WAITS_SECONDS = (2, 6)
+
+
+def fetch_text(url: str, timeout: int = 25) -> tuple[str, dict]:
+    """Return the body plus what the HTTP exchange itself said about it.
+
+    The response metadata is what makes a failure diagnosable: without it, a
+    redirect to an HTML portal, an empty stub and a schema change all look the
+    same in the log.
+    """
     req = urllib.request.Request(
         url,
         headers={
@@ -151,8 +166,54 @@ def fetch_text(url: str, timeout: int = 25) -> str:
             ),
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as response:
-        return response.read().decode("utf-8-sig")
+    last_error: Exception | None = None
+    for attempt in range(len(RETRY_WAITS_SECONDS) + 1):
+        if attempt:
+            time.sleep(RETRY_WAITS_SECONDS[attempt - 1])
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                raw = response.read()
+                meta = {
+                    "http_status": getattr(response, "status", None),
+                    "final_url": response.geturl(),
+                    "content_type": response.headers.get("content-type"),
+                    "bytes": len(raw),
+                    "attempts": attempt + 1,
+                }
+                return raw.decode("utf-8-sig", errors="replace"), meta
+        except urllib.error.HTTPError as exc:
+            # 4xx is the publisher's answer, not a glitch: do not retry it.
+            last_error = exc
+            if exc.code < 500:
+                raise
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_error = exc
+    raise last_error if last_error else RuntimeError("fetch failed with no error recorded")
+
+
+def describe_unusable_xml(xml_text: str, meta: dict) -> str:
+    """Say WHY a parseable response yielded no points, in one log line.
+
+    Reports the HTTP exchange, the document's root element and its most common
+    descendant tags. That is enough to tell a migrated portal (an HTML root)
+    from an empty catalogue (the right root, no services) and from a schema
+    change (services present, no <latitude>).
+    """
+    head = (
+        f"http_status={meta.get('http_status')} final_url={meta.get('final_url')} "
+        f"content_type={meta.get('content_type')} bytes={meta.get('bytes')} "
+        f"attempts={meta.get('attempts')}"
+    )
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as exc:
+        return f"{head} root=<unparseable: {exc}>"
+    tags = Counter(local_name(el.tag) for el in root.iter())
+    top = ", ".join(f"{name}={count}" for name, count in tags.most_common(8))
+    return (
+        f"{head} root={local_name(root.tag)} elements={sum(tags.values())} "
+        f"top_tags=[{top}] latitude_nodes={tags.get('latitude', 0)}"
+    )
 
 
 def main() -> int:
@@ -163,12 +224,22 @@ def main() -> int:
         return 1
 
     try:
-        xml_text = fetch_text(SOURCE_URL)
+        xml_text, meta = fetch_text(SOURCE_URL)
         points = parse_accommodation_xml(xml_text)
         if not points:
-            raise RuntimeError("official accommodation XML produced zero geocoded records")
+            raise RuntimeError(
+                "official accommodation XML produced zero geocoded records: "
+                + describe_unusable_xml(xml_text, meta)
+            )
     except Exception as exc:
         print(f"[runtime-poi] stay unavailable: {exc}", file=sys.stderr)
+        # An empty layer, not a missing one. The artifact must stay internally
+        # coherent: layers and status name the same sources, so the deployment
+        # gate reports ONE unavailable source instead of three structural
+        # errors about a key that is simply absent. Empty is not zero evidence:
+        # status.ok is false and the count is declared unavailable, which is
+        # what the reader is shown.
+        payload.setdefault("layers", {})["stay"] = []
         payload.setdefault("status", {})["stay"] = {
             "ok": False,
             "count": 0,

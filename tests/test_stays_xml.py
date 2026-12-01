@@ -100,5 +100,41 @@ class AccommodationXmlParserTests(unittest.TestCase):
         self.assertEqual(points[0]["accommodationSubcategory"], "2 estrellas")
 
 
+class UnusableResponseDiagnosticsTests(unittest.TestCase):
+    """The log line that tells a migrated portal from an empty catalogue.
+
+    Both cases reach the builder as 'zero geocoded records'. Only the HTTP
+    exchange and the document's own shape distinguish them, so they are what
+    the message must carry.
+    """
+
+    META = {
+        "http_status": 200,
+        "final_url": "https://example.invalid/alojamientos_v1_es.xml",
+        "content_type": "application/xml",
+        "bytes": 123,
+        "attempts": 1,
+    }
+
+    def test_reports_an_empty_but_correct_catalogue(self):
+        line = MODULE.describe_unusable_xml("<serviceList></serviceList>", self.META)
+        self.assertIn("root=servicelist", line)
+        self.assertIn("latitude_nodes=0", line)
+        self.assertIn("http_status=200", line)
+
+    def test_reports_a_document_that_is_not_the_catalogue(self):
+        line = MODULE.describe_unusable_xml("<html><body><p>Portal</p></body></html>", self.META)
+        self.assertIn("root=html", line)
+
+    def test_reports_a_body_that_is_not_xml_at_all(self):
+        line = MODULE.describe_unusable_xml("<html><meta charset=utf-8>", self.META)
+        self.assertIn("unparseable", line)
+
+    def test_counts_latitude_nodes_when_the_schema_still_carries_them(self):
+        xml = "<serviceList><service><geoData><latitude>40.4</latitude></geoData></service></serviceList>"
+        line = MODULE.describe_unusable_xml(xml, self.META)
+        self.assertIn("latitude_nodes=1", line)
+
+
 if __name__ == "__main__":
     unittest.main()

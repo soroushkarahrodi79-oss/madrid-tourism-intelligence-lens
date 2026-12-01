@@ -3,7 +3,6 @@
 # attribution and DOIs; see `docs/DATA_PROVENANCE.md` and the `references` block below.
 #
 # Pending, deliberately left out instead of guessed:
-#   - ORCID of the author: [X] not recorded anywhere in this repository.
 #   - `version` and `date-released`: no release has been cut for the current state of the
 #     code. The last published tag, v0.1.0 (25 September 2026), predates everything in
 #     `CHANGELOG.md` after it, so citing it would misdescribe the software. Until a tag
@@ -20,6 +19,7 @@ type: software
 authors:
   - family-names: Karahrodi
     given-names: Soroush
+    orcid: "https://orcid.org/0009-0003-8495-4601"
 abstract: >-
   A static, browser-based map of central Madrid that reads official open data about a
   place and states, next to every figure, which source backs it, what its interpretation
