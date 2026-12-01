@@ -34,6 +34,7 @@ No verificado en esta página: que los archivos servidos en producción coincida
 | No hacer un depósito nuevo en Zenodo para el grafo por ahora | 30-nov-2026 | [`NETWORK_REACH_V1.md`](NETWORK_REACH_V1.md) §7.2 |
 | Si la respuesta del LWG lo exige, el grafo se retira o se ajusta | 30-nov-2026 | [`NETWORK_REACH_V1.md`](NETWORK_REACH_V1.md) §7.3 |
 | Periodo de consolidación (verificación, documentación, Compare con el grafo real) antes de abrir nuevas fases de red | 30-nov-2026 | decisión del propietario; fuera del repositorio |
+| Marco de indicadores V1: unidad de análisis por barrio, normalización **por 1.000 residentes**, guarda de concentración de VUT (unidades por licencia ≥ 3) y masa mínima de 5 unidades | 1-dic-2026 | [`INDICATOR_FRAMEWORK_V1.md`](INDICATOR_FRAMEWORK_V1.md) §3 y §9 |
 
 ## Pendiente
 
