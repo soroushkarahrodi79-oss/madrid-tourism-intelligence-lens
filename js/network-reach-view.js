@@ -30,9 +30,6 @@ const MAP_ATTRIBUTION = {
   en: { full: `Walking network: <a href="${OSM_COPYRIGHT}">© OpenStreetMap</a> (<a href="${ODBL}">ODbL</a>)`, short: `Walking network: <a href="${ODBL}">ODbL</a>` },
 };
 const PRESETS = [300, 500, 800];
-// The pilot measurement the band decision points to (NETWORK_REACH_V1.md §5, rule 6):
-// a figure already measured on the published graph, linked rather than restated.
-const PILOT_RESULTS_URL = "https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/blob/main/research/network_accessibility_pilot/RESULTS.md";
 const REACH_COLOUR = "#0b5fae";
 // Compare (docs/NETWORK_COMPARE_V1.md §6.3). Shared network is neutral grey so neither
 // origin is favoured; each origin keeps one hue. The stroke pattern repeats the same
@@ -102,8 +99,7 @@ const COPY = {
       counts: (min, max) => `Con esos enganches, el número de instalaciones dentro de la distancia estaría entre ${min} y ${max}.`,
       note: "La banda no se dibuja en el mapa: no es una zona alcanzable. Se avisa cuando supera 5 m, medida con una tolerancia de enganche de 1 m; sobre los 2636 portales del piloto avisaría en 57 (2,16 %).",
       beyond: `más de ${SEARCH_LIMIT_M} m`,
-      pilot: "Cuánto pesa esta diferencia aquí: en el piloto del barrio, 465 de 2.636 portales quedan dentro de 500 m en línea recta de la instalación más cercana y fuera por red. ",
-      pilotLink: "Resultados del piloto",
+      pilot: "Cuánto pesa esta diferencia aquí: en la medición del barrio, 465 de 2.636 portales quedan dentro de 500 m en línea recta de la instalación más cercana y fuera por red.",
     },
     compare: {
       step: "3 · Comparar con un segundo punto",
@@ -211,8 +207,7 @@ const COPY = {
       counts: (min, max) => `With those attachments, the number of facilities within the distance would be between ${min} and ${max}.`,
       note: "The band is not drawn on the map: it is not a reachable area. It is reported above 5 m, measured with a 1 m snapping tolerance; across the 2,636 pilot addresses it would warn on 57 (2.16%).",
       beyond: `more than ${SEARCH_LIMIT_M} m`,
-      pilot: "How much this gap matters here: in the barrio pilot, 465 of 2,636 addresses are within 500 m of the nearest facility in a straight line and beyond it by network. ",
-      pilotLink: "Pilot results",
+      pilot: "How much this gap matters here: in the barrio measurement, 465 of 2,636 addresses are within 500 m of the nearest facility in a straight line and beyond it by network.",
     },
     compare: {
       step: "3 · Compare with a second point",
@@ -671,10 +666,10 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
             : null,
           el("p", { class: "net-ev-muted", text: c.band.note }),
         ]) : null,
-        el("p", { class: "net-ev-muted reach-pilot" }, [
-          el("span", { text: c.band.pilot }),
-          el("a", { href: PILOT_RESULTS_URL, "data-link": "pilot", target: "_blank", rel: "noopener", text: c.band.pilotLink }),
-        ]),
+        // The measured figure, stated and not linked: the research measurement is isolated
+        // from the application by an explicit test, so no file here may name it or point
+        // at it. Its path is in NETWORK_REACH_V1.md §5 instead.
+        el("p", { class: "net-ev-muted reach-pilot", text: c.band.pilot }),
         shown.length ? list : el("p", { class: "net-ev-muted", text: c.none }),
       ]),
       el("div", { class: "reach-caveats", role: "note" }, [
