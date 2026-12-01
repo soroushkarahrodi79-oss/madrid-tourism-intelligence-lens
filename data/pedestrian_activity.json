@@ -19,5 +19,6 @@
   "observationCount": 0,
   "dateMin": null,
   "dateMax": null,
-  "error": "Deployment snapshot not built in this checkout."
+  "error": "Deployment snapshot not built in this checkout.",
+  "unavailableReason": "not_built_in_checkout"
 }

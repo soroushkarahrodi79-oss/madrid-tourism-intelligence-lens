@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
+import { SHELL_DICTIONARIES } from "../js/shell-copy.js";
+
 const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const app = fs.readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
 const workflow = fs.readFileSync(new URL("../.github/workflows/deploy-pages.yml", import.meta.url), "utf8");
@@ -111,4 +113,106 @@ test("pedestrian availability is resolved independently of the POI pipeline", ()
   assert.match(app, /throw new Error\(`boot: required artifact \$\{url\} responded \$\{r\.status\}`\)/);
   assert.match(app, /required\("data\/snapshot_poi\.json"\)/);
   assert.match(app, /required\("data\/hati_assets\.json"\)/);
+});
+
+// THE DEFECT THIS FIXES. "Unavailable" had one public explanation — "a local
+// checkout carries no counter evidence" — and the deployed site showed it after
+// the municipal portal refused the request (HTTP 403) during a build that did
+// run. The sentence was therefore false exactly where it was read, in a tool
+// whose value is evidence traceability. These tests pin BOTH sentences so the
+// two causes can never collapse back into one.
+test("the unavailable reason distinguishes a local checkout from a rejected deployment request", () => {
+  // The selector is a pure function inside the monolithic classic script, so it
+  // is lifted out by name rather than imported.
+  const from = app.indexOf("function pedestrianUnavailableCopyKey");
+  const to = app.indexOf("function pedestrianUnavailableReason");
+  assert.ok(from > 0 && to > from, "the reason selector is a named function in js/app.js");
+  const copyKeyFor = new Function(`${app.slice(from, to)}; return pedestrianUnavailableCopyKey;`)();
+
+  assert.equal(
+    copyKeyFor({ unavailableReason: "not_built_in_checkout" }),
+    "layer.pedestrianUnavailable"
+  );
+  assert.equal(
+    copyKeyFor({ unavailableReason: "source_request_rejected" }),
+    "layer.pedestrianUnavailableSourceRejected"
+  );
+  assert.equal(
+    copyKeyFor({ unavailableReason: "source_request_failed" }),
+    "layer.pedestrianUnavailableSourceFailed"
+  );
+  // An artifact written before the field existed still states its cause in
+  // prose; reading it is better than claiming the cause is unknown.
+  assert.equal(
+    copyKeyFor({ error: "CKAN DataStore: HTTP Error 403: Forbidden; HTTP Error 403: Forbidden" }),
+    "layer.pedestrianUnavailableSourceRejected"
+  );
+  assert.equal(
+    copyKeyFor({ error: "Deployment snapshot not built in this checkout." }),
+    "layer.pedestrianUnavailable"
+  );
+  assert.equal(copyKeyFor({ error: "source produced zero valid pedestrian stations" }), "layer.pedestrianUnavailableSourceFailed");
+  // Nothing stated, nothing invented.
+  assert.equal(copyKeyFor({}), "layer.pedestrianUnavailableUnknown");
+  assert.equal(copyKeyFor({ error: "   " }), "layer.pedestrianUnavailableUnknown");
+
+  // Every reason is rendered through the selector, never through a fixed key.
+  assert.match(app, /toggle\.title = unavailable \? pedestrianUnavailableReason\(\)/);
+  assert.match(app, /state\.textContent = unavailable \? pedestrianUnavailableReason\(\) : "";/);
+  assert.match(app, /layer === "pedestrian" \? pedestrianUnavailableReason\(\) : ""/);
+  assert.doesNotMatch(app, /shellT\("layer\.pedestrianUnavailable"\)/);
+});
+
+test("both unavailable sentences exist in both interface languages and neither claims the other's cause", () => {
+  const keys = [
+    "layer.pedestrianUnavailable",
+    "layer.pedestrianUnavailableSourceRejected",
+    "layer.pedestrianUnavailableSourceFailed",
+    "layer.pedestrianUnavailableUnknown",
+  ];
+  for (const language of ["en", "es"]) {
+    for (const key of keys) {
+      const text = SHELL_DICTIONARIES[language][key];
+      assert.ok(typeof text === "string" && text.trim(), `${language} is missing ${key}`);
+    }
+  }
+  // The deployment sentences must not blame a local copy, and the checkout
+  // sentence must not blame the portal.
+  for (const language of ["en", "es"]) {
+    const rejected = SHELL_DICTIONARIES[language]["layer.pedestrianUnavailableSourceRejected"];
+    const failed = SHELL_DICTIONARIES[language]["layer.pedestrianUnavailableSourceFailed"];
+    assert.doesNotMatch(rejected, /checkout|copia local/i);
+    assert.doesNotMatch(failed, /checkout|copia local/i);
+    assert.match(SHELL_DICTIONARIES[language]["layer.pedestrianUnavailable"], /checkout|copia local/i);
+    // The refusal is named as what it is, with its status code.
+    assert.match(rejected, /403/);
+  }
+});
+
+// The API route's refusal used to be invisible whenever the CSV fallback
+// rescued the build: only the word "route" changed in the log, so a recurring
+// 403 was documented at half strength.
+test("a failed retrieval route is recorded and reported even when the fallback succeeds", () => {
+  assert.match(builder, /"retrievalErrors": list\(retrieval_errors\)/);
+  assert.match(builder, /retrieval-route failed/);
+  assert.match(builder, /REASON_SOURCE_REJECTED = "source_request_rejected"/);
+  assert.match(builder, /REASON_NOT_BUILT = "not_built_in_checkout"/);
+  // A person sees a notice next to a green run, not only a line in a log.
+  assert.match(workflow, /node scripts\/report_deployment_warnings\.mjs/);
+  const reporter = fs.readFileSync(new URL("../scripts/report_deployment_warnings.mjs", import.meta.url), "utf8");
+  assert.match(reporter, /GITHUB_STEP_SUMMARY/);
+  assert.match(reporter, /source\?\.retrievalErrors/);
+  // Reporting must never become a second opinion on what may ship.
+  assert.match(reporter, /process\.exit\(0\)/);
+});
+
+// The committed stub is the one artifact a checkout reads, so it must name the
+// checkout as its cause rather than leave the interface to guess.
+test("the committed pedestrian stub names its own reason", () => {
+  const stub = JSON.parse(fs.readFileSync(new URL("../data/pedestrian_activity.json", import.meta.url), "utf8"));
+  assert.equal(stub.available, false);
+  assert.equal(stub.unavailableReason, "not_built_in_checkout");
+  assert.equal(stub.stations.length, 0);
+  assert.equal(stub.stationCount, 0);
+  assert.equal(stub.observationCount, 0);
 });
