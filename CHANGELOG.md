@@ -49,6 +49,11 @@ and Dynamic Network Compare, which has no interface yet.
 
 ### Added
 
+- Evidence Registry shape `AMBITO_BUILDING_LICENCES`: for one exact ámbito code, the two
+  integers of the existing Gate A1 co-location artifact (#184), with explicit zero and
+  abstention rules. Reads the committed artifact only; the artifact, its builder and the
+  public interface are unchanged, and the question explorer does not expose the shape.
+  `js/evidence-registry.js` · #267
 - Indicator framework V1: unit of analysis per barrio, normalisation per 1,000 residents,
   VUT concentration guard (units per licence ≥ 3) and a minimum mass of 5 units.
   Documentation only, no change to code, data or interface.

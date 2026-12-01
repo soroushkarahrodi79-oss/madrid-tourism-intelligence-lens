@@ -180,7 +180,7 @@ test("the explorer stays discoverable in the inline finder before a query, adds 
     const registry = api.registry();
     return { shapes: registry ? registry.shapes : null, ready: Boolean(api.context().readiness), model: Boolean(api.model()) };
   });
-  assert.equal(wiring.shapes.length, 10, "the live registry is the K13 registry with its ten registered shapes");
+  assert.equal(wiring.shapes.length, 11, "the live registry is the K13 registry with its eleven registered shapes");
   assert.equal(await page.locator("#geoSearchPanel .qx input, #geoSearchPanel .qx textarea").count(), 0, "no free-text input exists");
   assert.deepEqual(errors, []);
 });

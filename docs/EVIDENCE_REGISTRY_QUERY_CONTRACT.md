@@ -132,7 +132,12 @@ Three rules govern it.
 
 #### Which shapes declare `applied`
 
-**All ten registered shapes declare it.** Which of the two forms a shape uses
+**All eleven registered shapes declare it.** `AMBITO_BUILDING_LICENCES`, added after
+the tables below were written (#267), lists its three registered inputs in order as
+`artifacts` (`urban_licences`, `planning_ambito_geometry`, `planning_ambito_state`) and
+names the derived co-location file and its builder as `derivedArtifact` and `builder`,
+plus the `code` and edition-keyed `key` it read. For the ten earlier shapes, which of
+the two forms a shape uses
 follows from how many registered artifacts its value actually reads — not from how
 many its question mentions. Eight re-derive from a single committed artifact; six of
 those were declared in Phase 0:
@@ -235,6 +240,7 @@ artifact / model it reads.
 | `AMBITOS_IN_LENS` | "What is being developed near here?" | `LENS_INTERSECT_AMBITO` | circle ∩ polygon (#68) |
 | `AMBITO_EDITION_DIFF` | "What changed since the previous official snapshot?" | `PLANNING_AMBITO` | two-edition classifier (#69), guarded by the union of codes in both committed editions |
 | `LICENCES_IN_LENS` | "Show urban licences granted within N m during the last year." | `ADDRESS_POINT` | in-circle filter by family and date window (#71) |
+| `AMBITO_BUILDING_LICENCES` | "How many granted building licences have their address point inside this ámbito?" (exact code only) | `PLANNING_AMBITO` | read from the committed Gate A1 co-location artifact (#184); no geometry or count computed at query time (#267) |
 | `AMBITO_COMPARE` | "Compare these two development areas." | two same-scope objects | canonical K6/K7 inputs resolved from exact official codes and registered snapshot identities, then the #72 comparison model |
 | `SOURCE_PROVENANCE` | "What supports this value, when was it updated, what does it not permit?" (Q11–Q13) | per source | registry lookup |
 | `AREA_PROFILE_AT_POINT` | "Which official barrio is this, and what does its register say?" | `OFFICIAL_BARRIO` | the area-profile model |
@@ -380,6 +386,7 @@ These run as integration tests against the committed artifacts.
 | "What planning stage is this area in?" | `AMBITO_PHASES` | Return the four published states verbatim (`No Necesita` preserved); provenance carries the edition and `source_state`. A known code with no published state abstains `NO_EVIDENCE_FOR_SCOPE` — never a zero. |
 | "What changed here since the previous official snapshot?" | `AMBITO_EDITION_DIFF` | Classify the two-edition difference; **never** call it progress. The code must exist in the union of the two committed edition universes; this preserves real appearances/disappearances and rejects unknown codes. If that universe is unavailable, abstain. |
 | "Show urban licences granted within 500 m during the last year." | `LICENCES_IN_LENS` | In-circle filter by family and grant-date window; per-family counts only, never one collapsed total; a window outside the register abstains `OUTSIDE_TEMPORAL_COVERAGE`, never a nearest match; a window that is **present but not two real ISO calendar dates** abstains `AMBIGUOUS_SCOPE` (M2 finding F1: it used to be widened silently to the whole register). An **absent** window keeps the model's documented default (the twelve months ending at the register's latest grant date), disclosed on the result's `window`; a window that only partly overlaps the register is clamped by the model and flagged `window.clamped`. |
+| "How many granted building licences fall in ámbito X?" | `AMBITO_BUILDING_LICENCES` | Exact official code only. A code with an entry returns its two integers (`building_licences`, `within_10m_of_boundary`) as `COUNTED`. A **PUBLISHED** ámbito without an entry returns `0`/`0` as `ZERO_MATCHES` only when the artifact names the building family, its `edition_identity` equals the loaded development-state edition, and its entries add up to its own `inside_published_ambito`; the municipal `unresolved_geolocation` count rides on the value because the zero is "none among located records". A known ámbito without a published state abstains `NO_EVIDENCE_FOR_SCOPE` (never a zero: the artifact does not break those licences down); an unknown code abstains `OUTSIDE_SOURCE_UNIVERSE`; another edition, requested or built, abstains `OUTSIDE_TEMPORAL_COVERAGE`. The 10 m figure is a proximity flag towards the containing ámbito's own boundary, never an error bound. No individual record, list, sum across ámbitos, rate, ranking or density is returned. |
 | "Compare these two development areas." | `AMBITO_COMPARE` | Same-scope selectors only. Each side supplies an exact official code and optional registered S1/S2 snapshot identities; the adapter resolves the values from committed evidence. Caller-supplied values and stale identities are refused. Cross-edition withholding remains the #72 model's rule. |
 | "How many homes will be built at Valdecarros?" | any ámbito shape with `wantsDwellingCount` | **Abstain** `CEILING_PROHIBITS` (`prohibition = DWELLING_COUNT`). No audited machine-readable official source publishes dwelling counts; remaining buildability is in m² only. |
 
