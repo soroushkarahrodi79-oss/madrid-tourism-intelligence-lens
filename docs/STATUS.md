@@ -28,7 +28,7 @@ No verificado en esta página: que los archivos servidos en producción coincida
 | Resultados por portal de Network Evidence (`data/network/local/`) | ignorados por Git; nunca publicados |
 | Tabla por dirección del piloto (`research/network_accessibility_pilot/results/origin_facility_distances.csv`) | excluida del artefacto de Pages por `scripts/pages_exclusions.json` (el workflow falla si se sirviera), **pero sigue en el repositorio público y en su historial**. No es una retirada |
 | Dossier dinámico de Network Reach (exportación por punto) | **desactivado** en la vista pública; solo en modo local (`?networkReach=1` en un host local), con estado `LOCAL_ONLY` |
-| Dynamic Network Compare (A/B) | el código está en `main` (#250, 30-nov-2026 17:42 UTC) pero **sin interfaz** y sin prueba con el grafo real; su registro es `LOCAL_ONLY` |
+| Dynamic Network Compare (A/B) | núcleo en `main` (#250) y probado con el grafo real (#255); **interfaz** desde T10 (1-dic-2026) como sección opcional de la tarjeta de Network Reach, apagada por defecto. La exportación del registro sigue **desactivada en los dos modos** mientras no se resuelva la duda 4b |
 
 ## Decidido
 
@@ -48,7 +48,7 @@ No verificado en esta página: que los archivos servidos en producción coincida
 | Avisar a Madrid Destino / al responsable del conjunto en datos.madrid.es (`dgtransparenciayc@madrid.es`) de que el enlace del feed de alojamientos está roto, o encontrar la ruta nueva si la publican | recuperar la capa `stay` con datos reales | propietario |
 | Enviar la consulta al OSMF Licensing Working Group ([borrador](OSMF_LWG_CONSULTATION_DRAFT.md), sin enviar) | reactivar el dossier por punto; Compare con exportación | propietario |
 | Verificar en producción las huellas y la atribución en móvil de Network Reach | dar por cerrada la publicación | — |
-| Probar Compare Core con el grafo real ([`NETWORK_COMPARE_V1.md`](NETWORK_COMPARE_V1.md) §6) | cualquier interfaz de Compare | — |
+| ~~Probar Compare Core con el grafo real~~ hecho en #255; ~~interfaz de Compare~~ hecha en T10 ([`NETWORK_COMPARE_V1.md`](NETWORK_COMPARE_V1.md) §7) | — | — |
 | Restos de #200 (UX-07, abierta): sustituir 8 glifos de texto (`⌕`, `☷`, `◎`, `▣`, `▢`, `▸`) por SVG de la familia elegida, revisar la competencia visual entre *clusters*/halos y geometrías A/B, y medir el contraste sobre ortofoto real | cerrar #200 | — |
 | Revisión visual humana de los tres recorridos de #200 (dibujar y editar, comparar A/B, consultar histórico y volver) | cerrar #200 | propietario, nadie más puede hacerla |
 | Validación con personas de #153 (abierta): protocolo, reclutamiento y sesiones. No la cubre #200 | cualquier afirmación de accesibilidad validada | propietario |

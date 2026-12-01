@@ -1,6 +1,6 @@
 # Dynamic Network Compare V1 — núcleo analítico A/B
 
-Estado (30-nov-2026): **núcleo puro**, fusionado en `main` (#250) y probado en CI con el grafo publicado de San Isidro (#255, T03). Sin interfaz, sin integración en `js/app.js`, Command ni panel: el código está en el repositorio público, pero la aplicación no lo usa. Sin datos reales nuevos: la prueba usa solo archivos ya publicados.
+Estado (1-dic-2026): **núcleo puro + interfaz** (T10). El núcleo se fusionó en `main` (#250) y se probó en CI con el grafo publicado de San Isidro (#255, T03); la interfaz vive en la tarjeta de Network Reach como una sección opcional (§7). Sigue sin integración en Command. Sin datos reales nuevos: nada se añadió al repositorio de datos.
 
 > Nota de versión: hasta #255 este documento describía una reconstrucción de los tramos alcanzados dentro de `network-compare.js` y decía que el núcleo no se había probado con el grafo real. Las dos cosas dejaron de ser ciertas con #255; las secciones 2, 4 y 5 están actualizadas.
 
@@ -101,6 +101,29 @@ Además: tramos parciales con solape dentro de un mismo tramo, abstenciones de c
 
 1. ~~Con el grafo publicado: comparaciones reales en CI sin `ENGINE_CONTRACT_MISMATCH`.~~ Hecho en #255 (§5).
 2. ~~Índice de tramo en las `pieces` de `computeReach` y eliminar la reconstrucción.~~ Hecho en #255 (§2).
-3. Vista: segundo origen en `network-reach-view.js`, tres colores (común / solo A / solo B) con leyenda que no ordene los orígenes, y la tabla de este contrato. Exportación del registro desactivada mientras siga la duda 4b.
+3. ~~Vista: segundo origen en `network-reach-view.js`, tres colores (común / solo A / solo B) con leyenda que no ordene los orígenes, y la tabla de este contrato. Exportación del registro desactivada mientras siga la duda 4b.~~ Hecho en T10 (§7).
 4. Command: acción tipada «comparar alcance» con vista previa y Ejecutar, como las demás.
-5. Documentación: quitar «comparación A/B» de la lista «Fuera de alcance» de `NETWORK_REACH_V1.md` §8 cuando haya interfaz.
+5. ~~Documentación: quitar «comparación A/B» de la lista «Fuera de alcance» de `NETWORK_REACH_V1.md` §8 cuando haya interfaz.~~ Hecho en T10.
+
+---
+
+## 7. La interfaz (T10)
+
+Vive en la tarjeta de Network Reach (`js/network-reach-view.js`), no en una tarjeta propia, porque compara dos puntos del mismo ámbito con el mismo motor.
+
+| Decisión | Motivo |
+|---|---|
+| Sección opcional, apagada por defecto («Comparar dos puntos (A y B)») | Quien no la pide ve la tarjeta de un punto tal como estaba. Evita que una tarjeta ya larga crezca para todo el mundo |
+| Tres estados con color **y** patrón de trazo: común gris continuo, solo A azul de trazo largo, solo B naranja de trazo corto | El color no puede ser el único portador del significado; es la misma regla que ya siguen los símbolos de instalaciones (forma + relleno). El gris neutro para lo común evita sugerir que un origen gana |
+| Marcadores con letra A y B mientras se compara | Un resultado de dos puntos que no dice cuál es cuál en el mapa no se puede leer. La letra es etiqueta, no orden |
+| Las instalaciones **no** se marcan en el mapa en la comparación | El núcleo no devuelve su geometría por grupo; dibujarlas exigiría recomponerla en la vista, que es justo lo que §2 prohíbe. Se listan con su distancia desde cada punto |
+| La única entrada es `compareReachFrom` | Un solo contexto y un solo umbral por construcción; la vista no calcula nada |
+| Mover A o B, o cambiar la distancia, borra el resultado | Una cifra pertenece a un par exacto |
+| Exportación del registro **desactivada en los dos modos**, también en local | §6.3 la condicionaba a la duda 4b de la consulta al LWG, que sigue sin enviarse. No hay botón ni objeto global del que sacarla |
+| Las abstenciones muestran la razón de la comparación **y** la del motor para ese origen | «No evaluable» sin el motivo del motor se lee como «no hay acceso», que es justo lo que el motor no dice |
+
+**Rendimiento, medido en Chromium con el grafo publicado** (contenedor de desarrollo, 1-dic-2026, 15 ejecuciones por caso; no se generaliza a otros dispositivos): comparación completa (dos alcances + comparación) mediana 10,3 ms y p95 72,5 ms a 1366×900; mediana 11,1 ms y p95 76,1 ms a 390×844. Un alcance solo: mediana 4,7 ms / 6,0 ms. La banda de sensibilidad añade mediana 6,6 ms / 6,1 ms. La primera carga del grafo (1,8 MB) sigue siendo el coste dominante. Es la primera medición en navegador de este código: la de §4 era solo de Node.
+
+**Lo que la interfaz no valida:** que las cifras describan bien San Isidro (eso no lo dice ninguna prueba de interfaz), el rendimiento fuera de este contenedor, ni el uso por personas reales (#153 sigue abierto).
+
+**Prueba:** `browser-tests/network-compare.browser.mjs`, con redes sintéticas servidas por interceptación: la sección es opcional; las cifras en pantalla son exactamente las del núcleo puro llamado desde Node con el mismo contexto; los tres estados tienen geometría y la leyenda lleva tres trazos distintos, dos con patrón; no hay palabras de veredicto; la exportación está declarada desactivada en los dos modos; las abstenciones no enseñan ninguna cifra; y la tarjeta cabe a 390×844 y 360×640 sin desbordamiento lateral.

@@ -3,12 +3,19 @@
 // ODbL 1.0, facilities under CC BY 4.0, docs/NETWORK_REACH_V1.md §7); the per-point
 // dossier export is DISABLED. mode "local" (loopback / private-LAN host with
 // ?networkReach=1): reads the git-ignored local build and keeps the LOCAL_ONLY export.
-// Every figure comes from js/network-reach.js; this file renders and wires controls.
+// Level 2C (A/B compare, docs/NETWORK_COMPARE_V1.md §6.3) is an opt-in subsection:
+// off by default, so the single-origin card is unchanged for anyone who does not ask
+// for it. The comparison record is NEVER exported, in either mode, while licence
+// question 4b is open. The snap-sensitivity band (NETWORK_REACH_V1.md §5) is a notice
+// beside the figure, never a second shape on the map.
+// Every figure comes from js/network-reach.js and js/network-compare.js; this file
+// renders and wires controls and computes nothing of its own.
 import {
-  buildReachDossier, covers, FACILITY_CLASS, fromUtm30, prepareFacilities, prepareGraph, reachFrom,
+  buildReachDossier, covers, FACILITY_CLASS, fromUtm30, prepareFacilities, prepareGraph, reachBand, reachFrom,
   REACH_MAX_M, REACH_MIN_M, REACH_STEP_M, SEARCH_LIMIT_M, STATUS, verifyReachDossier,
-} from "./network-reach.js?v=20261130-reach-v2";
-import { createFloatingPanel } from "./floating-panel.js?v=20261130-reach-v2";
+} from "./network-reach.js?v=20261201-reach-2c";
+import { ABSTAIN_REASON, COMPARE_STATUS, compareReachFrom } from "./network-compare.js?v=20261201-reach-2c";
+import { createFloatingPanel } from "./floating-panel.js?v=20261201-reach-2c";
 
 const MANIFEST_URL = { public: "data/network/reach/manifest.json", local: "data/network/local/reach/manifest.json" };
 const GEOGRAPHY_URL = "data/geography/madrid_admin.geojson";
@@ -24,6 +31,16 @@ const MAP_ATTRIBUTION = {
 };
 const PRESETS = [300, 500, 800];
 const REACH_COLOUR = "#0b5fae";
+// Compare (docs/NETWORK_COMPARE_V1.md §6.3). Shared network is neutral grey so neither
+// origin is favoured; each origin keeps one hue. The stroke pattern repeats the same
+// distinction, because colour alone must not carry meaning (the facility glyphs follow
+// the same rule). No colour, weight or order means "better".
+const COMPARE_STYLE = {
+  shared: { color: "#3f3f46", weight: 5, dashArray: null },
+  only_a: { color: "#0b5fae", weight: 4, dashArray: "14 6" },
+  // Short dashes, not dots: on a dense network a dotted stroke reads as scattered points.
+  only_b: { color: "#b45309", weight: 4, dashArray: "5 5" },
+};
 
 const COPY = {
   es: {
@@ -77,6 +94,61 @@ const COPY = {
     links: { graph: "Red peatonal (JSON, ODbL 1.0)", licence: "Licencia de la red (ODbL 1.0)", readme: "Método y reconstrucción de la red", facilities: "Instalaciones (JSON, CC BY 4.0)", municipalReadme: "Procedencia de las instalaciones", checksums: "Huellas SHA-256" },
     exportOff: "La exportación de evidencia por punto no está disponible en la versión pública: su encaje de licencia está sin resolver.",
     export: "Exportar evidencia (JSON)", exported: (ok) => (ok ? "Evidencia exportada y verificada." : "La evidencia exportada no se verifica."),
+    band: {
+      notice: (value, min, max) => `Sensibilidad del enganche: la instalación más cercana queda a ${value} m, pero si el punto se enganchara a otro tramo igual de cercano (a menos de 1 m) estaría entre ${min} y ${max}.`,
+      counts: (min, max) => `Con esos enganches, el número de instalaciones dentro de la distancia estaría entre ${min} y ${max}.`,
+      note: "La banda no se dibuja en el mapa: no es una zona alcanzable. Se avisa cuando supera 5 m, medida con una tolerancia de enganche de 1 m; sobre los 2636 portales del piloto avisaría en 57 (2,16 %).",
+      beyond: `más de ${SEARCH_LIMIT_M} m`,
+      pilot: "Cuánto pesa esta diferencia aquí: en la medición del barrio, 465 de 2.636 portales quedan dentro de 500 m en línea recta de la instalación más cercana y fuera por red.",
+    },
+    compare: {
+      step: "3 · Comparar con un segundo punto",
+      toggle: "Comparar dos puntos (A y B)",
+      intro: "Compara dos puntos del mismo barrio con el mismo método, la misma categoría de instalaciones y la misma distancia. No dice cuál es mejor: más red alcanzable describe la red mapeada de OpenStreetMap, no la calidad urbana ni la accesibilidad de las personas.",
+      pointA: "Punto A es el punto de arriba.",
+      pickB: "Seleccionar B en el mapa", pickingB: "Haz clic en el mapa…", centreB: "Usar el centro como B",
+      noPointB: "Sin punto B.", pointB: (lat, lon) => `Punto B: ${lat}, ${lon} (arrastrable)`,
+      outsideB: "El punto B está fuera del barrio de San Isidro: no se compara.",
+      run: "Comparar A y B",
+      network: "Red alcanzable por cada punto",
+      between: "Entre A y B",
+      facilities: "Instalaciones deportivas básicas (IDB)",
+      differences: "Diferencias",
+      labels: {
+        reached_a: "Alcanzable desde A", reached_b: "Alcanzable desde B",
+        shared: "Alcanzable por los dos", only_a: "Solo desde A", only_b: "Solo desde B",
+        union: "Unión (A o B)", overlap: "Solapamiento sobre la unión",
+        straight: "Distancia en línea recta", network_between: "Distancia por red",
+        fac_shared: "Alcanzables por los dos", fac_only_a: "Solo desde A", fac_only_b: "Solo desde B",
+        fac_not_evaluable: "No evaluables (sin tramo a 30 m)",
+        diff_length: "Red alcanzable, B menos A", diff_relative: "Lo mismo en % respecto a A",
+        diff_facilities: "Instalaciones por red, B menos A",
+      },
+      metresValue: (m) => `${m} m`, kmValue: (km) => `${km} km`, pctValue: (v) => `${v} %`, countValue: (n) => `${n}`,
+      noValue: "no interpretable",
+      beyond: `más de ${SEARCH_LIMIT_M} m`,
+      facilityRow: (row, a, b) => `${row.title} — desde A ${a} · desde B ${b}`,
+      none: "Ninguna.",
+      legend: "Leyenda de la comparación",
+      legendItems: [
+        "Gris continuo: tramos alcanzables desde los dos puntos.",
+        "Azul de trazo largo: tramos alcanzables solo desde A.",
+        "Naranja de trazo corto: tramos alcanzables solo desde B.",
+        "Dos círculos discontinuos: la distancia en línea recta de cada punto, que no es su zona alcanzable.",
+      ],
+      noRank: "La leyenda no ordena los puntos: A y B son etiquetas, no un primero y un segundo. La diferencia relativa usa A como base, así que cambia de signo si se intercambian. En las instalaciones solo se da la diferencia absoluta, porque con recuentos tan pequeños un porcentaje no es interpretable. No hay índice compuesto.",
+      noFacilityMarkers: "Las instalaciones no se marcan en el mapa en la comparación: se listan arriba con su distancia desde cada punto.",
+      exportOff: "La exportación del registro de la comparación no está disponible en ninguna versión, tampoco en local: su encaje de licencia sigue sin resolver (pregunta 4b de la consulta al LWG, sin enviar).",
+      abstain: {
+        ORIGIN_A_NOT_EVALUABLE: "El punto A no es evaluable: no se muestra ninguna cifra de la comparación.",
+        ORIGIN_B_NOT_EVALUABLE: "El punto B no es evaluable: no se muestra ninguna cifra de la comparación.",
+        IDENTICAL_ORIGINS: "A y B son el mismo punto: no hay nada que comparar.",
+        DIFFERENT_DISTANCE: "Los dos puntos se calcularon con distancias distintas: no se comparan.",
+        ENGINE_CONTRACT_MISMATCH: "Los tramos alcanzados no son coherentes con el motor: no se muestra ninguna cifra.",
+      },
+      abstainOrigin: (which, text) => `Punto ${which}: ${text}`,
+      live: (shared, onlyA, onlyB) => `Comparación: ${shared} m en común, ${onlyA} m solo desde A, ${onlyB} m solo desde B.`,
+    },
     mapFacility: (title, cls) => `${title}: ${cls}`,
   },
   en: {
@@ -130,6 +202,61 @@ const COPY = {
     links: { graph: "Walking network (JSON, ODbL 1.0)", licence: "Network licence (ODbL 1.0)", readme: "Network method and rebuild", facilities: "Facilities (JSON, CC BY 4.0)", municipalReadme: "Facility provenance", checksums: "SHA-256 checksums" },
     exportOff: "Per-point evidence export is not available in the public release: its licence position is unresolved.",
     export: "Export evidence (JSON)", exported: (ok) => (ok ? "Evidence exported and verified." : "The exported evidence does not verify."),
+    band: {
+      notice: (value, min, max) => `Snap sensitivity: the nearest facility is ${value} m away, but if the point joined another equally close segment (within 1 m) it would be between ${min} and ${max}.`,
+      counts: (min, max) => `With those attachments, the number of facilities within the distance would be between ${min} and ${max}.`,
+      note: "The band is not drawn on the map: it is not a reachable area. It is reported above 5 m, measured with a 1 m snapping tolerance; across the 2,636 pilot addresses it would warn on 57 (2.16%).",
+      beyond: `more than ${SEARCH_LIMIT_M} m`,
+      pilot: "How much this gap matters here: in the barrio measurement, 465 of 2,636 addresses are within 500 m of the nearest facility in a straight line and beyond it by network.",
+    },
+    compare: {
+      step: "3 · Compare with a second point",
+      toggle: "Compare two points (A and B)",
+      intro: "Compares two points of the same barrio with the same method, the same facility category and the same distance. It does not say which is better: a longer reachable network describes the mapped OpenStreetMap network, not urban quality nor accessibility for people.",
+      pointA: "Point A is the point above.",
+      pickB: "Pick B on the map", pickingB: "Click the map…", centreB: "Use the centre as B",
+      noPointB: "No point B.", pointB: (lat, lon) => `Point B: ${lat}, ${lon} (draggable)`,
+      outsideB: "Point B is outside the San Isidro barrio: not compared.",
+      run: "Compare A and B",
+      network: "Network reachable from each point",
+      between: "Between A and B",
+      facilities: "Basic sports facilities (IDB)",
+      differences: "Differences",
+      labels: {
+        reached_a: "Reachable from A", reached_b: "Reachable from B",
+        shared: "Reachable from both", only_a: "Only from A", only_b: "Only from B",
+        union: "Union (A or B)", overlap: "Overlap as a share of the union",
+        straight: "Straight-line distance", network_between: "Network distance",
+        fac_shared: "Reachable from both", fac_only_a: "Only from A", fac_only_b: "Only from B",
+        fac_not_evaluable: "Not evaluable (no segment within 30 m)",
+        diff_length: "Reachable network, B minus A", diff_relative: "Same as a % of A",
+        diff_facilities: "Facilities by network, B minus A",
+      },
+      metresValue: (m) => `${m} m`, kmValue: (km) => `${km} km`, pctValue: (v) => `${v}%`, countValue: (n) => `${n}`,
+      noValue: "not interpretable",
+      beyond: `more than ${SEARCH_LIMIT_M} m`,
+      facilityRow: (row, a, b) => `${row.title} — from A ${a} · from B ${b}`,
+      none: "None.",
+      legend: "Comparison legend",
+      legendItems: [
+        "Solid grey: segments reachable from both points.",
+        "Long-dashed blue: segments reachable only from A.",
+        "Short-dashed orange: segments reachable only from B.",
+        "Two dashed circles: each point's straight-line distance, which is not its reachable area.",
+      ],
+      noRank: "The legend does not rank the points: A and B are labels, not first and second. The relative difference uses A as its basis, so it flips when they are swapped. For facilities only the absolute difference is given, because with counts this small a percentage is not interpretable. There is no composite index.",
+      noFacilityMarkers: "Facilities are not marked on the map in a comparison: they are listed above with their distance from each point.",
+      exportOff: "Exporting the comparison record is not available in any release, local included: its licence position remains unresolved (question 4b of the LWG consultation, not sent).",
+      abstain: {
+        ORIGIN_A_NOT_EVALUABLE: "Point A is not evaluable: no comparison figure is shown.",
+        ORIGIN_B_NOT_EVALUABLE: "Point B is not evaluable: no comparison figure is shown.",
+        IDENTICAL_ORIGINS: "A and B are the same point: there is nothing to compare.",
+        DIFFERENT_DISTANCE: "The two points were computed with different distances: not compared.",
+        ENGINE_CONTRACT_MISMATCH: "The reached segments are not consistent with the engine: no figure is shown.",
+      },
+      abstainOrigin: (which, text) => `Point ${which}: ${text}`,
+      live: (shared, onlyA, onlyB) => `Comparison: ${shared} m shared, ${onlyA} m only from A, ${onlyB} m only from B.`,
+    },
     mapFacility: (title, cls) => `${title}: ${cls}`,
   },
 };
@@ -162,7 +289,11 @@ async function sha256Hex(buffer) {
 
 export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploymentCommit, onActivate, mode = "public" }) {
   const local = mode === "local";
-  const state = { on: false, status: null, data: null, point: null, distance: 500, picking: false, result: null, note: "", timings: {} };
+  const state = {
+    on: false, status: null, data: null, point: null, pointB: null, distance: 500,
+    // picking is "a", "b" or null: which origin the next map click sets.
+    picking: null, result: null, band: null, compare: false, comparison: null, note: "", timings: {},
+  };
   const lang = () => ((document.documentElement.lang || "es").slice(0, 2) === "en" ? "en" : "es");
   const t = () => COPY[lang()];
   const fmt = (v, digits = 1) => Number(v).toLocaleString(lang() === "es" ? "es-ES" : "en-GB", { maximumFractionDigits: digits });
@@ -188,6 +319,7 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
   const layers = L.layerGroup();
   const outline = L.layerGroup();
   let marker = null;
+  let markerB = null;
 
   async function fetchVerified(entry) {
     const response = await fetch(entry.path, { cache: "no-store" });
@@ -297,29 +429,70 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
 
   function clearResult() {
     state.result = null;
+    state.band = null;
+    state.comparison = null;
     state.note = "";
     layers.clearLayers();
   }
 
-  function setPoint(latlng) {
-    state.point = { lat: latlng.lat, lon: latlng.lng };
-    state.picking = false;
+  // Origin icons. The plain dot is the single-origin marker; while comparing, each
+  // origin carries its letter, because a two-point result that does not say which
+  // point is which on the map cannot be read. The letter is the label, not a rank.
+  const ORIGIN_HTML = {
+    plain: svg('<circle cx="9" cy="9" r="7" fill="#111" stroke="#fff" stroke-width="2"/>'),
+    a: svg('<circle cx="9" cy="9" r="8" fill="#0b5fae" stroke="#fff" stroke-width="2"/><text x="9" y="12.6" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">A</text>'),
+    b: svg('<circle cx="9" cy="9" r="8" fill="#b45309" stroke="#fff" stroke-width="2"/><text x="9" y="12.6" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">B</text>'),
+  };
+  const originIcon = (key) => L.divIcon({ className: `reach-origin reach-origin-${key}`, iconSize: [18, 18], html: ORIGIN_HTML[key] });
+  function syncOriginIcons() {
+    marker?.setIcon(originIcon(state.compare ? "a" : "plain"));
+    markerB?.setIcon(originIcon("b"));
+  }
+
+  // target is "a" (the origin) or "b" (the second point of a comparison). Moving
+  // either point drops the result: a figure always belongs to one exact pair.
+  function setPoint(target, latlng) {
+    state.picking = null;
     map.getContainer().classList.remove("reach-picking");
     clearResult();
-    if (!marker) {
-      marker = L.marker(latlng, { draggable: true, zIndexOffset: 1200, title: "Punto de origen", icon: L.divIcon({ className: "reach-origin", iconSize: [18, 18], html: svg('<circle cx="9" cy="9" r="7" fill="#111" stroke="#fff" stroke-width="2"/>') }) });
-      marker.on("dragend", () => setPoint(marker.getLatLng()));
+    if (target === "b") {
+      state.pointB = { lat: latlng.lat, lon: latlng.lng };
+      if (!markerB) {
+        markerB = L.marker(latlng, { draggable: true, zIndexOffset: 1200, title: "Punto B", icon: originIcon("b") });
+        markerB.on("dragend", () => setPoint("b", markerB.getLatLng()));
+      }
+      markerB.setLatLng(latlng).addTo(map);
+      live.textContent = t().compare.pointB(latlng.lat.toFixed(5), latlng.lng.toFixed(5));
+    } else {
+      state.point = { lat: latlng.lat, lon: latlng.lng };
+      if (!marker) {
+        marker = L.marker(latlng, { draggable: true, zIndexOffset: 1200, title: "Punto de origen", icon: originIcon(state.compare ? "a" : "plain") });
+        marker.on("dragend", () => setPoint("a", marker.getLatLng()));
+      }
+      marker.setLatLng(latlng).addTo(map);
+      live.textContent = t().point(latlng.lat.toFixed(5), latlng.lng.toFixed(5));
     }
-    marker.setLatLng(latlng).addTo(map);
-    live.textContent = t().point(latlng.lat.toFixed(5), latlng.lng.toFixed(5));
     render();
   }
 
-  function setPicking(on) {
-    state.picking = on;
-    map.getContainer().classList.toggle("reach-picking", on);
+  // Compare is opt-in: turning it off removes B and leaves the card as it was. A
+  // single-origin result survives the switch (asking to compare is not asking to throw
+  // the figure away); only a drawn comparison goes, because it belongs to its pair.
+  function setCompare(on) {
+    state.compare = on;
+    state.picking = null;
+    map.getContainer().classList.remove("reach-picking");
+    if (state.comparison) { state.comparison = null; layers.clearLayers(); }
+    if (on) { if (markerB && state.pointB) markerB.addTo(map); } else { markerB?.remove(); state.pointB = null; }
+    syncOriginIcons();
+    render();
+  }
+
+  function setPicking(target) {
+    state.picking = target;
+    map.getContainer().classList.toggle("reach-picking", Boolean(target));
     // On a phone the card would cover the map being picked.
-    if (!isDesktop()) floating.setMinimised(on);
+    if (!isDesktop()) floating.setMinimised(Boolean(target));
     render();
   }
 
@@ -335,7 +508,7 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
     event.stopImmediatePropagation();
     event.preventDefault();
     if (!isDesktop()) floating.setMinimised(false);
-    setPoint(map.mouseEventToLatLng(event));
+    setPoint(state.picking, map.mouseEventToLatLng(event));
   }, true);
 
   function setDistance(value) {
@@ -351,8 +524,19 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
     const result = reachFrom(state.data, state.point.lon, state.point.lat, state.distance);
     state.timings.compute_ms = Math.round((performance.now() - started) * 10) / 10;
     state.result = result;
+    state.comparison = null;
+    state.band = null;
     state.note = "";
-    if (result.status === STATUS.OK) draw(result);
+    if (result.status === STATUS.OK) {
+      // The snap-sensitivity band (NETWORK_REACH_V1.md §5): one reach per nearly-tied
+      // attachment, so it costs more than the figure itself. Measured, not assumed:
+      // band_ms goes into the snapshot like the other timings.
+      const bandStarted = performance.now();
+      const band = reachBand(state.data.graph, state.data.facilities, result.point[0], result.point[1], state.distance);
+      state.timings.band_ms = Math.round((performance.now() - bandStarted) * 10) / 10;
+      state.band = band.status === STATUS.OK ? band : null;
+      draw(result);
+    }
     render();
     live.textContent = result.status === STATUS.OK ? t().counts(result.summary) : t().abstain[result.status];
     return result;
@@ -374,6 +558,57 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
     }
     layers.addTo(map);
     map.fitBounds(circle.getBounds(), padding());
+  }
+
+  // Compare: both origins go through compareReachFrom, the covered entry point, so the
+  // two reaches share one graph, one facility list and one distance by construction.
+  // This file computes nothing: it draws comparison.pieces and lists the contract.
+  function computeCompare() {
+    if (state.status !== "READY" || !state.point || !state.pointB) return null;
+    layers.clearLayers();
+    const started = performance.now();
+    const comparison = compareReachFrom(state.data, { a: state.point, b: state.pointB }, state.distance);
+    state.timings.compare_ms = Math.round((performance.now() - started) * 10) / 10;
+    state.result = null;
+    state.band = null;
+    state.comparison = comparison;
+    state.note = "";
+    if (comparison.status === COMPARE_STATUS.OK) drawCompare(comparison);
+    render();
+    const c = t();
+    live.textContent = comparison.status === COMPARE_STATUS.OK
+      ? c.compare.live(comparison.network.shared_m, comparison.network.only_a_m, comparison.network.only_b_m)
+      : compareAbstainLines(comparison).join(" ");
+    return comparison;
+  }
+
+  function compareAbstainLines(comparison) {
+    const c = t();
+    const cc = c.compare;
+    return comparison.reasons.map((reason) => {
+      const text = cc.abstain[reason] || cc.abstain.ENGINE_CONTRACT_MISMATCH;
+      const which = reason === ABSTAIN_REASON.ORIGIN_A ? "a" : reason === ABSTAIN_REASON.ORIGIN_B ? "b" : null;
+      const status = which ? comparison.origins[which].status : null;
+      // The engine's own reason for that origin, in its own words, when it has one.
+      return status && c.abstain[status] ? `${text} ${cc.abstainOrigin(which.toUpperCase(), c.abstain[status])}` : text;
+    });
+  }
+
+  function drawCompare(comparison) {
+    const toLatLng = (x, y) => { const [lon, lat] = fromUtm30(x, y); return [lat, lon]; };
+    const renderer = L.canvas({ padding: 0.3 });
+    const circles = [comparison.query.a, comparison.query.b].map((o) => L.circle([o.lat, o.lon], {
+      renderer: L.svg(), radius: comparison.query.max_m, color: "#444", weight: 1.5, dashArray: "4 6", fill: false, interactive: false, className: "reach-circle",
+    }));
+    for (const circle of circles) layers.addLayer(circle);
+    // Exclusive first, shared on top: the three sets are disjoint, so nothing is hidden;
+    // this only keeps the shared stroke crisp where strokes meet at a junction.
+    for (const key of ["only_a", "only_b", "shared"]) {
+      const lines = comparison.pieces[key].map(([x1, y1, x2, y2]) => [toLatLng(x1, y1), toLatLng(x2, y2)]);
+      if (lines.length) layers.addLayer(L.polyline(lines, { renderer, ...COMPARE_STYLE[key], opacity: 0.9, interactive: false }));
+    }
+    layers.addTo(map);
+    map.fitBounds(L.featureGroup(circles).getBounds(), padding());
   }
 
   async function exportDossier() {
@@ -418,6 +653,23 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
         el("p", { class: "net-ev-muted", text: c.snapped(fmt(s.snap_offset_m)) }),
         el("p", { class: "net-ev-subtitle", text: c.facilities }),
         el("p", { class: "reach-counts", text: c.counts(s) }),
+        // The band is a notice, never a second figure and never a shape on the map:
+        // the headline number stays the engine's nearest attachment (§5, rule 1).
+        state.band?.report ? el("div", { class: "reach-band", role: "note", "data-band": "report" }, [
+          el("p", { text: c.band.notice(
+            fmt(state.band.nearest_facility.value_m),
+            `${fmt(state.band.nearest_facility.min_m)} m`,
+            state.band.nearest_facility.max_m === null ? c.band.beyond : `${fmt(state.band.nearest_facility.max_m)} m`,
+          ) }),
+          state.band.facilities_by_network.min !== state.band.facilities_by_network.max
+            ? el("p", { text: c.band.counts(state.band.facilities_by_network.min, state.band.facilities_by_network.max) })
+            : null,
+          el("p", { class: "net-ev-muted", text: c.band.note }),
+        ]) : null,
+        // The measured figure, stated and not linked: the research measurement is isolated
+        // from the application by an explicit test, so no file here may name it or point
+        // at it. Its path is in NETWORK_REACH_V1.md §5 instead.
+        el("p", { class: "net-ev-muted reach-pilot", text: c.band.pilot }),
         shown.length ? list : el("p", { class: "net-ev-muted", text: c.none }),
       ]),
       el("div", { class: "reach-caveats", role: "note" }, [
@@ -438,6 +690,113 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
     ];
   }
 
+  // One row of the comparison table: a label and a value, never a rank or a verdict.
+  function compareRow(label, value, key) {
+    return el("li", { class: "net-ev-row", "data-row": key }, [
+      el("span", { class: "net-ev-row-label", text: label }),
+      el("span", { class: "reach-compare-value", text: value }),
+    ]);
+  }
+
+  function comparisonNodes(comparison) {
+    const c = t();
+    const cc = c.compare;
+    if (comparison.status !== COMPARE_STATUS.OK) {
+      return compareAbstainLines(comparison).map((text, i) => el("p", {
+        class: "net-ev-abstain", role: "status", "data-reason": comparison.reasons[i], text,
+      }));
+    }
+    const n = comparison.network;
+    const b = comparison.between;
+    const f = comparison.facilities;
+    const d = comparison.differences;
+    const km = (m) => cc.kmValue(fmt(m / 1000, 2));
+    const metres = (m) => cc.metresValue(fmt(m, 0));
+    const signed = (m) => `${m > 0 ? "+" : ""}${km(m)}`;
+    const sideText = (side) => {
+      if (!side || side.class === FACILITY_CLASS.NOT_EVALUABLE) return c.noMeasure;
+      return side.network_m === null ? cc.beyond : `${Math.round(side.network_m)} m`;
+    };
+    const group = (key, rows) => (rows.length
+      ? el("ul", { class: "net-ev-rows reach-compare-facilities", "data-group": key },
+        rows.map((row) => el("li", { class: "net-ev-row", "data-id": row.id, text: cc.facilityRow(row, sideText(row.a), sideText(row.b)) })))
+      : el("p", { class: "net-ev-muted", text: cc.none }));
+    const lineGlyph = (style) => svg(`<line x1="1" y1="9" x2="17" y2="9" stroke="${style.color}" stroke-width="3.5"${style.dashArray ? ` stroke-dasharray="${style.dashArray}"` : ""}/>`);
+    return [
+      el("div", { class: "reach-compare-figures", "data-compare": "ok" }, [
+        el("p", { class: "net-ev-subtitle", text: cc.network }),
+        el("ul", { class: "net-ev-rows reach-compare" }, [
+          compareRow(cc.labels.reached_a, km(n.reached_a_m), "reached_a"),
+          compareRow(cc.labels.reached_b, km(n.reached_b_m), "reached_b"),
+          compareRow(cc.labels.shared, km(n.shared_m), "shared"),
+          compareRow(cc.labels.only_a, km(n.only_a_m), "only_a"),
+          compareRow(cc.labels.only_b, km(n.only_b_m), "only_b"),
+          compareRow(cc.labels.union, km(n.union_m), "union"),
+          compareRow(cc.labels.overlap, n.shared_share_of_union_pct === null ? cc.noValue : cc.pctValue(fmt(n.shared_share_of_union_pct)), "overlap"),
+        ]),
+        el("p", { class: "net-ev-subtitle", text: cc.between }),
+        el("ul", { class: "net-ev-rows reach-compare" }, [
+          compareRow(cc.labels.straight, b.straight_m === null ? cc.noValue : metres(b.straight_m), "straight"),
+          compareRow(cc.labels.network_between, b.network_beyond_limit ? cc.beyond : metres(b.network_m), "network_between"),
+        ]),
+        el("p", { class: "net-ev-subtitle", text: cc.facilities }),
+        el("ul", { class: "net-ev-rows reach-compare" }, [
+          compareRow(cc.labels.fac_shared, cc.countValue(f.counts.shared), "fac_shared"),
+          compareRow(cc.labels.fac_only_a, cc.countValue(f.counts.only_a), "fac_only_a"),
+          compareRow(cc.labels.fac_only_b, cc.countValue(f.counts.only_b), "fac_only_b"),
+          compareRow(cc.labels.fac_not_evaluable, cc.countValue(f.counts.not_evaluable), "fac_not_evaluable"),
+        ]),
+        group("shared", f.shared),
+        group("only_a", f.only_a),
+        group("only_b", f.only_b),
+        group("not_evaluable", f.not_evaluable),
+        el("p", { class: "net-ev-subtitle", text: cc.differences }),
+        el("ul", { class: "net-ev-rows reach-compare" }, [
+          compareRow(cc.labels.diff_length, signed(d.reached_length_b_minus_a_m), "diff_length"),
+          compareRow(cc.labels.diff_relative, d.reached_length_relative_to_a_pct === null ? cc.noValue : cc.pctValue(fmt(d.reached_length_relative_to_a_pct)), "diff_relative"),
+          compareRow(cc.labels.diff_facilities, cc.countValue(d.facilities_by_network_b_minus_a), "diff_facilities"),
+        ]),
+        el("p", { class: "net-ev-muted reach-compare-norank", role: "note", text: cc.noRank }),
+      ]),
+      el("details", { class: "net-ev-details", "data-part": "compare-legend" }, [
+        el("summary", { text: cc.legend }),
+        el("ul", { class: "net-ev-method reach-compare-legend" }, [
+          el("li", {}, [el("span", { class: "net-ev-glyph", html: lineGlyph(COMPARE_STYLE.shared) }), el("span", { text: cc.legendItems[0] })]),
+          el("li", {}, [el("span", { class: "net-ev-glyph", html: lineGlyph(COMPARE_STYLE.only_a) }), el("span", { text: cc.legendItems[1] })]),
+          el("li", {}, [el("span", { class: "net-ev-glyph", html: lineGlyph(COMPARE_STYLE.only_b) }), el("span", { text: cc.legendItems[2] })]),
+          el("li", { text: cc.legendItems[3] }),
+        ]),
+        el("p", { class: "net-ev-muted", text: cc.noFacilityMarkers }),
+        el("p", { class: "net-ev-muted", text: c.noPolygon }),
+      ]),
+    ];
+  }
+
+  function compareNodes() {
+    const c = t();
+    const cc = c.compare;
+    const pointB = state.pointB;
+    const outsideA = state.point && !covers(state.data.area.geometry, state.point.lon, state.point.lat);
+    const outsideB = pointB && !covers(state.data.area.geometry, pointB.lon, pointB.lat);
+    return [
+      el("p", { class: "net-ev-muted", text: cc.intro }),
+      el("p", { class: "net-ev-muted", text: cc.pointA }),
+      el("div", { class: "reach-buttons" }, [
+        el("button", { type: "button", id: "reachPickB", class: "reach-chip", "aria-pressed": state.picking === "b" ? "true" : "false", text: state.picking === "b" ? cc.pickingB : cc.pickB, onclick: () => setPicking(state.picking === "b" ? null : "b") }),
+        el("button", { type: "button", id: "reachCentreB", class: "reach-chip", text: cc.centreB, onclick: () => setPoint("b", map.getCenter()) }),
+      ]),
+      el("p", { class: "net-ev-muted reach-point-b", text: pointB ? cc.pointB(pointB.lat.toFixed(5), pointB.lon.toFixed(5)) : cc.noPointB }),
+      outsideB ? el("p", { class: "net-ev-abstain", role: "status", "data-reason": "OUTSIDE_AREA_B", text: cc.outsideB }) : null,
+      el("button", {
+        type: "button", id: "reachCompareRun", class: "net-ev-export reach-compare-run", text: cc.run,
+        disabled: !state.point || !pointB || Boolean(outsideA) || Boolean(outsideB), onclick: computeCompare,
+      }),
+      ...(state.comparison ? comparisonNodes(state.comparison) : []),
+      // Never exported, in either mode, while licence question 4b is open (§6.3).
+      el("p", { class: "net-ev-muted reach-compare-export-off", "data-export": "disabled", text: cc.exportOff }),
+    ];
+  }
+
   function body() {
     const c = t();
     if (state.status === "LOADING") return [el("p", { class: "net-ev-muted", role: "status", text: c.loading })];
@@ -449,8 +808,8 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
       el("p", { class: "net-ev-muted", text: c.intro }),
       el("p", { class: "net-ev-subtitle", text: c.step1 }),
       el("div", { class: "reach-buttons" }, [
-        el("button", { type: "button", id: "reachPick", class: "reach-chip", "aria-pressed": state.picking ? "true" : "false", text: state.picking ? c.picking : c.pick, onclick: () => setPicking(!state.picking) }),
-        el("button", { type: "button", id: "reachCentre", class: "reach-chip", text: c.centre, onclick: () => setPoint(map.getCenter()) }),
+        el("button", { type: "button", id: "reachPick", class: "reach-chip", "aria-pressed": state.picking === "a" ? "true" : "false", text: state.picking === "a" ? c.picking : c.pick, onclick: () => setPicking(state.picking === "a" ? null : "a") }),
+        el("button", { type: "button", id: "reachCentre", class: "reach-chip", text: c.centre, onclick: () => setPoint("a", map.getCenter()) }),
       ]),
       el("p", { class: "net-ev-muted reach-point", text: point ? c.point(point.lat.toFixed(5), point.lon.toFixed(5)) : c.noPoint }),
       outside ? el("p", { class: "net-ev-abstain", role: "status", "data-reason": "OUTSIDE_AREA", text: c.abstain.OUTSIDE_AREA }) : null,
@@ -462,6 +821,12 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
       presets,
       el("button", { type: "button", id: "reachCompute", class: "net-ev-export reach-compute", text: c.step3, disabled: !point || outside, onclick: compute }),
       ...(state.result ? resultNodes(state.result) : []),
+      el("p", { class: "net-ev-subtitle", text: c.compare.step }),
+      el("label", { class: "reach-compare-switch" }, [
+        el("input", { id: "reachCompareToggle", type: "checkbox", checked: state.compare, onchange: (event) => setCompare(event.target.checked) }),
+        el("span", { text: c.compare.toggle }),
+      ]),
+      ...(state.compare ? compareNodes().filter(Boolean) : []),
       el("details", { class: "net-ev-details", "data-part": "method" }, [
         el("summary", { text: c.method }),
         el("ul", { class: "net-ev-method" }, [...c.methodItems(state.data.graph, state.data.sources), c.publication(mode)].map((text) => el("li", { text }))),
@@ -496,7 +861,10 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
       if (!state.data) { load(); return; }
       drawArea();
       if (marker && state.point) marker.addTo(map);
+      if (state.compare && markerB && state.pointB) markerB.addTo(map);
+      syncOriginIcons();
       if (state.result?.status === STATUS.OK) draw(state.result);
+      if (state.comparison?.status === COMPARE_STATUS.OK) drawCompare(state.comparison);
     } else {
       state.picking = false;
       map.getContainer().classList.remove("reach-picking");
@@ -504,6 +872,7 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
       layers.remove();
       outline.remove();
       marker?.remove();
+      markerB?.remove();
       syncAttribution();
     }
     render();
@@ -512,20 +881,37 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
   railInput.addEventListener("change", () => setOn(railInput.checked));
   // The two research cards share a corner: opening Network Evidence closes this one.
   document.getElementById("netEvToggle")?.addEventListener("change", (event) => { if (event.target.checked && state.on) setOn(false); });
-  new MutationObserver(() => { if (state.on && state.result?.status === STATUS.OK) { layers.clearLayers(); draw(state.result); } syncAttribution(); render(); })
+  new MutationObserver(() => {
+    if (state.on && state.result?.status === STATUS.OK) { layers.clearLayers(); draw(state.result); }
+    if (state.on && state.comparison?.status === COMPARE_STATUS.OK) { layers.clearLayers(); drawCompare(state.comparison); }
+    syncAttribution();
+    render();
+  })
     .observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
   render();
 
   return {
     setOn,
-    setPoint: (lat, lon) => setPoint(L.latLng(lat, lon)),
+    setPoint: (lat, lon) => setPoint("a", L.latLng(lat, lon)),
+    setPointB: (lat, lon) => setPoint("b", L.latLng(lat, lon)),
     setDistance,
+    setCompare,
     compute,
+    computeCompare,
     exportDossier,
     snapshot: () => ({
-      mode, on: state.on, status: state.status, point: state.point, distance: state.distance, picking: state.picking,
-      minimised: floating.minimised, timings: { ...state.timings },
+      mode, on: state.on, status: state.status, point: state.point, pointB: state.pointB, distance: state.distance, picking: state.picking,
+      compare: state.compare, minimised: floating.minimised, timings: { ...state.timings },
       result: state.result ? { status: state.result.status, summary: state.result.summary || null, facilities: state.result.facilities?.map(({ id, class: cls, straight_m, network_m }) => ({ id, class: cls, straight_m, network_m })) || [], pieces: state.result.pieces?.length || 0 } : null,
+      band: state.band ? { report: state.band.report, tolerance_m: state.band.tolerance_m, threshold_m: state.band.threshold_m, candidates: state.band.candidates, nearest_facility: state.band.nearest_facility, facilities_by_network: state.band.facilities_by_network } : null,
+      comparison: state.comparison
+        ? {
+          status: state.comparison.status, reasons: state.comparison.reasons || null, query: state.comparison.query,
+          network: state.comparison.network || null, between: state.comparison.between || null,
+          facility_counts: state.comparison.facilities?.counts || null, differences: state.comparison.differences || null,
+          pieces: state.comparison.pieces ? { shared: state.comparison.pieces.shared.length, only_a: state.comparison.pieces.only_a.length, only_b: state.comparison.pieces.only_b.length } : null,
+        }
+        : null,
     }),
   };
 }

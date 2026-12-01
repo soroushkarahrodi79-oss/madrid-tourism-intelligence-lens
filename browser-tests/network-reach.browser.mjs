@@ -202,7 +202,7 @@ test("pick on the map, compute, read, export: card and dossier agree with the en
   const mapBox = await page.locator("#map").boundingBox();
   await page.mouse.click(mapBox.x + mapBox.width / 2, mapBox.y + mapBox.height / 2);
   await page.waitForTimeout(600);
-  assert.equal((await snap(page)).picking, false);
+  assert.equal((await snap(page)).picking, null, "picking now names the target origin, and the click cleared it");
   assert.ok((await snap(page)).point, "a point was chosen");
   assert.equal(await sharedState(page), before, "the Lens did not move");
 
