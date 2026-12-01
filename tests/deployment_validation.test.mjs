@@ -1407,6 +1407,58 @@ test("accommodation collapsing to unclassified fails the build", () => {
   assert.match(errorText(result), /classified as "other".*above the .*guardrail/s);
 });
 
+// The 2026-12-01 case: Madrid Destino migrated its portal and the published
+// accommodation XML route died. A vanished publisher must not be treated as a
+// corrupt build, because that froze the whole site; but it must not weaken any
+// of the gates that catch wrong data either.
+
+test("a declared-unavailable accommodation layer warns and still publishes", () => {
+  const artifacts = healthyArtifacts();
+  artifacts["runtime_poi.json"].layers.stay = [];
+  artifacts["runtime_poi.json"].status.stay = {
+    ok: false,
+    count: 0,
+    error: "official accommodation XML produced zero geocoded records: root=html",
+    source: "Madrid Destino / esmadrid.com",
+  };
+
+  const result = run(artifacts);
+  assert.equal(errorText(result), "");
+  assert.equal(result.ok, true);
+  assert.equal(result.manifest.build_state, "pass");
+  assert.match(result.warnings.join(" | "), /unavailable in this build .*root=html/);
+  assert.match(result.warnings.join(" | "), /the app shows an explicit unavailable state/);
+});
+
+test("tolerating the unavailable state is the registry's decision, not the build's", () => {
+  const registry = testRegistry();
+  const stay = registry.sources.find((s) => s.id === "stay");
+  delete stay.unavailable_is_allowed;
+
+  const artifacts = healthyArtifacts();
+  artifacts["runtime_poi.json"].layers.stay = [];
+  artifacts["runtime_poi.json"].status.stay = { ok: false, count: 0, error: "gone", source: "Madrid Destino / esmadrid.com" };
+
+  const result = run(artifacts, registry);
+  assert.equal(result.ok, false);
+  assert.match(errorText(result), /build reported the layer as unavailable.*blocks deployment/);
+});
+
+test("a tolerated unavailable state does not weaken the accommodation corruption gates", () => {
+  // Same registry entry, data that is present but wrong: still refuses to publish.
+  const artifacts = healthyArtifacts();
+  artifacts["runtime_poi.json"].status.stay.source = "OpenStreetMap via Overpass API";
+  assert.equal(run(artifacts).ok, false);
+
+  const swapped = healthyArtifacts();
+  for (const record of swapped["runtime_poi.json"].layers.stay) {
+    const { lat, lon } = record;
+    record.lat = lon;
+    record.lon = lat;
+  }
+  assert.equal(run(swapped).ok, false);
+});
+
 // ------------------------------------------------------------------ pedestrian
 
 test("pedestrian available with zero observations fails the build", () => {

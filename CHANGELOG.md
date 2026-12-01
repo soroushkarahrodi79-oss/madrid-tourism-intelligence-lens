@@ -71,6 +71,11 @@ and Dynamic Network Compare, which has no interface yet.
 
 ### Changed
 
+- Madrid Destino withdrew the published route to its accommodation XML feed, so the
+  accommodation layer now shows an explicit abstention instead of being replaced by the
+  packaged six-record sample, and a declared absence no longer blocks publication of the whole
+  site. Every corruption gate on the layer is unchanged: wrong data still refuses to publish.
+  #265, 1 December 2026
 - The pedestrian-count layer now distinguishes a local copy from a refusal by the publisher,
   and the resulting notice is visible in the deployment instead of being silent.
   #260, 1 December 2026
@@ -89,11 +94,15 @@ and Dynamic Network Compare, which has no interface yet.
 
 ### Known issues
 
-- Deployment to GitHub Pages has failed on every run since 30 November 2026, 23:45 UTC,
-  because the `stay` accommodation layer returns zero geocoded records and the deployment
-  validator refuses to publish incomplete evidence. The public site therefore still serves the
-  state of `8dacd3e`; everything merged after it is in `main` but not online. Diagnosing the
-  `stay` source is separate work.
+- The accommodation layer has no data and no substitute. Madrid Destino migrated its tourism
+  portal on 30 November 2026: `www.esmadrid.com` redirects every request to
+  `www.madridcitytourism.com`, which serves HTML, and the datos.madrid.es catalogue entry only
+  links that dead file. The layer abstains until the publisher restores a route or publishes a
+  new one, which nobody has asked them for yet.
+- Deployment to GitHub Pages failed on every run from 30 November 2026, 23:45 UTC onwards, so
+  the public site served the state of `8dacd3e` and everything merged after it was in `main`
+  but not online. #265 is what unblocks it; until that merge deploys green, treat no merge in
+  this window as published, and check the deployment run rather than the merge.
 - The cron of the scheduled source refresh is inert, so the monthly and bimonthly sources keep
   ageing without warning until the owner sets `REFRESH_SOURCES_ENABLED`.
 - The OSMF Licensing Working Group consultation about distributing the graph is drafted and
