@@ -1,0 +1,123 @@
+# Changelog
+
+All notable changes to this repository, from the first public release onwards.
+
+Format: loosely [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning intent:
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html) for the public web application and
+its data contracts.
+
+**What "released" means here.** A merge into `main` deploys to GitHub Pages automatically
+(`.github/workflows/deploy-pages.yml`), so merging is publishing. A git tag is a separate,
+manual act that marks a citable state; it does not deploy anything. The two must not be
+confused: the entries below carry the merge date, which is the date the change reached the
+public site — unless a deployment failed, which is recorded where it happened.
+
+**Honest limits of this file.** Entries dated 30 November 2026 onwards were reconstructed PR
+by PR against the GitHub API and `main`. Everything merged between v0.1.0 (25 September 2026)
+and that date is **not** itemised here: no changelog was kept at the time and
+reconstructing them after the fact would be guesswork. For that period the record is the git
+history and the gate documents in `docs/`. The "Public surface" section below states what is
+public today, which is the question a reader of a changelog usually has.
+
+---
+
+## [Unreleased] — proposed as v1.0.0
+
+Not tagged. Tagging requires the owner's authorisation; the proposal, with its checklist and
+its open questions, is in [`docs/RELEASE_V1_0_0_PROPOSAL.md`](docs/RELEASE_V1_0_0_PROPOSAL.md).
+
+### Public surface as of 1 December 2026
+
+Verified against [`docs/STATUS.md`](docs/STATUS.md) and `main` @ `ba09957`.
+
+- Base viewer: Place, Compare and City modes over official Madrid, INE, EMT and CRTM open
+  data, each figure shown with its source, unit, date and interpretation ceiling; unavailable
+  data rendered as an explicit abstention, never a zero.
+- Place search, guided tour, system / light / dark appearance, adjustable text size, English
+  and Spanish interface.
+- Network Evidence V1: aggregate pedestrian-network counts for five barrios. Counts only;
+  nothing per address.
+- Network Reach 2B: pedestrian reach from a dragged point, San Isidro only. Modelled distance
+  over OpenStreetMap, no field audit.
+- The San Isidro pedestrian graph itself, distributed under ODbL 1.0 in
+  `data/network/reach/network/` with its own `LICENSE.md`, `README.md` and `SHA256SUMS`.
+- 38 municipal sports facilities under CC BY 4.0 in `data/network/reach/municipal/`, kept in a
+  separate file; the browser joins them at runtime and they are never merged on disk.
+
+Not public: per-address Network Evidence results, the dynamic Reach dossier (export disabled),
+and Dynamic Network Compare, which has no interface yet.
+
+### Added
+
+- Indicator framework V1: unit of analysis per barrio, normalisation per 1,000 residents,
+  VUT concentration guard (units per licence ≥ 3) and a minimum mass of 5 units.
+  Documentation only, no change to code, data or interface.
+  `docs/INDICATOR_FRAMEWORK_V1.md` · #262, 1 December 2026
+- Scheduled source refresh: a workflow that opens a draft pull request with validated source
+  updates, plus a failure report written to the run log. The repository variable
+  `REFRESH_SOURCES_ENABLED` is still unset, so the cron is inert and only manual runs happen.
+  `docs/SOURCE_REFRESH_V1.md` · #258 and #259, 30 November 2026
+- Snap sensitivity band for Network Reach: the reach distance is reported as an interval over
+  the candidate street segments within the snap radius, instead of a single number that moved
+  by 48 m when the origin moved by 0.1 m. Engine untouched.
+  #256, 30 November 2026
+- Network Reach 2B activated in public, as the minimum publication option: ODbL graph and
+  CC BY facilities in separate files, per-point export disabled.
+  #251, 30 November 2026
+- Dynamic Network Compare core: pure A/B comparison over Network Reach, no interface.
+  #250, 30 November 2026
+- Network Evidence V1 aggregate view activated in public.
+  #245, 30 November 2026
+
+### Changed
+
+- The pedestrian-count layer now distinguishes a local copy from a refusal by the publisher,
+  and the resulting notice is visible in the deployment instead of being silent.
+  #260, 1 December 2026
+- Network Reach attribution is localised and no longer overlaps the map on phone widths; the
+  duplicated "© OpenStreetMap" is gone.
+  #253, 30 November 2026
+- README, `docs/STATUS.md` and the OSMF LWG consultation draft brought back in line with what
+  is actually public after #245 and #251.
+  #252, 30 November 2026
+
+### Fixed
+
+- Dynamic Network Compare exercised against the real San Isidro graph, with the duplicated
+  segment cut removed.
+  #255, 30 November 2026
+
+### Known issues
+
+- Deployment to GitHub Pages has failed on every run since 30 November 2026, 23:45 UTC,
+  because the `stay` accommodation layer returns zero geocoded records and the deployment
+  validator refuses to publish incomplete evidence. The public site therefore still serves the
+  state of `8dacd3e`; everything merged after it is in `main` but not online. Diagnosing the
+  `stay` source is separate work.
+- The cron of the scheduled source refresh is inert, so the monthly and bimonthly sources keep
+  ageing without warning until the owner sets `REFRESH_SOURCES_ENABLED`.
+- The OSMF Licensing Working Group consultation about distributing the graph is drafted and
+  unsent, while the graph is already distributed.
+- No post-publication verification that the files served in production match `SHA256SUMS`.
+
+---
+
+## [0.1.0] — 2026-09-25
+
+First public release, then named Madrid Tourism Intelligence Lens, tagged at `9d67f2c`
+(pull request #1). Release notes:
+<https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/releases/tag/v0.1.0>
+
+### Added
+
+- Draggable spatial Lens A, optional Lens B for local comparison, adjustable analysis radius.
+- Museums, tourist-information and accommodation layers; BiciMAD mobility layer when the
+  official source answered.
+- Bounded HATI-Madrid UTCI evidence at 12:00, 15:00 and 18:00, with explicit
+  MODEL-DERIVED / NO EVIDENCE thermal states and explicit live / SNAPSHOT SAMPLE / UNAVAILABLE
+  data states.
+- Evidence-aware Lens A versus Lens B comparisons, provenance and claims/limitations
+  documentation, reproducible HATI extraction, GitHub Pages deployment, automated Node tests.
+
+[Unreleased]: https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/compare/v0.1.0...main
+[0.1.0]: https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/releases/tag/v0.1.0

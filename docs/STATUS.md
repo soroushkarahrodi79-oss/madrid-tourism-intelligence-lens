@@ -1,8 +1,10 @@
 # Estado del proyecto (una página)
 
-Verificado el **30-nov-2026** sobre `main` @ `8d1e1fa` (merge de #251). Si esta fecha tiene más de un mes, desconfía de la página y compruébala contra `main`.
+Verificado el **1-dic-2026** sobre `main` @ `ba09957` (merge de #262). Si esta fecha tiene más de un mes, desconfía de la página y compruébala contra `main`.
 
 **Regla que conviene tener presente:** un merge en `main` despliega a GitHub Pages automáticamente (`.github/workflows/deploy-pages.yml`, `on: push: branches: [main]`). Fusionar es publicar.
+
+**Aviso, 1-dic-2026:** ese despliegue está fallando. Las tres últimas ejecuciones (`086157a`, `bd92a01`, `ba09957`) terminaron en rojo porque la capa `stay` devuelve cero registros geocodificados y el validador se niega a publicar evidencia incompleta. **El sitio público sirve todavía `8dacd3e` (30-nov, 23:08 UTC)**, así que todo lo fusionado después está en `main` pero no en línea. Antes de dar un cambio por publicado, comprobar la última ejecución del workflow, no solo el merge.
 
 ## Público
 
@@ -35,15 +37,20 @@ No verificado en esta página: que los archivos servidos en producción coincida
 | Si la respuesta del LWG lo exige, el grafo se retira o se ajusta | 30-nov-2026 | [`NETWORK_REACH_V1.md`](NETWORK_REACH_V1.md) §7.3 |
 | Periodo de consolidación (verificación, documentación, Compare con el grafo real) antes de abrir nuevas fases de red | 30-nov-2026 | decisión del propietario; fuera del repositorio |
 | Marco de indicadores V1: unidad de análisis por barrio, normalización **por 1.000 residentes**, guarda de concentración de VUT (unidades por licencia ≥ 3) y masa mínima de 5 unidades | 1-dic-2026 | [`INDICATOR_FRAMEWORK_V1.md`](INDICATOR_FRAMEWORK_V1.md) §3 y §9 |
+| Cerradas las issues de UX #194 (dirección visual), #195 (botón de dibujo) y #219 (controlador PNOA compacto), con sus comentarios de cierre. #200 y #153 siguen abiertas | 30-nov-2026, 23:16 UTC | las propias issues en GitHub |
 
 ## Pendiente
 
 | Qué | Bloquea | Quién decide |
 |---|---|---|
+| Arreglar la capa `stay` (alojamiento oficial de esmadrid): devuelve cero registros geocodificados y bloquea el despliegue desde el 30-nov 23:45 UTC | que cualquier cambio fusionado llegue al sitio público | — |
 | Enviar la consulta al OSMF Licensing Working Group ([borrador](OSMF_LWG_CONSULTATION_DRAFT.md), sin enviar) | reactivar el dossier por punto; Compare con exportación | propietario |
 | Verificar en producción las huellas y la atribución en móvil de Network Reach | dar por cerrada la publicación | — |
 | Probar Compare Core con el grafo real ([`NETWORK_COMPARE_V1.md`](NETWORK_COMPARE_V1.md) §6) | cualquier interfaz de Compare | — |
-| Issues abiertas de UX: #219, #200, #195, #194, #153 | — | propietario |
+| Restos de #200 (UX-07, abierta): sustituir 8 glifos de texto (`⌕`, `☷`, `◎`, `▣`, `▢`, `▸`) por SVG de la familia elegida, revisar la competencia visual entre *clusters*/halos y geometrías A/B, y medir el contraste sobre ortofoto real | cerrar #200 | — |
+| Revisión visual humana de los tres recorridos de #200 (dibujar y editar, comparar A/B, consultar histórico y volver) | cerrar #200 | propietario, nadie más puede hacerla |
+| Validación con personas de #153 (abierta): protocolo, reclutamiento y sesiones. No la cubre #200 | cualquier afirmación de accesibilidad validada | propietario |
+| Etiquetar `v1.0.0` ([propuesta](RELEASE_V1_0_0_PROPOSAL.md)), y el ORCID del autor que falta en `CITATION.cff` | que el software se pueda citar con una versión, no con un commit | propietario |
 | Activar la actualización programada de fuentes: variable de repositorio `REFRESH_SOURCES_ENABLED = true` ([`SOURCE_REFRESH_V1.md`](SOURCE_REFRESH_V1.md) §7). El workflow existe y las ejecuciones manuales funcionan; el cron está inerte | que las tres fuentes mensuales/bimestrales dejen de envejecer sin avisar | propietario |
 
 Ninguna lectura de licencias de este proyecto ha sido revisada por un jurista. Separar archivos y declarar licencias es una decisión de diseño, no una garantía jurídica.
