@@ -207,3 +207,49 @@ test("parseBiciMadCsv: rejects malformed quoting and any header other than the e
     assert.throws(() => parseBiciMadCsv(bad + "\r\n" + ok), /header/, bad);
   }
 });
+
+
+// Madrid Destino's portal migration (2026-12-01) killed the published
+// accommodation XML route. The deployment then declares the layer unavailable,
+// and what the browser does next is what the reader sees: six curated sample
+// hotels counted as a "partial" figure would be a plausible-looking number
+// where the publisher served nothing.
+test("loadAllLayers: a layer the deployment DECLARED unavailable abstains instead of falling back", async () => {
+  const realFetch = global.fetch;
+  const requested = [];
+  global.fetch = async (url) => {
+    requested.push(String(url));
+    throw new Error("simulated network failure");
+  };
+  const runtimePOI = {
+    layers: { stay: [] },
+    status: { stay: { ok: false, count: 0, error: "root=html", source: "Madrid Destino / esmadrid.com" } },
+  };
+  try {
+    const { points, layerStatus } = await loadAllLayers(snapshotPOI, runtimePOI);
+    assert.equal(layerStatus.stays, "unavailable");
+    assert.equal(points.filter((p) => p.type === "stay").length, 0);
+    assert.ok(
+      !requested.some((url) => /overpass/i.test(url)),
+      "a declared absence must not trigger the OpenStreetMap fallback query either"
+    );
+  } finally {
+    global.fetch = realFetch;
+  }
+});
+
+test("loadAllLayers: an artefact that says nothing about a layer still uses the curated fallback", async () => {
+  // Silence is not a declaration: an older artefact without a status block must
+  // keep the existing behaviour, or every published deployment before this
+  // change would start abstaining.
+  const realFetch = global.fetch;
+  global.fetch = async () => {
+    throw new Error("simulated network failure");
+  };
+  try {
+    const { layerStatus } = await loadAllLayers(snapshotPOI, { layers: {}, status: {} });
+    assert.equal(layerStatus.stays, "snapshot");
+  } finally {
+    global.fetch = realFetch;
+  }
+});

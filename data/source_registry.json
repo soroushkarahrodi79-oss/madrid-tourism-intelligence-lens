@@ -281,6 +281,8 @@
       "provenance_state": "deployment_snapshot",
       "role": "operational",
       "blocks_deployment": true,
+      "unavailable_is_allowed": true,
+      "unavailable_is_allowed_note": "STILL BLOCKING for corruption, and since 2026-12-01 tolerant of ONE state: a build that declares the source unavailable. Madrid Destino migrated its tourism portal, so www.esmadrid.com now redirects every request, this XML path included, to www.madridcitytourism.com, which answers HTTP 200 with the portal's HTML homepage (verified from a GitHub Actions runner on 2026-12-01: content_type=text/html, 952113 bytes, root element html, zero latitude nodes). The datos.madrid.es catalogue entry 300032-0-turismo-alojamientos is still active but only LINKS that file, so there is no alternative authoritative route to repoint to. Treating a vanished publisher as a corrupt build froze the entire public site - corrections unrelated to accommodation included - on one third party's migration, which is a worse failure than publishing without this layer. Every other gate is untouched: a layer that comes back with a non-authoritative source, swapped coordinates, duplicate ids, a collapsed taxonomy or a count below the guardrail still refuses to publish. The reader is not shown a gap silently: the builder declares status.stay.ok=false and the browser ABSTAINS for this layer (js/data.js declaredUnavailable) instead of falling back to the six curated sample hotels, because a 'partial' count over a demonstration sample is a plausible-looking number where the publisher served nothing. Missing is unknown, never zero and never a sample.",
       "evidence_type": "OBSERVED",
       "expected_spatial_scope": "madrid_city_and_surroundings_feed_area",
       "warn_outside_scope": "madrid_city_area",
@@ -617,8 +619,14 @@
       "hierarchy_field": "parent_id",
       "value_field": "rate_percent",
       "valid_state": "VALID",
-      "missing_states": ["MISSING_IN_SOURCE", "NOT_PUBLISHED"],
-      "plausible_range_percent": [0, 100],
+      "missing_states": [
+        "MISSING_IN_SOURCE",
+        "NOT_PUBLISHED"
+      ],
+      "plausible_range_percent": [
+        0,
+        100
+      ],
       "missing_is_not_zero": true,
       "license": "CC BY 4.0",
       "blocks_deployment_note": "BLOCKING because the Area Profile shows this barrio-level rate in the interface and the evidence export transcribes it. A deployment must not publish a rate that is missing, mis-joined or detached from its period and definition. The UI abstains rather than showing a zero when a barrio has no valid value; a build-time artifact that is broken must not reach the public site at all.",
@@ -809,7 +817,16 @@
       "evidence_type": "REFERENCE",
       "expected_spatial_scope": null,
       "spatial_scope_note": "DELIBERATELY NULL because the named integrity envelopes are all Madrid-area boxes. This source covers all of Spain including the Balearic and Canary Islands, so its own envelope is declared in integrity_envelope below.",
-      "integrity_envelope": { "longitude": [-19, 5], "latitude": [27, 44.5] },
+      "integrity_envelope": {
+        "longitude": [
+          -19,
+          5
+        ],
+        "latitude": [
+          27,
+          44.5
+        ]
+      },
       "expected_join": {
         "key": "five-digit INE municipality code",
         "joined_artifact": "destination/madrid_domestic_origins.json",
@@ -1062,7 +1079,7 @@
       "source_period_exposed_by_source": false,
       "source_period_semantics": "The crosswalk has no source period: the callejero publishes none and the licence register publishes none. Its generated_at is the build/retrieval time, recorded as retrieved_at, never as a reference date. The dated callejero filenames and HTTP validators are observed resource state in the meta and are never collapsed into a publication date.",
       "integrity_guardrail": {
-        "min_row_match_rate": 0.90,
+        "min_row_match_rate": 0.9,
         "min_historical_recovered": 20,
         "min_resolved_rows": 9000,
         "baseline": {
@@ -1103,7 +1120,7 @@
       "source_period_exposed_by_source": false,
       "source_period_semantics": "The register declares no reference or effective date, so this layer has no source period: source_period stays null. The grant-date extent (2023-01-13..2026-09-30 at calibration) is a property of the records and bounds the user date window; it is never a publication date. The crosswalk's callejero resources keep their own freshness and are never collapsed into this layer's date.",
       "integrity_guardrail": {
-        "min_row_match_rate": 0.90,
+        "min_row_match_rate": 0.9,
         "min_resolved_rows": 9000,
         "min_historical_recovered": 20,
         "min_family_counts": {

@@ -606,7 +606,7 @@ On GitHub Pages the app is **deployment-snapshot first** so markers render immed
 |---|---|---|
 | Museums | [Madrid Open Data — Museos](https://datos.madrid.es/dataset/201132-0-museos) | SNAPSHOT SAMPLE: 4 curated records, captured 2026-09-25 |
 | Tourist info | [Madrid Open Data — Información turística](https://datos.madrid.es/dataset/201105-0-informacion-turismo) | SNAPSHOT SAMPLE: 2 curated records |
-| Accommodation | [Madrid Destino / esmadrid.com — Alojamientos de la ciudad de Madrid](https://datos.madrid.es/dataset/300032-0-turismo-alojamientos) (Spanish XML feed) | SNAPSHOT SAMPLE: 6 curated records if the deployment feed is unavailable |
+| Accommodation | [Madrid Destino / esmadrid.com — Alojamientos de la ciudad de Madrid](https://datos.madrid.es/dataset/300032-0-turismo-alojamientos) (Spanish XML feed) | NONE when the deployment **declares** the feed unavailable: the layer abstains (see *Accommodation feed withdrawal*, 2026-12-01). The 6-record packaged sample applies only to an artefact that says nothing about the layer |
 | BiciMAD | [EMT Madrid open data](https://datos.emtmadrid.es/) | Deployment snapshot generated from the official [station CSV](https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv) (see note below); no hand-placed coordinates |
 | Metro & Cercanías | [CRTM Open Data](https://datos.crtm.es/) — M4 Estaciones (Metro) + M5 Estaciones (Cercanías) | Deployment snapshot generated from the official CRTM ArcGIS feature services; no hand-placed coordinates |
 
@@ -652,8 +652,43 @@ esmadrid records.** So a fallback accommodation count is not official Madrid
 accommodation evidence, must not be read as the authoritative register, and must
 not be compared with a deployment-snapshot accommodation count. The deployment
 manifest marks this layer `provenance_state: "packaged_sample"` so it cannot be
-mistaken for current authoritative evidence. Retiring the OpenStreetMap-derived
-accommodation fallback is a separate, separately-reviewable behaviour change.
+mistaken for current authoritative evidence.
+
+**Retired for a declared absence (2026-12-01).** That separately-reviewable
+behaviour change has now been made, for one case only: when the deployment
+artefact *declares* the accommodation source unavailable (`status.stay.ok` is
+`false`), the browser no longer substitutes the packaged sample. It abstains
+(`declaredUnavailable` in `js/data.js`), and the interface shows the layer and
+its metric as unavailable. Two reasons: a count over six demonstration records
+is a plausible-looking number where the publisher served nothing, and those six
+records are OpenStreetMap-derived, so publishing them inside the Madrid Destino
+accommodation layer would also misattribute them. An artefact that says nothing
+about the layer still falls back as before: silence is not a declaration.
+
+### Accommodation feed withdrawal (2026-12-01)
+
+**The published route to this feed no longer exists.** Verified on 2026-12-01
+from a GitHub Actions runner and from a browser: `www.esmadrid.com` redirects
+every request, this XML path included, to `www.madridcitytourism.com`, which
+answers HTTP 200 with the portal's HTML homepage (`content_type: text/html`,
+952,113 bytes, root element `html`, zero `latitude` nodes). The same path on the
+new domain returns 404. The datos.madrid.es catalogue entry
+`300032-0-turismo-alojamientos` is still active and still declares a daily
+update, but all eight of its resources *link* `www.esmadrid.com/opendata/alojamientos_v1_*.xml`
+rather than hosting a copy, so there is no alternative authoritative route to
+repoint to. The last deployment that obtained the feed was 2026-11-30 23:08 UTC,
+with 613 records.
+
+Consequences recorded here rather than inferred later: the layer is not
+withdrawn from the registry, because the dataset still exists and may come
+back; it keeps every corruption gate (authority, coordinates, ids, taxonomy,
+collapse guardrail) and loses only the power to block publication while its
+source is gone (`unavailable_is_allowed` in `data/source_registry.json`); and
+the reader is shown an explicit abstention, never a substitute. No undeclared
+endpoint of the new portal is used in its place: the app routes under
+`madridcitytourism.com` are an application's internals, not a published open
+data distribution, and reading them would be scraping an unpublished source
+without licence or provenance.
 
 ### Accommodation feed coverage
 

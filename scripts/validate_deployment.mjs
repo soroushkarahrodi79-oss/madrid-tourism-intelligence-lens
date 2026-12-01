@@ -280,9 +280,18 @@ function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
     );
   }
 
+  // Two different failures, deliberately separated. "The publisher served
+  // nothing" is a state the reader can be told about honestly, and a layer may
+  // declare it tolerable with unavailable_is_allowed. "The data is wrong" is
+  // not, and every check below this point still blocks. A blocking layer that
+  // allows the unavailable state therefore keeps all its corruption gates -
+  // authority, coordinates, ids, taxonomy, collapse guardrail - and loses only
+  // the power to freeze the whole site when its source disappears. The
+  // condition is the REGISTRY's, never the builder's: a build cannot declare
+  // itself tolerable.
   if (layerStatus.ok !== true) {
     const detail = layerStatus.error ? ` (builder reported: ${layerStatus.error})` : "";
-    if (blocking) {
+    if (blocking && source.unavailable_is_allowed !== true) {
       errors.push(`${label}: build reported the layer as unavailable${detail}, and this layer blocks deployment`);
     } else {
       warnings.push(`${label}: unavailable in this build${detail}. Allowed: the app shows an explicit unavailable state.`);
