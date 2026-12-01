@@ -75,7 +75,7 @@ and Dynamic Network Compare, which has no interface yet.
   accommodation layer now shows an explicit abstention instead of being replaced by the
   packaged six-record sample, and a declared absence no longer blocks publication of the whole
   site. Every corruption gate on the layer is unchanged: wrong data still refuses to publish.
-  #264, 1 December 2026
+  #265, 1 December 2026
 - The pedestrian-count layer now distinguishes a local copy from a refusal by the publisher,
   and the resulting notice is visible in the deployment instead of being silent.
   #260, 1 December 2026
@@ -101,7 +101,7 @@ and Dynamic Network Compare, which has no interface yet.
   new one, which nobody has asked them for yet.
 - Deployment to GitHub Pages failed on every run from 30 November 2026, 23:45 UTC onwards, so
   the public site served the state of `8dacd3e` and everything merged after it was in `main`
-  but not online. #264 is what unblocks it; until that merge deploys green, treat no merge in
+  but not online. #265 is what unblocks it; until that merge deploys green, treat no merge in
   this window as published, and check the deployment run rather than the merge.
 - The cron of the scheduled source refresh is inert, so the monthly and bimonthly sources keep
   ageing without warning until the owner sets `REFRESH_SOURCES_ENABLED`.
