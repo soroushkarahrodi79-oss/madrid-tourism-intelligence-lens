@@ -5,6 +5,8 @@ The [OSMF Licensing Working Group](https://osmfoundation.org/wiki/Licensing_Work
 
 ---
 
+**To:** `legal-questions@osmfoundation.org`
+
 **Subject:** ODbL classification of a published walking graph and scenario outputs combining OSM and municipal open data
 
 Dear members of the Licensing Working Group,
@@ -17,7 +19,7 @@ We should be clear about the order of events. On 30 November 2026 we started dis
 
 1. We retrieve OSM `way[highway]` data for San Isidro and four comparison neighbourhoods, with surrounding buffers, using Overpass *attic* queries at a fixed date (`[date:"2026-11-16T17:20:19Z"]`). The San Isidro highway extract and the four comparison-area highway extracts are preserved in separate Zenodo records; five barrier extracts are preserved in the latter record.
 2. We filter it into a walking graph.
-3. On that graph we compute, for every official address point of the City of Madrid (municipal street register, CC BY 4.0), the shortest-path distance to the nearest municipal basic sports facility (municipal register, CC BY 4.0).
+3. On that graph we compute, for official City of Madrid address points in the study areas (municipal street register, CC BY 4.0), the shortest-path distance to the nearest municipal basic sports facility (municipal register, CC BY 4.0).
 4. Address points and facilities are not OSM data; only the graph and the distances depend on OSM.
 
 **The walking graph (distributed since 30 November 2026).**
@@ -47,7 +49,6 @@ The browser would fetch the already published ODbL graph, the separate CC BY 4.0
 3. **Derived networks.** Since 30 November 2026 we distribute the walking graph described above so that a browser can compute distances. We treat it as a Derivative Database and offer it under ODbL 1.0. (a) Is serving the file itself, with its notice, from the application and from the public repository a sufficient offer under 4.6, given that the source extract is also deposited on Zenodo? (b) Is the licence URI and attribution inside the JSON file, plus the licence file beside it, a sufficient notice under 4.2? (c) Can the file stay in a repository whose code is MIT-licensed, on these terms? If the answer to any of these is no, what should we change?
 4. **Reproducible dossiers.** (a) An aggregate dossier (counts for one neighbourhood) or the record of one address point; (b) the dynamic dossier described above, for an arbitrary point the user chose. Is each of these a Produced Work, including when it pairs municipal facility records with distances computed over the graph? We keep (b) disabled in the public application until we have your view.
 5. **Combination with CC BY 4.0 data.** If the answer to question 1 is "Derivative Database", can a database that contains CC BY 4.0 municipal records be distributed under ODbL 1.0? Or must the municipal part be kept independent (Collective Database) and the OSM-derived values published separately?
-
 6. **Urban What-If live indicators and geometry.** (a) For one user-selected origin, should the on-screen A/B values, differences and counts be treated as a Produced Work under ODbL? Should the map of the fixed network, snap points and straight connectors be assessed separately, particularly where a snap references an OSM-derived edge and a municipal or user-entered point? (b) Do a reproducible browser calculation, internal graph and snap data structures, or repeated queries change the analysis under §§4.4–4.6 even though we publish no combined table or export? (c) If these screens are Produced Works, is offering the exact graph free of charge as an independent ODbL file alongside the separate CC BY 4.0 inputs, with visible attribution and links, sufficient under §§4.2, 4.3 and 4.6? If the transient combination is itself a Derivative Database, what machine-readable offer or change in separation would you expect before we release it?
 
 **Current handling, pending your answer.**

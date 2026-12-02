@@ -1,21 +1,79 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { fixture, origin, point } from "./fixtures/urban-what-if-fixture.mjs";
+import { fixture, origin, point } from "../tests/fixtures/urban-what-if-fixture.mjs";
 
-const off = process.env.LENS_WHAT_IF_PAGES_OFF;
-const on = process.env.LENS_WHAT_IF_PAGES_ON;
-assert.ok(off && on, "Serve two temporary Pages trees and set LENS_WHAT_IF_PAGES_OFF and LENS_WHAT_IF_PAGES_ON");
-const browser = await chromium.launch();
-test.after(() => browser.close());
+const root = fileURLToPath(new URL("../", import.meta.url));
+const site = "madrid-tourism-intelligence-lens";
+const betaFiles = ["baseline.json", "copy.js", "index.html", "model.js", "workspace.css", "workspace.js"];
+const mime = {
+  ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".json": "application/json",
+  ".geojson": "application/geo+json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2",
+};
+let temporary, server, browser, off, on;
+
+function preparePages(archive, mode, enabled) {
+  const checkout = path.join(temporary, mode, site);
+  mkdirSync(checkout, { recursive: true });
+  execFileSync("tar", ["-xf", archive, "-C", checkout]);
+  const flag = path.join(checkout, "js/urban-what-if-release.js");
+  const source = readFileSync(flag, "utf8");
+  const declaration = /export const URBAN_WHAT_IF_BETA_ENABLED = (?:true|false);/;
+  assert.match(source, declaration);
+  writeFileSync(flag, source.replace(declaration, `export const URBAN_WHAT_IF_BETA_ENABLED = ${enabled};`));
+  execFileSync(process.execPath, ["scripts/apply_pages_exclusions.mjs"], { cwd: checkout });
+  for (const excluded of ["research/urban_what_if", "research/network_accessibility_pilot/results/origin_facility_distances.csv", "audit"]) {
+    assert.ok(!existsSync(path.join(checkout, excluded)), excluded);
+  }
+  const beta = path.join(checkout, "urban-what-if");
+  if (enabled) assert.deepEqual(readdirSync(beta).sort(), betaFiles);
+  else assert.ok(!existsSync(beta));
+}
+
+test.before(async () => {
+  temporary = mkdtempSync(path.join(realpathSync(tmpdir()), "lens-what-if-pages-"));
+  const archive = path.join(temporary, "head.tar");
+  execFileSync("git", ["archive", "--format=tar", "--output", archive, "HEAD"], { cwd: root });
+  preparePages(archive, "off", false);
+  preparePages(archive, "on", true);
+  server = createServer(async (request, response) => {
+    const url = new URL(request.url, "http://127.0.0.1");
+    if (!/^\/(off|on)\/madrid-tourism-intelligence-lens\//.test(url.pathname)) return response.writeHead(404).end();
+    const resource = url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname;
+    const file = path.resolve(temporary, "." + resource);
+    try {
+      const body = await readFile(file);
+      response.writeHead(200, { "Content-Type": mime[path.extname(file)] || "application/octet-stream" }).end(body);
+    } catch { response.writeHead(404).end(); }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const host = `http://127.0.0.1:${server.address().port}`;
+  off = `${host}/off/${site}/`;
+  on = `${host}/on/${site}/`;
+  browser = await chromium.launch();
+});
+
+test.after(async () => {
+  try {
+    await browser?.close();
+    if (server?.listening) await new Promise((resolve) => server.close(resolve));
+  } finally {
+    if (temporary) rmSync(temporary, { recursive: true, force: true });
+  }
+});
 
 const graphPath = "data/network/reach/network/barrio-113-graph.json";
 const facilitiesPath = "data/network/reach/municipal/barrio-113-facilities.json";
 
-async function open(t, base, { viewport, far, damage, session = false } = {}) {
+async function open(t, base, { viewport, far, damage, session = false, synthetic = true } = {}) {
   const page = await browser.newPage({ viewport, hasTouch: viewport?.width < 600 });
   t.after(() => page.close());
   const data = fixture({ far });
@@ -45,7 +103,7 @@ async function open(t, base, { viewport, far, damage, session = false } = {}) {
     requests.push(path);
     if (path === graphPath && damage === "missing") return route.fulfill({ status: 404 });
     if (path === graphPath && damage === "tampered") return route.fulfill({ contentType: "application/json", body: "{}" });
-    const body = documents.get(path);
+    const body = synthetic ? documents.get(path) : undefined;
     return body ? route.fulfill({ contentType: "application/json", body }) : route.continue();
   });
   await page.goto(new URL(session ? "?lg=es" : "urban-what-if/", base).href);
@@ -76,6 +134,9 @@ test("a disabled Pages build omits the beta route and a contextual entry opens i
   for (const [base, enabled] of [[off, false], [on, true]]) {
     const { page, requests } = await open(t, base, { session: true });
     assert.equal((await page.request.get(new URL("urban-what-if/", base).href)).status(), enabled ? 200 : 404);
+    for (const excluded of ["research/urban_what_if/p3/local.html", "audit/case.json", "research/network_accessibility_pilot/results/origin_facility_distances.csv"]) {
+      assert.equal((await page.request.get(new URL(excluded, base).href)).status(), 404, excluded);
+    }
     await page.waitForFunction(() => Boolean(window.__NETWORK_REACH__));
     assert.ok(!requests.some((path) => path.startsWith("urban-what-if/")));
     await page.evaluate(() => window.__NETWORK_REACH__.setOn(true));
@@ -89,6 +150,19 @@ test("a disabled Pages build omits the beta route and a contextual entry opens i
       assert.equal(new URL(page.url()).pathname, new URL("urban-what-if/", base).pathname);
     }
   }
+});
+
+test("the published inputs load and are verified before any scenario is entered", async (t) => {
+  const { page, requests, errors } = await open(t, on, { synthetic: false });
+  await page.locator("#interventionPanel").waitFor();
+  for (const role of ["origin", "destination"]) {
+    assert.equal(await page.locator(`#${role}Engine`).getAttribute("data-state"), "NOT_SET");
+  }
+  assert.deepEqual(await cells(page, "nearest"), ["—", "—", "—"]);
+  assert.deepEqual(requests.filter((name) => name.startsWith("data/")).sort(), [
+    "data/geography/madrid_admin.geojson", "data/network/reach/manifest.json", facilitiesPath, graphPath,
+  ].sort());
+  assert.deepEqual(errors, []);
 });
 
 test("beta displays explicit failures and never shows results after a failed verification", async (t) => {
