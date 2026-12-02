@@ -1,8 +1,10 @@
 # Estado del proyecto (una página)
 
-Verificado el **1-dic-2026** sobre `main` @ `870dc1a` (merge de #265). Si esta fecha tiene más de un mes, desconfía de la página y compruébala contra `main`.
+Verificado el **2-dic-2026** sobre `main` @ `4ceba39` (merge de #269). Reconciliado con la publicación de Pages y la evidencia de Network Reach el 2-dic; si esta fecha tiene más de un mes, comprueba el SHA actual de `main`.
 
 **Regla que conviene tener presente:** un merge en `main` despliega a GitHub Pages automáticamente (`.github/workflows/deploy-pages.yml`, `on: push: branches: [main]`). Fusionar es publicar.
+
+**Consolidación cerrada, 2-dic-2026.** `main` @ `4ceba394` incluye #266, #268 y #269. Para ese commit, [Test](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/46768575819) y [Deploy to GitHub Pages](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/46768575618) terminaron en verde. En producción, `data/network/reach/SHA256SUMS` coincide byte a byte con `main`; sus siete archivos pasan SHA-256 (7/7). `index.html`, `js/network-reach-view.js`, `js/network-reach.js` y `css/app.css` también coinciden byte a byte con `main`. Esto cierra la paridad de publicación y deja verificado en la build actual el código de atribución móvil de #253 y la interfaz T10. La evidencia de móvil es automatizada en Chromium; no afirma pruebas en hardware físico ni en WebKit.
 
 **Despliegue restablecido, 1-dic-2026 16:19 UTC.** Entre el 30-nov 23:45 UTC y esa hora, cinco ejecuciones seguidas (`086157a`, `bd92a01`, `ba09957`, `1480956`, `5cee591`) terminaron en rojo porque la capa `stay` devolvía cero registros geocodificados y el validador se niega a publicar evidencia incompleta, así que el sitio público se quedó servido desde `8dacd3e` (30-nov, 23:08 UTC) durante 16 horas y media. La ejecución 46689414895 publicó `870dc1a` con `build_state=pass`, 0 errores y 1 aviso (la capa de alojamientos, no disponible). Con ella llegaron por fin al sitio público #259, #260, #262, #263, #264 y #265. Regla que sigue valiendo: antes de dar un cambio por publicado, comprobar la última ejecución del workflow, no solo el merge.
 
@@ -15,11 +17,10 @@ Verificado el **1-dic-2026** sobre `main` @ `870dc1a` (merge de #265). Si esta f
 | Visor base (modos Place / Compare / City, capas oficiales) | antes de nov-2026 | despliegue de GitHub Pages | ver [`CLAIMS_AND_LIMITATIONS.md`](CLAIMS_AND_LIMITATIONS.md) |
 | Network Evidence V1: vista **agregada**, 5 barrios | 30-nov-2026, 09:01 UTC (#245) | `NETWORK_EVIDENCE_PUBLIC_ACTIVATED = true` (`js/app.js`) | solo recuentos; nada por portal |
 | Network Reach 2B: alcance peatonal desde un punto, **solo San Isidro** | 30-nov-2026, merge 18:52 UTC y despliegue en verde 18:54 UTC (#251) | `NETWORK_REACH_PUBLIC_ACTIVATED = true` (`js/app.js`); `data/network/reach/manifest.json` con `publication_status: PUBLIC` | un barrio; distancia modelizada sobre OSM sin auditoría de campo |
+| Dynamic Network Compare A/B (T10) | 2-dic-2026, `main` @ `4ceba394` (#269) | sección opcional, apagada por defecto, en la tarjeta de Network Reach; despliegue en verde en el run 46768575618 | comparación en el mismo barrio, umbral y categoría; sin índice compuesto ni exportación del registro |
 | Grafo peatonal de San Isidro (solo OSM) | igual que Network Reach | `data/network/reach/network/`, **ODbL 1.0**, con `LICENSE.md`, `README.md` y huella en `SHA256SUMS` | se distribuye; la consulta al LWG sobre esta forma de distribución no se ha enviado |
 | 38 instalaciones deportivas municipales | igual que Network Reach | `data/network/reach/municipal/`, **CC BY 4.0**, archivo separado del grafo | el navegador une ambos archivos; nunca se fusionan en disco |
 | Extractos OSM históricos (fuente del grafo) | antes de #245 | Zenodo [10.5281/zenodo.24288645](https://doi.org/10.5281/zenodo.24288645) y [10.5281/zenodo.24664797](https://doi.org/10.5281/zenodo.24664797), ODbL 1.0 | — |
-
-No verificado en esta página: que los archivos servidos en producción coincidan byte a byte con `SHA256SUMS`. [X] Pendiente de la verificación posterior a la publicación.
 
 ## Solo en local o fuera del despliegue
 
@@ -28,7 +29,7 @@ No verificado en esta página: que los archivos servidos en producción coincida
 | Resultados por portal de Network Evidence (`data/network/local/`) | ignorados por Git; nunca publicados |
 | Tabla por dirección del piloto (`research/network_accessibility_pilot/results/origin_facility_distances.csv`) | excluida del artefacto de Pages por `scripts/pages_exclusions.json` (el workflow falla si se sirviera), **pero sigue en el repositorio público y en su historial**. No es una retirada |
 | Dossier dinámico de Network Reach (exportación por punto) | **desactivado** en la vista pública; solo en modo local (`?networkReach=1` en un host local), con estado `LOCAL_ONLY` |
-| Dynamic Network Compare (A/B) | núcleo en `main` (#250) y probado con el grafo real (#255); **interfaz** desde T10 (1-dic-2026) como sección opcional de la tarjeta de Network Reach, apagada por defecto. La exportación del registro sigue **desactivada en los dos modos** mientras no se resuelva la duda 4b |
+| Dossier de Network Reach y exportación del registro Dynamic Network Compare | dossier por punto `LOCAL_ONLY` (no público); exportación del registro Compare desactivada en vista pública y local mientras siga pendiente la duda 4b del LWG. La interfaz A/B sí es pública desde T10 (#269) y no exporta el registro |
 
 ## Decidido
 
@@ -47,12 +48,12 @@ No verificado en esta página: que los archivos servidos en producción coincida
 |---|---|---|
 | Avisar a Madrid Destino / al responsable del conjunto en datos.madrid.es (`dgtransparenciayc@madrid.es`) de que el enlace del feed de alojamientos está roto, o encontrar la ruta nueva si la publican | recuperar la capa `stay` con datos reales | propietario |
 | Enviar la consulta al OSMF Licensing Working Group ([borrador](OSMF_LWG_CONSULTATION_DRAFT.md), sin enviar) | reactivar el dossier por punto; Compare con exportación | propietario |
-| Verificar en producción las huellas y la atribución en móvil de Network Reach | dar por cerrada la publicación | — |
+| Reconciliar #267 con PR #268: #267 continúa abierta como diseño P2.0 “sin implementación”; #268 añadió la shape al Evidence Registry, pero no la conectó a la app ni al explorador. La issue condiciona P2.1 a aprobación posterior del propietario; no asumir que el merge de #268 cerró esa decisión | claridad del alcance y de la aprobación antes de cualquier exposición en producto | propietario |
 | ~~Probar Compare Core con el grafo real~~ hecho en #255; ~~interfaz de Compare~~ hecha en T10 ([`NETWORK_COMPARE_V1.md`](NETWORK_COMPARE_V1.md) §7) | — | — |
 | Restos de #200 (UX-07, abierta): sustituir 8 glifos de texto (`⌕`, `☷`, `◎`, `▣`, `▢`, `▸`) por SVG de la familia elegida, revisar la competencia visual entre *clusters*/halos y geometrías A/B, y medir el contraste sobre ortofoto real | cerrar #200 | — |
 | Revisión visual humana de los tres recorridos de #200 (dibujar y editar, comparar A/B, consultar histórico y volver) | cerrar #200 | propietario, nadie más puede hacerla |
 | Validación con personas de #153 (abierta): protocolo, reclutamiento y sesiones. No la cubre #200 | cualquier afirmación de accesibilidad validada | propietario |
-| Etiquetar `v1.0.0` ([propuesta](RELEASE_V1_0_0_PROPOSAL.md)), y el ORCID del autor que falta en `CITATION.cff` | que el software se pueda citar con una versión, no con un commit | propietario |
+| Decidir si se ejecuta la propuesta de etiqueta `v1.0.0` ([propuesta](RELEASE_V1_0_0_PROPOSAL.md)); el ORCID ya está presente en `CITATION.cff` desde #266 | publicar una versión citable | propietario |
 | Activar la actualización programada de fuentes: variable de repositorio `REFRESH_SOURCES_ENABLED = true` ([`SOURCE_REFRESH_V1.md`](SOURCE_REFRESH_V1.md) §7). El workflow existe y las ejecuciones manuales funcionan; el cron está inerte | que las tres fuentes mensuales/bimestrales dejen de envejecer sin avisar | propietario |
 
 Ninguna lectura de licencias de este proyecto ha sido revisada por un jurista. Separar archivos y declarar licencias es una decisión de diseño, no una garantía jurídica.
