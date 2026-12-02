@@ -57,3 +57,7 @@ Verificado el **2-dic-2026** sobre `main` @ `4ceba39` (merge de #269). Reconcili
 | Activar la actualización programada de fuentes: variable de repositorio `REFRESH_SOURCES_ENABLED = true` ([`SOURCE_REFRESH_V1.md`](SOURCE_REFRESH_V1.md) §7). El workflow existe y las ejecuciones manuales funcionan; el cron está inerte | que las tres fuentes mensuales/bimestrales dejen de envejecer sin avisar | propietario |
 
 Ninguna lectura de licencias de este proyecto ha sido revisada por un jurista. Separar archivos y declarar licencias es una decisión de diseño, no una garantía jurídica.
+
+## Investigación · Lens Urban What-If
+
+**P0 GO para P1 sintético.** La revisión del 2-dic-2026 partió de `main` @ `d721767`, tras #270. El [Accessibility Intervention Lab](URBAN_WHAT_IF_V1.md) implementa en investigación un punto hipotético `ADD_FACILITY` con red fija, baseline versionado, censura y abstenciones. El filtro de Pages excluye el directorio experimental. P2 queda diseñado para San Isidro (113), pendiente de verificar cobertura, paridad y enganches. La [planificación P0–P6](GATE_K_URBAN_DECISION_WORKSPACE.md#191-lens-urban-what-if-p0p6) registra los criterios y decisiones de cada fase. [Seguimiento en #271](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/271)

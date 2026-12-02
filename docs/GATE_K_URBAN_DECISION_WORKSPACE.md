@@ -1144,6 +1144,20 @@ K1  Product boundary & semantic contract                  (docs)
   ceilings recorded in `docs/CLAIMS_AND_LIMITATIONS.md`. Docs and product wording
   only — no dataset, no production JS, no CSS, no dependency.
 
+### 19.1 Lens Urban What-If P0–P6
+
+Itinerario de investigación para el [Accessibility Intervention Lab](URBAN_WHAT_IF_V1.md). El ámbito inicial es un único acceso hipotético IDB 200215 y un único origen por cálculo en San Isidro (113).
+
+| Fase / tarea | Evidencia | Estado | Dependencias | Criterio de aceptación | Decisión pendiente |
+|---|---|---|---|---|---|
+| P0. Viabilidad científica | [Benchmark, matriz y contrato](URBAN_WHAT_IF_V1.md) | GO limitado a P1 sintético | Network Reach y sus límites | Intervención aislable y resultados verificables bajo cobertura explícita | — |
+| P1. Núcleo sintético | [Núcleo y pruebas](../research/urban_what_if/accessibility-intervention.test.mjs) | Implementado en investigación | P0 | Invariantes y casos manuales, regresiones y exclusión efectiva de Pages | Revisión del borrador |
+| P2. Piloto local 113 | [Protocolo](URBAN_WHAT_IF_V1.md#p2--protocolo-del-piloto-territorial-pendiente) | Diseñado, pendiente | P1, inputs fijados y edición municipal completa | Paridad A con Reach, elegibilidad, bordes y sensibilidad pareada. Resultados solo en local | Certificar horizonte y revisar el piloto acotado |
+| P3. Experiencia GIS | [Dirección de interacción](URBAN_WHAT_IF_V1.md#p3--dirección-de-interacción) | Propuesta | P2 y componentes de Network Reach | Distinguir origen, baseline y escenario. Teclado, responsive, ES/EN y abstenciones comprensibles | Confirmar superficie tras pruebas de comprensión |
+| P4. Contrato de distribución | [Límites de publicación](URBAN_WHAT_IF_V1.md#distribución-y-registro-de-decisiones) | Pendiente | P2, consulta LWG y revisión de artefactos | Clasificación jurídica y atribución por tipo de salida, con exclusiones comprobadas | Titular decide consulta y autoriza cada tipo de distribución |
+| P5. Gate de producto | Evidencia de P2–P4 y validación humana | Pendiente | P2, P3 y P4 | Revisión científica, accesibilidad, rendimiento y autorización de despliegue | Aprobar, modificar o mantener en investigación |
+| P6. Evaluación de ampliación | Resultados reproducibles y requisitos de nuevas operaciones o ámbitos | Pendiente | P5 y nuevo gate de cobertura | Probar que una extensión aporta valor, conserva paridad y tiene datos verificables | Autorizar cada ampliación territorial o metodológica |
+
 ---
 
 ## 20. GO / MODIFY / STOP decisions
