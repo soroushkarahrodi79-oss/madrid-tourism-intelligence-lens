@@ -1,7 +1,7 @@
 // Pages artifact exclusions (Network Evidence Level 1 closure).
 //
 // Removes from the GitHub Pages artifact — and ONLY from it, after the build
-// identity is recorded — the files listed in scripts/pages_exclusions.json, then
+// identity is recorded — the entries listed in scripts/pages_exclusions.json, then
 // scans everything that would be uploaded for per-record tables of
 // OpenStreetMap-derived network distances and fails the deploy if one remains.
 //
@@ -27,6 +27,7 @@ export function readExclusions(root = ROOT) {
       throw new Error(`invalid exclusion path: ${JSON.stringify(entry.path)}`);
     }
     if (!entry.reason) throw new Error(`exclusion without a reason: ${entry.path}`);
+    if (entry.kind !== undefined && entry.kind !== "directory") throw new Error(`invalid exclusion kind: ${entry.path}`);
   }
   return list.exclusions;
 }
@@ -63,13 +64,17 @@ export function applyExclusions(root = ROOT, { dryRun = false } = {}) {
     const full = path.join(root, entry.path);
     // A listed file must exist: a typo would otherwise exclude nothing silently.
     if (!fs.existsSync(full)) throw new Error(`listed exclusion not found: ${entry.path}`);
+    const directory = entry.kind === "directory";
+    const stat = fs.lstatSync(full);
+    if (directory ? !stat.isDirectory() : !stat.isFile()) throw new Error(`unexpected exclusion type: ${entry.path}`);
     if (!dryRun) {
-      fs.rmSync(full);
+      fs.rmSync(full, { recursive: directory });
       if (fs.existsSync(full)) throw new Error(`could not remove ${entry.path}`);
     }
     removed.push(entry.path);
   }
-  const remaining = findPerRecordNetworkTables(root).filter((rel) => !(dryRun && removed.includes(rel)));
+  const remaining = findPerRecordNetworkTables(root)
+    .filter((rel) => !(dryRun && removed.some((entry) => rel === entry || rel.startsWith(`${entry}/`))));
   return { removed, remaining };
 }
 

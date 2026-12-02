@@ -5,6 +5,11 @@
       "path": "research/network_accessibility_pilot/results/origin_facility_distances.csv",
       "reason": "Per-portal table (2,651 rows) joining municipal CC BY 4.0 records with distances computed over an ODbL OpenStreetMap graph; Produced Work vs Derivative/Collective Database is unresolved (docs/NETWORK_EVIDENCE_V1.md §13.5, §14). Owner decision 2026-11-29: withdraw from Pages, keep in Git, consult the OSMF LWG.",
       "git_history": "retained"
+    },
+    {
+      "path": "research/urban_what_if",
+      "kind": "directory",
+      "reason": "Accessibility Intervention Lab is an experimental synthetic-only prototype. The entire directory stays outside GitHub Pages."
     }
   ]
 }

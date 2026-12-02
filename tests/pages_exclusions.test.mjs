@@ -26,28 +26,35 @@ test("removes listed files and refuses to deploy another per-record network tabl
     "b/other.csv": "cod_ndp;network_m\n1;10\n",
     "c/aggregate.csv": "barrio,gap\n113,465\n",
     "data/network/local/x.json": '{"portals":[{"network_m":1}]}',
-  }, [{ path: "a/listed.csv", reason: "test" }]);
+    "research/lab/nested/test.csv": "network_m\n1\n",
+    "research/laboratory/other.csv": "network_m\n1\n",
+  }, [{ path: "a/listed.csv", reason: "test" }, { path: "research/lab", kind: "directory", reason: "test" }]);
+  const dryRun = applyExclusions(dir, { dryRun: true });
+  assert.equal(fs.existsSync(path.join(dir, "research/lab/nested/test.csv")), true);
   const result = applyExclusions(dir);
-  assert.deepEqual(result.removed, ["a/listed.csv"]);
+  assert.deepEqual(result.removed, ["a/listed.csv", "research/lab"]);
   assert.equal(fs.existsSync(path.join(dir, "a/listed.csv")), false);
-  assert.deepEqual(result.remaining.sort(), ["b/other.csv", "data/network/local/x.json"]);
+  assert.equal(fs.existsSync(path.join(dir, "research/lab")), false);
+  assert.deepEqual(result.remaining.sort(), ["b/other.csv", "data/network/local/x.json", "research/laboratory/other.csv"]);
+  assert.deepEqual(dryRun.remaining.sort(), result.remaining);
 });
 
 test("a listed path that does not exist, or escapes the root, is an error (no silent no-op)", () => {
   assert.throws(() => applyExclusions(fixture({}, [{ path: "missing.csv", reason: "t" }])), /not found/);
   assert.throws(() => readExclusions(fixture({}, [{ path: "../x.csv", reason: "t" }])), /invalid exclusion path/);
   assert.throws(() => readExclusions(fixture({}, [{ path: "x.csv" }])), /without a reason/);
+  assert.throws(() => applyExclusions(fixture({ "x/file.csv": "" }, [{ path: "x", reason: "t" }])), /unexpected exclusion type/);
 });
 
-test("repository: only the #190 per-portal CSV is excluded, it stays in Git, and nothing else like it is served", () => {
+test("repository: the legacy CSV and experimental scenario directory are excluded", () => {
   const { removed, remaining } = applyExclusions(ROOT, { dryRun: true });
-  assert.deepEqual(removed, ["research/network_accessibility_pilot/results/origin_facility_distances.csv"]);
+  assert.deepEqual(removed, ["research/network_accessibility_pilot/results/origin_facility_distances.csv", "research/urban_what_if"]);
   assert.deepEqual(remaining, []);
   const tracked = execFileSync("git", ["ls-files", "--", removed[0]], { cwd: ROOT, encoding: "utf8" }).trim();
   assert.equal(tracked, removed[0], "Git history and HEAD keep the file; only the Pages artifact drops it");
   // The Lens app itself never reads it (only the standalone research viewer does).
   for (const file of ["index.html", ...fs.readdirSync(path.join(ROOT, "js")).map((f) => `js/${f}`)]) {
-    assert.doesNotMatch(fs.readFileSync(path.join(ROOT, file), "utf8"), /origin_facility_distances/, file);
+    assert.doesNotMatch(fs.readFileSync(path.join(ROOT, file), "utf8"), /origin_facility_distances|accessibility-intervention|research\/urban_what_if/, file);
   }
   assert.ok(findPerRecordNetworkTables(ROOT).includes(removed[0]), "the scanner recognises the excluded file");
 });
