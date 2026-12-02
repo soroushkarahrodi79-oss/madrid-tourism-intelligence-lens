@@ -10,6 +10,12 @@
       "path": "research/urban_what_if",
       "kind": "directory",
       "reason": "Accessibility Intervention Lab is an experimental synthetic-only prototype. The entire directory stays outside GitHub Pages."
+    },
+    {
+      "path": "urban-what-if",
+      "kind": "directory",
+      "when": "urban-what-if-beta-disabled",
+      "reason": "The public beta is physically omitted until the owner authorizes activation."
     }
   ]
 }

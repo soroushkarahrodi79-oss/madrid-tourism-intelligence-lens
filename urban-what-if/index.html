@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+  <base href="../">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Accessibility Intervention Lab · Madrid Urban Evidence Lens</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="urban-what-if/workspace.css">
+</head>
+<body class="whatif-host">
+  <header class="lab-top">
+    <div class="lab-brand">
+      <span class="lab-brandmark" aria-hidden="true">◎</span>
+      <div><strong>Madrid Urban Evidence Lens</strong><span>Accessibility Intervention Lab</span></div>
+    </div>
+    <div class="lab-top-actions">
+      <span class="lab-local" data-i18n="beta"></span>
+      <button id="switchLanguage" type="button" class="lab-language">EN</button>
+    </div>
+  </header>
+  <main class="lab-layout">
+    <section class="lab-map-shell" aria-label="Mapa de San Isidro" data-label="mapRegion">
+      <div id="labMap" tabindex="0" data-label="mapRegion"></div>
+      <div class="lab-map-title">
+        <strong>San Isidro</strong>
+        <span data-i18n="mapSubtitle"></span>
+      </div>
+      <button type="button" class="lab-map-reset" id="frameBarrio" data-i18n="frame" hidden></button>
+      <details class="lab-map-key" id="mapKey" open hidden>
+        <summary data-i18n="legend"></summary>
+        <ul>
+          <li><span class="lab-symbol origin" aria-hidden="true">+</span><span data-i18n="origin"></span></li>
+          <li><span class="lab-symbol observed" aria-hidden="true"></span><span data-i18n="municipal"></span></li>
+          <li><span class="lab-symbol hypothetical" aria-hidden="true"></span><span data-i18n="hypothetical"></span></li>
+          <li><span class="lab-symbol snap" aria-hidden="true"></span><span data-i18n="snap"></span></li>
+          <li><span class="lab-symbol connector" aria-hidden="true"></span><span data-i18n="connector"></span></li>
+        </ul>
+      </details>
+      <p class="lab-map-prompt" id="mapPrompt" hidden></p>
+    </section>
+    <section class="lab-sidebar" id="labRail" data-label="tools">
+      <div id="startupStatus">
+        <div class="lab-launch">
+          <a href="./" class="lab-back" data-i18n="backLens"></a>
+          <h1 data-i18n="entry"></h1>
+          <p id="baselineStatus" class="lab-muted" role="status" data-i18n="loading"></p>
+        </div>
+      </div>
+      <section id="interventionPanel" aria-labelledby="interventionTitle" hidden>
+        <header class="lab-panel-head">
+          <a href="./" class="lab-back"><span aria-hidden="true">←</span> <span data-i18n="backLens"></span></a>
+          <h1 id="interventionTitle" tabindex="-1" data-i18n="entry"></h1>
+          <p class="lab-muted" data-i18n="category"></p>
+        </header>
+        <div class="lab-points">
+          <section class="lab-point-card" data-role="origin" aria-labelledby="originTitle">
+            <h2 id="originTitle"><span class="lab-symbol origin" aria-hidden="true">+</span><span data-i18n="origin"></span></h2>
+            <p class="lab-engine" id="originEngine"></p>
+            <p class="lab-territory" id="originTerritory"></p>
+            <button type="button" class="lab-inspect" id="inspectOrigin" data-i18n="inspectConnector" hidden></button>
+            <button type="button" id="pickOrigin" class="lab-pick" data-i18n="mapPick" aria-pressed="false"></button>
+            <details class="lab-coords">
+              <summary data-i18n="coordinates"></summary>
+              <form id="originCoordinates" class="lab-form">
+                <label><span data-i18n="latitude"></span><input name="lat" inputmode="decimal" autocomplete="off" required></label>
+                <label><span data-i18n="longitude"></span><input name="lon" inputmode="decimal" autocomplete="off" required></label>
+                <button class="lab-secondary" data-i18n="apply" type="submit"></button>
+              </form>
+            </details>
+          </section>
+          <section class="lab-point-card lab-point-hypothetical" data-role="destination" aria-labelledby="destinationTitle">
+            <h2 id="destinationTitle"><span class="lab-symbol hypothetical" aria-hidden="true"></span><span data-i18n="hypothetical"></span></h2>
+            <p class="lab-engine" id="destinationEngine"></p>
+            <p class="lab-territory" id="destinationTerritory"></p>
+            <button type="button" class="lab-inspect" id="inspectDestination" data-i18n="inspectConnector" hidden></button>
+            <button type="button" id="pickDestination" class="lab-pick" data-i18n="mapPick" aria-pressed="false"></button>
+            <details class="lab-coords">
+              <summary data-i18n="coordinates"></summary>
+              <form id="destinationCoordinates" class="lab-form">
+                <label><span data-i18n="latitude"></span><input name="lat" inputmode="decimal" autocomplete="off" required></label>
+                <label><span data-i18n="longitude"></span><input name="lon" inputmode="decimal" autocomplete="off" required></label>
+                <button class="lab-secondary" data-i18n="apply" type="submit"></button>
+              </form>
+            </details>
+          </section>
+        </div>
+        <div class="lab-patch-actions">
+          <span id="patchStatus" class="lab-muted"></span>
+          <button id="removeIntervention" type="button" class="lab-secondary" data-i18n="remove" disabled></button>
+        </div>
+        <p id="inputStatus" class="lab-inline-status" role="status" hidden></p>
+        <section class="lab-results" aria-labelledby="resultHeading">
+          <div class="lab-result-head">
+            <h2 id="resultHeading" data-i18n="results"></h2>
+            <span class="lab-unit" data-i18n="horizon"></span>
+          </div>
+          <p id="resultStatus" class="lab-result-status" role="status"></p>
+          <table class="lab-table">
+            <thead><tr>
+              <th scope="col" data-i18n="indicator"></th>
+              <th scope="col" data-i18n="baseline"></th>
+              <th scope="col" data-i18n="scenario"></th>
+              <th scope="col" data-i18n="change"></th>
+            </tr></thead>
+            <tbody id="metrics"></tbody>
+          </table>
+          <p class="lab-model-note" data-i18n="modelNote"></p>
+          <p class="lab-access-status" data-i18n="accessStatus"></p>
+        </section>
+        <details id="evidenceLimits" class="lab-evidence">
+          <summary data-i18n="evidence"></summary>
+          <p class="lab-muted" data-i18n="sourceNote"></p>
+          <p class="lab-muted" id="sourceIdentity"></p>
+          <p class="lab-muted" data-i18n="methodNote"></p>
+          <p class="lab-muted" data-i18n="publicConnectorLimit"></p>
+          <p class="lab-muted">
+            <a href="data/network/reach/network/barrio-113-graph.json" data-i18n="graphSource"></a> ·
+            <a href="data/network/reach/municipal/README.md" data-i18n="municipalSource"></a>
+          </p>
+        </details>
+      </section>
+    </section>
+  </main>
+  <script src="assets/leaflet/leaflet.js"></script>
+  <script type="module" src="urban-what-if/workspace.js"></script>
+</body>
+</html>

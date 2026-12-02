@@ -61,6 +61,7 @@ const SHARDS = Object.freeze({
     "browser-tests/network-evidence.browser.mjs",
     "browser-tests/network-reach.browser.mjs",
     "browser-tests/network-compare.browser.mjs",
+    "browser-tests/urban-what-if-beta.browser.mjs",
   ],
 });
 

@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261130-reach-v2";
-const AREA_PROFILE_MODULE_VERSION = "20261130-reach-v2";
-const REGISTRY_ASSET_VERSION = "20261130-reach-v2";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261202-what-if";
+const AREA_PROFILE_MODULE_VERSION = "20261202-what-if";
+const REGISTRY_ASSET_VERSION = "20261202-what-if";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -3069,10 +3069,10 @@ function networkReachKeepFlag(url) {
   return next.href;
 }
 if (NETWORK_REACH_ENABLED) {
-  import(moduleUrl("network-reach-view.js", "20261201-reach-2c")).then((module) => {
+  import(moduleUrl("network-reach-view.js", "20261202-what-if")).then((module) => {
     window.__NETWORK_REACH__ = module.mountNetworkReach({
       map, L, clampPosition: histClampPos, isDesktop: histDesktop, getDeploymentCommit: histDeploymentCommit,
-      mode: NETWORK_REACH_STAGING ? "local" : "public",
+      mode: NETWORK_REACH_STAGING ? "local" : "public", offerUrbanWhatIf: true,
       onActivate: () => window.__NETWORK_EVIDENCE__?.setOn(false),
     });
   }).catch((error) => console.error("network reach failed to load", error));

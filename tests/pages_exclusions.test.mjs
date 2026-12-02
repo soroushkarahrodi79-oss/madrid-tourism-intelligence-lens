@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { applyExclusions, findPerRecordNetworkTables, readExclusions } from "../scripts/apply_pages_exclusions.mjs";
+import { URBAN_WHAT_IF_BETA_ENABLED } from "../js/urban-what-if-release.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -46,9 +47,11 @@ test("a listed path that does not exist, or escapes the root, is an error (no si
   assert.throws(() => applyExclusions(fixture({ "x/file.csv": "" }, [{ path: "x", reason: "t" }])), /unexpected exclusion type/);
 });
 
-test("repository: the legacy CSV and experimental scenario directory are excluded", () => {
+test("repository: excludes the legacy CSV, research lab and, while disabled, the beta", () => {
   const { removed, remaining } = applyExclusions(ROOT, { dryRun: true });
-  assert.deepEqual(removed, ["research/network_accessibility_pilot/results/origin_facility_distances.csv", "research/urban_what_if"]);
+  const expected = ["research/network_accessibility_pilot/results/origin_facility_distances.csv", "research/urban_what_if"];
+  if (!URBAN_WHAT_IF_BETA_ENABLED) expected.push("urban-what-if");
+  assert.deepEqual(removed, expected);
   assert.deepEqual(remaining, []);
   const tracked = execFileSync("git", ["ls-files", "--", removed[0]], { cwd: ROOT, encoding: "utf8" }).trim();
   assert.equal(tracked, removed[0], "Git history and HEAD keep the file; only the Pages artifact drops it");
