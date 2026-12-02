@@ -15,6 +15,7 @@ import {
   REACH_MAX_M, REACH_MIN_M, REACH_STEP_M, SEARCH_LIMIT_M, STATUS, verifyReachDossier,
 } from "./network-reach.js?v=20261201-reach-2c";
 import { ABSTAIN_REASON, COMPARE_STATUS, compareReachFrom } from "./network-compare.js?v=20261201-reach-2c";
+import { URBAN_WHAT_IF_BETA_ENABLED } from "./urban-what-if-release.js";
 import { createFloatingPanel } from "./floating-panel.js?v=20261201-reach-2c";
 
 const MANIFEST_URL = { public: "data/network/reach/manifest.json", local: "data/network/local/reach/manifest.json" };
@@ -287,7 +288,7 @@ async function sha256Hex(buffer) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploymentCommit, onActivate, mode = "public" }) {
+export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploymentCommit, onActivate, mode = "public", offerUrbanWhatIf = false }) {
   const local = mode === "local";
   const state = {
     on: false, status: null, data: null, point: null, pointB: null, distance: 500,
@@ -827,6 +828,10 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
         el("span", { text: c.compare.toggle }),
       ]),
       ...(state.compare ? compareNodes().filter(Boolean) : []),
+      offerUrbanWhatIf && URBAN_WHAT_IF_BETA_ENABLED && !local ? el("p", { class: "net-ev-muted" }, [
+        el("a", { id: "reachUrbanWhatIf", href: lang() === "en" ? "urban-what-if/?lang=en" : "urban-what-if/",
+          text: lang() === "en" ? "Test an intervention" : "Evaluar una intervención" }),
+      ]) : null,
       el("details", { class: "net-ev-details", "data-part": "method" }, [
         el("summary", { text: c.method }),
         el("ul", { class: "net-ev-method" }, [...c.methodItems(state.data.graph, state.data.sources), c.publication(mode)].map((text) => el("li", { text }))),

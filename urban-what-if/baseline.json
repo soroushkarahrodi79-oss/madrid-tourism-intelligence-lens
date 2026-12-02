@@ -1,0 +1,13 @@
+{
+  "data_kind": "PUBLIC_BETA",
+  "scope": "BARRIO:113",
+  "id": "san-isidro-20261130-v1",
+  "certified_horizon_m": 800,
+  "hashes": {
+    "/data/network/reach/manifest.json": "2f6468b8e0e2c24a1d4793b20a7ecf06bf402c41f80a41c92c4da3b609392d5a",
+    "/data/network/reach/network/barrio-113-graph.json": "d348c376aa0183ccf863d2bb45b752cdcdf62e401eca1dbb987e55c58ef2600c",
+    "/data/network/reach/municipal/barrio-113-facilities.json": "ef5a1aece75ae7fbf5efedfec7c30b19d406110c1c01476841abb8a8dd897010",
+    "/data/geography/madrid_admin.geojson": "f3d53abd3e8638b7f6c2ea12fbd8bd9c8d3d5c4a613f564815df4794bc141acb"
+  },
+  "engine_sha256": "0a34284c2c021533b375a69451a855fca6f009b4c90594a562af7b11c78380a5"
+}

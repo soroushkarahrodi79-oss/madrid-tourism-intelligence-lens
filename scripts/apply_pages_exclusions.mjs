@@ -11,9 +11,11 @@
 //
 //   node scripts/apply_pages_exclusions.mjs            # remove + verify (CI deploy step)
 //   node scripts/apply_pages_exclusions.mjs --dry-run  # report only
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { URBAN_WHAT_IF_BETA_ENABLED } from "../js/urban-what-if-release.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SKIP_DIRS = new Set([".git", "node_modules", ".github"]);
@@ -28,6 +30,7 @@ export function readExclusions(root = ROOT) {
     }
     if (!entry.reason) throw new Error(`exclusion without a reason: ${entry.path}`);
     if (entry.kind !== undefined && entry.kind !== "directory") throw new Error(`invalid exclusion kind: ${entry.path}`);
+    if (entry.when !== undefined && entry.when !== "urban-what-if-beta-disabled") throw new Error(`invalid exclusion condition: ${entry.path}`);
   }
   return list.exclusions;
 }
@@ -61,6 +64,15 @@ export function findPerRecordNetworkTables(root = ROOT) {
 export function applyExclusions(root = ROOT, { dryRun = false } = {}) {
   const removed = [];
   for (const entry of readExclusions(root)) {
+    if (entry.when === "urban-what-if-beta-disabled" && URBAN_WHAT_IF_BETA_ENABLED) {
+      const { hashes, engine_sha256 } = JSON.parse(fs.readFileSync(path.join(root, "urban-what-if/baseline.json"), "utf8"));
+      const resources = { ...hashes, "/js/network-reach.js": engine_sha256 };
+      for (const [resource, expected] of Object.entries(resources)) {
+        const actual = createHash("sha256").update(fs.readFileSync(path.join(root, resource))).digest("hex");
+        if (actual !== expected) throw new Error(`Urban What-If beta baseline fingerprint mismatch: ${resource}`);
+      }
+      continue;
+    }
     const full = path.join(root, entry.path);
     // A listed file must exist: a typo would otherwise exclude nothing silently.
     if (!fs.existsSync(full)) throw new Error(`listed exclusion not found: ${entry.path}`);
