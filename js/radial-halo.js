@@ -623,8 +623,26 @@ function bridgeSideModel(metricId, state, which, radiusMode) {
 // Build the Bridge view-model for one metric from its authoritative state. The
 // `state` is exactly the object the table renders (buildHaloComparison metric or
 // buildCountPairState for mobility), so Bridge and table can never disagree.
-function buildComparisonBridgeModel({ metricId, state, radiusMode = COMPARISON_RADIUS_MODE.EQUAL, radii = null } = {}) {
-  if (!BRIDGE_METRIC_IDS.includes(metricId) || !state) return null;
+function buildComparisonBridgeModel({ metricId, state, radiusMode = COMPARISON_RADIUS_MODE.EQUAL, radii = null, spatialRow } = {}) {
+  if (!BRIDGE_METRIC_IDS.includes(metricId)) return null;
+  if (spatialRow) {
+    const side = (reading) => Object.freeze({
+      evidence: reading.status === "off" ? "OFF" : reading.status === "extraction-bounds" ? "WITHHELD_EXTRACTION"
+        : reading.value == null ? "N_A" : reading.status === "zero" ? "ZERO" : "VALID",
+      rawValue: reading.value,
+      densityValue: reading.density ?? null,
+    });
+    const kind = spatialRow.basis;
+    return Object.freeze({
+      metricId, unitCode: spatialRow.unit, a: side(spatialRow.sides.A), b: side(spatialRow.sides.B),
+      relationship: Object.freeze({
+        comparable: spatialRow.delta != null, deltaValue: spatialRow.delta, deltaKind: kind,
+        basisCode: kind === "count" ? "raw-counts" : kind === "temperature" ? "celsius" : kind,
+        withheldReasonCode: spatialRow.reason,
+      }),
+    });
+  }
+  if (!state) return null;
   const metric = HALO_METRICS.find((candidate) => candidate.id === metricId);
   const a = bridgeSideModel(metricId, state, "A", radiusMode);
   const b = bridgeSideModel(metricId, state, "B", radiusMode);

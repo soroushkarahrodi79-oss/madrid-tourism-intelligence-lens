@@ -41,7 +41,7 @@ const RING = Object.freeze([
   { lat: 40.4250, lon: -3.6800 }, { lat: 40.4250, lon: -3.7100 },
 ]);
 
-async function openApp({ locale = null, appearance = "light", viewport = { width: 1440, height: 900 }, tools = true } = {}) {
+async function openApp({ locale = null, appearance = "light", viewport = { width: 1440, height: 900 }, tools = true, runtime = null, pedestrian = null } = {}) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   await context.addInitScript((value) => localStorage.setItem("madrid-lens-appearance", value), appearance);
   const page = await context.newPage();
@@ -49,7 +49,9 @@ async function openApp({ locale = null, appearance = "light", viewport = { width
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(String(error.message)));
   await page.route("**/*", (route) => {
-    const hostname = new URL(route.request().url()).hostname;
+    const { hostname, pathname } = new URL(route.request().url());
+    if (runtime && pathname === "/data/runtime_poi.json") return route.fulfill({ json: runtime });
+    if (pedestrian && pathname === "/data/pedestrian_activity.json") return route.fulfill({ json: pedestrian });
     return hostname === "127.0.0.1" || hostname === "localhost" ? route.continue() : route.abort();
   });
   await page.goto(`http://127.0.0.1:${port}/?haloRegressionTest=1`, { waitUntil: "domcontentloaded" });
@@ -326,11 +328,12 @@ test("vertex edits stay in a draft until Apply and Cancel restores the committed
   await page.mouse.down();
   await page.mouse.move(handle.x - 60, handle.y + 40, { steps: 8 });
   await page.mouse.up();
+  const beforeApply = await readState(page);
   await page.locator("#polygonEditApplyButton").click();
   const applied = await readState(page);
   assert.notDeepEqual(applied.ring, before.ring);
   assert.equal(applied.ring.length, before.ring.length);
-  assert.equal(applied.measure.area, draft.measure.area);
+  assert.equal(applied.measure.area, beforeApply.measure.area);
   const points = await page.evaluate(() => window.__visiblePoints());
   const inside = points.filter((p) => lens.geometryContainsPoint(lens.createPolygonGeometry(applied.ring), p));
   assert.equal(Number(applied.readings.tourism),
@@ -505,12 +508,14 @@ test("A and B keep independent polygons across mode changes, editing and deletio
   for (const [i, ring] of [RING, ringB].entries()) {
     const inside = observed.points.filter((p) => lens.geometryContainsPoint(lens.createPolygonGeometry(ring), p));
     assert.equal(parseInt(observed.cells[i], 10), inside.filter((p) => p.type === "museum" || p.type === "info").length);
-    assert.equal(parseInt(observed.cells[i + 2], 10), inside.filter((p) => p.type === "stay").length);
+    assert.equal(observed.cells[i + 2], "Unavailable", "the curated sample is not the official stays catalogue");
   }
-  assert.match(observed.cue, /Different areas/);
-  assert.match(await page.locator("#cmpPoi").textContent(), /Withheld · different areas/);
+  assert.match(observed.cue, /overlap or touch/);
+  assert.match(await page.locator("#cmpPoi").textContent(), /Partial sample/);
+  assert.equal(await page.locator("#cmpPoiA").isVisible(), true);
+  assert.equal(await page.locator("#compareDetail").getAttribute("open"), null);
   await page.locator("#languageSelect").selectOption("es");
-  assert.match(await page.locator("#comparisonModeCue").textContent(), /Superficies distintas/);
+  assert.match(await page.locator("#comparisonModeCue").textContent(), /se solapan o se tocan/);
   await page.locator("#languageSelect").selectOption("en");
   assert.deepEqual(await page.evaluate(() => window.__polygonOutlines().map((shape) => [shape.className, shape.dashArray])),
     [["lens-polygon lens-polygon-a", null], ["lens-polygon lens-polygon-b", "8 5"]]);
@@ -521,6 +526,7 @@ test("A and B keep independent polygons across mode changes, editing and deletio
   await page.locator("#polygonEditCancelButton").click();
   assert.deepEqual(await page.evaluate(() => window.__ringFor("B")), ringB);
   await page.locator("#polygonEditButton").click();
+  await page.evaluate(() => window.__HALO_REGRESSION__.setMapView(40.427, -3.698, 14));
   await page.locator("#polygonEditAddButton").click();
   await page.locator("#polygonEditApplyButton").click();
   assert.equal((await page.evaluate(() => window.__ringFor("B"))).length, 5);
@@ -701,8 +707,13 @@ test("session round-trip: save A/B polygons, restore in a fresh page, recompute 
     assert.ok(file.limitations.length > 0);
     assert.ok(file.evidence.length > 0, "source provenance travels with the file");
     assert.ok(file.readings.A.tourism, "the readings computed from these geometries travel with them");
-    assert.equal(file.readings.A.pedestrian.status, "off", "layers that are off are recorded as off, not zero");
-    assert.ok(file.limitations.some((l) => /NOT a capture of every figure/.test(l)), "the file states it is not a full capture");
+    assert.equal(file.readings.A.pedestrian.status, "unavailable", "the checkout has no published counter sample");
+    assert.equal(file.readings.A.heat.status, "off", "the available HATI layer is disabled");
+    assert.ok(file.limitations.some((l) => /not a capture of every figure/.test(l)), "the file states it is not a full capture");
+    assert.equal(file.spatial_comparison.reading.methodology, "lens-spatial-comparison/2.0");
+    assert.equal(file.spatial_comparison.reading.rows.tourism.densityDelta, null);
+    assert.equal(file.spatial_comparison.reading.rows.tourism.reason, "partial-source");
+    assert.equal(file.spatial_comparison.geometry_fingerprint, file.geometry_fingerprint);
 
     const fresh = await openAt("", {});
     await fresh.page.locator("#k11RestoreInput").setInputFiles(filePath);
@@ -760,21 +771,13 @@ test("a corrupt, tampered or oversized session file is refused and leaves the wo
   await context.close();
 });
 
-test("saving never creates a file the importer would refuse", async () => {
+test("the drawing limit is the session limit and an oversize ring cannot replace A", async () => {
   const { context, page } = await openApp();
+  await drawRing(page, RING);
   const n = 2001;
   const ring = Array.from({ length: n }, (_, i) => ({ lat: 40.42 + 0.01 * Math.sin((2 * Math.PI * i) / n), lon: -3.70 + 0.01 * Math.cos((2 * Math.PI * i) / n) }));
-  await drawRing(page, ring);
-  assert.equal(await page.evaluate(() => window.__ringFor("A").length), n);
-  await openDrawer(page);
-  let downloaded = false;
-  page.on("download", () => { downloaded = true; });
-  await page.locator("#k11SessionBtn").click();
-  await page.waitForFunction(() => /No file was created/.test(document.getElementById("k11ShareStatus").textContent));
-  assert.equal(await page.locator("#k11ShareStatus").getAttribute("data-tone"), "error");
-  assert.equal(await page.locator("#k11ShareStatus .k11-export-link").count(), 0);
-  await page.waitForTimeout(300);
-  assert.equal(downloaded, false);
+  assert.equal(await page.evaluate((vertices) => window.__commitRing(vertices), ring), false);
+  assert.deepEqual(await page.evaluate(() => window.__ringFor("A")), RING);
   await context.close();
 });
 
@@ -888,4 +891,96 @@ test("the polygon toolbar does not overlap the map chrome on desktop or mobile",
 test.after(async () => {
   await browser.close();
   server.close();
+});
+
+test("normalized evidence is visible on mobile and follows the confirmed geometries, filter and samples", async () => {
+  const rad = Math.PI / 180;
+  const rectangle = (area, lon, south, north) => {
+    const east = lon + area / (6371 ** 2 * (Math.sin(north * rad) - Math.sin(south * rad))) / rad;
+    return [{ lon, lat: south }, { lon: east, lat: south }, { lon: east, lat: north }, { lon, lat: north }];
+  };
+  const a = rectangle(2, -3.73, 40.41, 40.42);
+  const b = rectangle(5, -3.702, 40.41, 40.43);
+  const point = (geometry, id, type, extras = {}) => ({
+    id: `${type}-${id}`, name: `${type} ${id}`, type,
+    lat: (geometry[0].lat + geometry[2].lat) / 2,
+    lon: (geometry[0].lon + geometry[2].lon) / 2,
+    ...extras,
+  });
+  const fixtures = (type, na, nb) => [
+    ...Array.from({ length: na }, (_, i) => point(a, `a${i}`, type)),
+    ...Array.from({ length: nb }, (_, i) => point(b, `b${i}`, type)),
+  ];
+  const runtime = {
+    generatedAt: "2026-12-01T10:00:00Z",
+    layers: { museum: fixtures("museum", 18, 27), info: fixtures("info", 2, 3),
+      stay: [point(a, "a1", "stay", { stayKind: "hotel" }),
+        point(b, "b1", "stay", { stayKind: "hostal" })] },
+    status: { bike: { ok: false }, rail: { ok: false } },
+  };
+  const station = { observationCount: 24, dateMin: "2024-01-01", dateMax: "2024-01-02" };
+  const pedestrian = { available: true, source: { year: 2024 }, generatedAt: "2026-12-01T10:00:00Z",
+    stations: [point(a, "a1", "pedestrian", { ...station, meanObserved: 0 }),
+      point(b, "b1", "pedestrian", { ...station, meanObserved: 8 })] };
+  const { context, page, pageErrors } = await openApp({ viewport: { width: 390, height: 844 }, runtime, pedestrian });
+  try {
+    await page.waitForFunction(() => geographyState === "ready");
+    await page.evaluate(({ a, b }) => {
+      document.getElementById("modeCompareButton").click();
+      for (const [which, ring] of [["A", a], ["B", b]]) {
+        document.getElementById(`lens${which}Button`).click();
+        document.getElementById("geometryModePolygon").click();
+        window.__commitRing(ring);
+      }
+    }, { a, b });
+    assert.equal(await page.locator("#compareDetail").getAttribute("open"), null);
+    assert.equal(await page.locator("#cmpPoiA").isVisible(), true);
+    assert.equal(await page.locator("#compareTableWrap").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+    assert.match(await page.locator("#cmpPoiA").getAttribute("aria-label"), /^20 records\n10 records\/km²$/);
+    assert.match(await page.locator("#cmpPoiB").getAttribute("aria-label"), /^30 records\n6 records\/km²$/);
+    assert.match(await page.locator("#cmpPoi").getAttribute("aria-label"), /^-4 records\/km²$/);
+    assert.match(await page.locator("#decisionInsightItems [data-metric-id='tourism']").textContent(), /B contains more recorded POIs\. A has more records per km²/);
+
+    const focus = page.locator("tr[data-halo-metric='tourism'] button");
+    await focus.focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await focus.getAttribute("aria-pressed"), "true");
+    assert.match(await page.locator("#cbRelValue").textContent(), /-4 records\/km²/);
+    await page.keyboard.press("Escape");
+    assert.equal(await focus.getAttribute("aria-pressed"), "false");
+
+    await page.evaluate(() => {
+      const select = document.getElementById("stayKindFilter");
+      select.value = "hotel";
+      select.dispatchEvent(new Event("change"));
+    });
+    assert.match(await page.locator("#cmpStayB").getAttribute("aria-label"), /^0 listings\n0 records\/km²$/);
+
+    await page.evaluate(() => document.querySelector('[data-layer="pedestrian"]').click());
+    assert.match(await page.locator("#cmpPedestrianA").textContent(), /^0 passages\/h/);
+    assert.match(await page.locator("#cmpPedestrian").textContent(), /\+8 passages\/h/);
+    await page.evaluate(() => document.querySelector('[data-layer="heat"]').click());
+    assert.match(await page.locator("#cmpHeatB").textContent(), /°C.*samples/s);
+    const earlier = await page.locator("#cmpHeatB").textContent();
+    await page.evaluate(() => {
+      const select = document.getElementById("timeSelect");
+      select.value = "12:00";
+      select.dispatchEvent(new Event("change"));
+    });
+    assert.notEqual(await page.locator("#cmpHeatB").textContent(), earlier);
+
+    // Updating A must recompute the pair, retain B's geometry, and remove the
+    // old density contrast when A moves beyond the municipal domain.
+    await page.evaluate(() => {
+      document.getElementById("lensAButton").click();
+      window.__commitRing([{ lat: 40.42, lon: -4.01 }, { lat: 40.42, lon: -3.99 },
+        { lat: 40.43, lon: -3.99 }, { lat: 40.43, lon: -4.01 }]);
+    });
+    assert.equal(await page.locator("#cmpPoiA").textContent(), "Outside Madrid");
+    assert.equal(await page.locator("#cmpPoi").textContent(), "Outside Madrid");
+    assert.deepEqual(await page.evaluate(() => window.__ringFor("B")), b);
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await context.close();
+  }
 });

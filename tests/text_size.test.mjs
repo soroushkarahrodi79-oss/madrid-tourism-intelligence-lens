@@ -37,7 +37,7 @@ test("the pre-paint resolver, control, script and localized copy are wired", () 
   assert.ok(html.indexOf('id="basemapSelect"') < html.indexOf('id="textSizeSelect"'));
   assert.ok(html.indexOf('id="textSizeSelect"') < html.indexOf('id="boundarySelect"'));
   assert.match(html, /js\/text-size\.js\?v=20261202-what-if/);
-  assert.match(html, /css\/app\.css\?v=20261202-what-if/);
+  assert.match(html, /css\/app\.css\?v=20261203-spatial-v2/);
   for (const key of ["textSize.label", "textSize.normal", "textSize.comfortable", "textSize.large"]) {
     assert.equal(shell.split(`"${key}"`).length - 1, 2, `${key} exists in EN and ES`);
   }

@@ -4,7 +4,7 @@ Seguimiento en [#273](https://github.com/soroushkarahrodi79-oss/madrid-tourism-i
 
 ## P0 · Admisibilidad
 
-Las fuentes, términos de reutilización y techos íntegros están en [el registro](../data/source_registry.json), [Provenance](DATA_PROVENANCE.md#licensing-boundary) y [License](../README.md#13-license). Una fecha de generación identifica un artefacto, aunque el editor no declare un periodo de referencia. El extracto público `runtime_poi.json` del 2 de diciembre de 2026, 20:43:51 UTC, declara 69 museos, 10 puntos de información, 683 registros BiciMAD, 148 registros CRTM y alojamientos no disponibles.
+Las fuentes, términos de reutilización y techos íntegros están en [el registro](../data/source_registry.json), [Provenance](DATA_PROVENANCE.md#licensing-boundary) y [License](../README.md#13-license). Una fecha de generación identifica un artefacto, aunque el editor no declare un periodo de referencia. El extracto público `runtime_poi.json` del 2 de diciembre de 2026, 20:43:51 UTC, declara 69 museos, 10 puntos de información, 683 registros BiciMAD, 148 registros CRTM y alojamientos no disponibles. El artefacto peatonal de las 20:45:15 UTC incluye 24 contadores y 102.913 observaciones de enero a junio de 2024.
 
 | Identificador y fuente (términos) | Unidad observacional, soporte, fecha y cobertura | Extracción, numerador, denominador y unidad | Disponibilidad, comparación A/B y techo heredado | Dictamen |
 |---|---|---|---|---|
@@ -26,3 +26,19 @@ El círculo conserva `πr²`. Un polígono simple usa la integral de área sobre
 El denominador es toda la geometría confirmada. Para cada tasa se exige cobertura municipal estricta en ambas áreas, sin recorte. Una área inferior a 1 m² conserva su recuento descriptivo; se retiene su tasa por la sensibilidad del cociente a cambios submétricos. Para el delta bruto, la tolerancia de igualdad es 1 ppm del área menor con máximo de 1 m². Los ceros válidos mantienen su unidad y la resta absoluta. A y B pueden compartir observaciones; el comparador advierte contacto o solapamiento, sin sumar las áreas ni los recuentos.
 
 Ejemplo de referencia: 20 / 2 = 10 y 30 / 5 = 6 registros/km². B−A = −4 registros/km². B contiene más registros observados; A tiene mayor densidad de registros. Se retiene el delta bruto por diferencia de áreas.
+
+
+## P2 · Lectura y reproducción
+
+La tabla, Comparison Bridge, Decision Insight y la transcripción comparten el
+modelo calculado al actualizar la geometría, filtro o evidencia. El foco usa los
+controles existentes. Para los POI el Insight distingue el área con más registros
+del área con mayor densidad cuando las dos direcciones difieren. Los deltas de
+aforo y UTCI son diferencias descriptivas entre muestras. La comparación puede
+incluir las mismas observaciones en ambos lados. El halo y la sensibilidad radial
+se mantienen para parejas circulares.
+
+[Guardar sesión](EVIDENCE_EXPORT.md#201-polygon-and-mixed-lens-comparisons)
+conserva geometría, filtro, periodo, alcance y huella de la lectura. Los cambios
+de edición o metodología se verifican aparte de la geometría. La longitud de URL
+sigue limitada por #197.

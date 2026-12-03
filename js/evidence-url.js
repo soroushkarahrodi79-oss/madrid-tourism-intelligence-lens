@@ -695,8 +695,12 @@ function readingsChecksum(readings) {
   return sessionHash(`R:${canonicalJson({ A: readings.A, B: readings.B })}`);
 }
 
+function sameSessionSpatialComparison(stored, current) {
+  return Boolean(stored && current && canonicalJson(stored) === canonicalJson(current));
+}
+
 function buildSessionFile(input = {}) {
-  const { state = {}, geometries = {}, readings = null, evidence = [], limitations = [], meta = {} } = input;
+  const { state = {}, geometries = {}, readings = null, spatialComparison = null, evidence = [], limitations = [], meta = {} } = input;
   const fingerprint = geometryFingerprint(geometries);
   const lens = (l) => (l ? { lat: l.lat, lon: l.lon, radiusM: l.radiusM } : null);
   const file = {
@@ -723,6 +727,12 @@ function buildSessionFile(input = {}) {
     evidence,
     limitations,
   };
+  if (spatialComparison) {
+    file.spatial_comparison = { geometry_fingerprint: fingerprint,
+      checksum: sessionHash(canonicalJson(spatialComparison)), reading: spatialComparison };
+    file.deployment_commit = meta.deploymentCommit ?? null;
+    if (state.metric) file.state.metric = state.metric;
+  }
   if (state.timestep != null && state.timestep !== "") file.state.timestep = state.timestep;
   if (state.stayKind != null && state.stayKind !== "") file.state.stayKind = state.stayKind;
   return file;
@@ -818,6 +828,17 @@ function parseSessionFile(text, options = {}) {
     readings = { A: r.A, B: r.B };
     if (r.checksum !== readingsChecksum(readings)) return fail(REASON.READINGS_CHECKSUM, "readings");
   }
+  let spatialComparison = null;
+  if (doc.spatial_comparison != null) {
+    const spatial = doc.spatial_comparison;
+    if (!isPlainObject(spatial) || spatial.geometry_fingerprint !== doc.geometry_fingerprint ||
+        st.mode !== "COMPARE" || !st.lensBEnabled || !ACTIVE_LENSES.some((side) => geometries[side].kind === "POLYGON") ||
+        !isPlainObject(spatial.reading) || typeof spatial.reading.methodology !== "string" ||
+        spatial.checksum !== sessionHash(canonicalJson(spatial.reading))) {
+      return fail(REASON.READINGS_CHECKSUM, "spatial_comparison");
+    }
+    spatialComparison = spatial.reading;
+  }
   if (doc.evidence != null && !Array.isArray(doc.evidence)) return fail(REASON.SESSION_STRUCTURE, "evidence");
   if (doc.limitations != null && !Array.isArray(doc.limitations)) return fail(REASON.SESSION_STRUCTURE, "limitations");
 
@@ -825,7 +846,7 @@ function parseSessionFile(text, options = {}) {
   const probe = parseEvidenceState(serializeEvidenceState({
     mode: st.mode, scope: "LENS", activeLens: st.activeLens, lensBEnabled: st.lensBEnabled,
     layers: Array.isArray(st.layers) ? st.layers : [], reading: st.reading, language: st.language,
-    timestep: st.timestep, stayKind: st.stayKind,
+    timestep: st.timestep, stayKind: st.stayKind, metric: spatialComparison ? st.metric : null,
   }), { snapshotId: options.snapshotId ?? null, knownTimesteps: options.knownTimesteps, knownStayKinds: options.knownStayKinds });
   if (!probe.ok) return fail(REASON.SESSION_STRUCTURE, "state");
   for (const issue of probe.issues) {
@@ -852,7 +873,7 @@ function parseSessionFile(text, options = {}) {
   return {
     ok: true,
     outcome: peripheral.length ? OUTCOME.PARTIAL : OUTCOME.EXACT,
-    issues, state, geometries, readings,
+    issues, state, geometries, readings, spatialComparison,
     evidence: doc.evidence ?? [], limitations: doc.limitations ?? [],
     snapshot: { stored, current, status },
   };
@@ -902,6 +923,6 @@ if (typeof module !== "undefined" && module.exports) {
     geometryFingerprint,
     buildSessionFile,
     parseSessionFile,
-    compareSessionReadings,
+    compareSessionReadings, sameSessionSpatialComparison,
   };
 }

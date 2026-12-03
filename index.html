@@ -43,7 +43,7 @@
 })();
 </script>
 <link rel="stylesheet" href="assets/leaflet/leaflet.css">
-<link rel="stylesheet" href="css/app.css?v=20261202-what-if">
+<link rel="stylesheet" href="css/app.css?v=20261203-spatial-v2">
 </head>
 <body>
 <a class="sr-only skip-link" href="#analysisPanel" data-i18n="a11y.skipToPanel">Skip to the analysis panel</a>
@@ -928,6 +928,7 @@
     <div class="section-head compare-lens-head"><span>Lens A ↔ Lens B</span><small>circle measurements only</small><button type="button" class="evidence-link" data-evidence-prefix="compare." data-evidence-name="sec.compare" aria-haspopup="dialog"><span aria-hidden="true">i</span></button></div>
     <div id="comparisonRadiusReadout" class="comparison-radius-readout" aria-label="Lens radii">Lens A · 900 m | Lens B · 900 m</div>
     <div id="comparisonModeCue" class="comparison-mode-cue" aria-live="polite">Equal windows · raw represented counts</div>
+    <div id="compareShapeTableSlot"></div>
     <div id="comparisonBridge" class="comparison-bridge" role="group" aria-label="Focused metric comparison">
       <div id="comparisonBridgePicker" class="cb-picker" role="group" aria-label="Metric to compare">
         <button type="button" class="cb-picker-button" data-bridge-metric="tourism" aria-pressed="false">Tourism</button>
@@ -979,7 +980,7 @@
     </section>
     <!-- DETAIL: baseline sensitivity, the full table, the evidence line. -->
     <details id="compareDetail" class="detail-disclosure">
-      <summary><span data-i18n="sec.detail">Detail</span></summary>
+      <summary><span id="compareEvidenceHeading">Detail</span></summary>
       <div id="compareAreaHost" class="compare-area-host"></div>
     <!-- SPATIAL WINDOW SENSITIVITY V1: an analytical SENSITIVITY CHECK, not a
          forecast. The user freezes the current comparison as the BASELINE
@@ -1016,18 +1017,20 @@
       <p id="spatialSensitivityGuard" class="ss-guard">Alternative analytical window · not a forecast and not a causal effect</p>
       <p id="spatialSensitivityA11y" class="sr-only" aria-live="polite"></p>
     </section>
-    <div class="comparetable-wrap" role="region" tabindex="0" aria-label="Lens comparison measurements" data-i18n-attr="aria-label:compare.shape.tableRegion">
+    <div id="compareCircleTableSlot"><div id="compareTableWrap" class="comparetable-wrap" role="region" tabindex="0" aria-label="Lens comparison measurements" data-i18n-attr="aria-label:compare.shape.tableRegion">
       <table class="comparetable" aria-label="Lens A and Lens B circle measurements" data-i18n-attr="aria-label:compare.shape.circleTable">
-        <thead><tr><th scope="col">Metric</th><th scope="col">Lens A</th><th scope="col">Lens B</th><th scope="col">B−A</th></tr></thead>
+        <thead><tr><th scope="col" data-i18n="compare.shape.indicator">Indicator</th><th scope="col">Lens A</th><th scope="col">Lens B</th><th scope="col">B−A</th></tr></thead>
         <tbody>
-          <tr data-halo-metric="tourism"><th scope="row"><button type="button" class="cmp-metric-focus" aria-pressed="false">Tourism POIs</button></th><td id="cmpPoiA">—</td><td id="cmpPoiB">—</td><td id="cmpPoi">—</td></tr>
-          <tr data-halo-metric="stays"><th scope="row"><button type="button" class="cmp-metric-focus" aria-pressed="false">Stays</button></th><td id="cmpStayA">—</td><td id="cmpStayB">—</td><td id="cmpStay">—</td></tr>
-          <tr data-halo-metric="mobility"><th scope="row"><button type="button" class="cmp-metric-focus" aria-pressed="false">Mobility nodes</button></th><td id="cmpMobilityA">—</td><td id="cmpMobilityB">—</td><td id="cmpMobility">—</td></tr>
+          <tr data-halo-metric="tourism"><th scope="row"><button type="button" class="cmp-metric-focus" aria-pressed="false" data-i18n="compare.shape.metric.tourism">Tourism POIs</button></th><td id="cmpPoiA">—</td><td id="cmpPoiB">—</td><td id="cmpPoi">—</td></tr>
+          <tr data-halo-metric="stays"><th scope="row"><button type="button" class="cmp-metric-focus" aria-pressed="false" data-i18n="compare.shape.metric.stays">Stays</button></th><td id="cmpStayA">—</td><td id="cmpStayB">—</td><td id="cmpStay">—</td></tr>
+          <tr data-halo-metric="mobility"><th scope="row"><button type="button" class="cmp-metric-focus" aria-pressed="false" data-i18n="compare.shape.metric.mobility">Mobility nodes</button></th><td id="cmpMobilityA">—</td><td id="cmpMobilityB">—</td><td id="cmpMobility">—</td></tr>
           <tr class="panel-only-metric"><th scope="row">Pedestrian · panel only</th><td id="cmpPedestrianA">—</td><td id="cmpPedestrianB">—</td><td id="cmpPedestrian">—</td></tr>
           <tr data-halo-metric="utci"><th scope="row"><button type="button" class="cmp-metric-focus" aria-pressed="false">UTCI</button></th><td id="cmpHeatA">—</td><td id="cmpHeatB">—</td><td id="cmpHeat">—</td></tr>
+          <tr class="shape-component"><th scope="row" data-i18n="compare.shape.metric.museum">Museums</th><td id="cmpMuseumA">—</td><td id="cmpMuseumB">—</td><td id="cmpMuseum">—</td></tr>
+          <tr class="shape-component"><th scope="row" data-i18n="compare.shape.metric.info">Visitor information</th><td id="cmpInfoA">—</td><td id="cmpInfoB">—</td><td id="cmpInfo">—</td></tr>
         </tbody>
       </table>
-    </div>
+    </div></div>
     <div id="cmpEvidence" class="compare-evidence">Evidence —</div>
     <div id="haloVisibilityNote" class="halo-visibility-note" aria-live="polite"></div>
     <div id="comparisonHaloSummary" class="sr-only" aria-live="polite"></div>
@@ -1283,22 +1286,23 @@
 
 <script src="assets/leaflet/leaflet.js"></script>
 <script src="js/extraction-bounds.js?v=20261023-1"></script>
-<script src="js/lens.js?v=20261023-1"></script>
-<script src="js/radial-halo.js?v=20261023-1"></script>
+<script src="js/lens.js?v=20261203-spatial-v2"></script>
+<script src="js/radial-halo.js?v=20261203-spatial-v2"></script>
+<script src="js/spatial-comparison.js?v=20261203-spatial-v2"></script>
 <script src="js/evidence.js"></script>
 <script src="js/evidence-scope.js?v=20261006-1"></script>
 <script src="js/evidence-registry.js?v=20261017-1"></script>
 <script src="js/ambito-comparison.js?v=20261015-1"></script>
 <script src="js/modes.js?v=20261006-1"></script>
-<script src="js/evidence-url.js?v=20261015-1"></script>
+<script src="js/evidence-url.js?v=20261203-spatial-v2"></script>
 <script src="js/historical-url.js?v=20261202-what-if"></script>
 <script src="js/temporal-manifest.js?v=20261202-what-if"></script>
 <script src="js/evidence-export.js?v=20261017-1"></script>
-<script src="js/scope-rail.js?v=20261202-what-if"></script>
-<script src="js/shell-copy.js?v=20261202-what-if"></script>
+<script src="js/scope-rail.js?v=20261203-spatial-v2"></script>
+<script src="js/shell-copy.js?v=20261203-spatial-v2"></script>
 <script src="js/appearance.js?v=20261020-1"></script>
 <script src="js/text-size.js?v=20261202-what-if"></script>
-<script src="js/legacy-copy.js?v=20261202-what-if"></script>
+<script src="js/legacy-copy.js?v=20261203-spatial-v2"></script>
 <script src="js/data.js?v=20261129-1"></script>
 <script src="js/clustering.js?v=20260928-9"></script>
 <script src="js/marker-shapes.js?v=20261102-1"></script>
@@ -1307,7 +1311,7 @@
 <script src="js/spatial-command.js?v=20261202-what-if"></script>
 <script src="js/nl-command.js?v=20261202-what-if"></script>
 <script src="js/voice-input.js?v=20261124-1"></script>
-<script src="js/app.js?v=20261202-what-if"></script>
+<script src="js/app.js?v=20261203-spatial-v2"></script>
 <script src="js/tutorial.js?v=20261030-guided-tour-v2"></script>
 <script>
 /* The case is opt-in. Keep its DOM, styles and controller off the ordinary app

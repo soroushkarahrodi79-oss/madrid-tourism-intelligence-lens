@@ -1019,8 +1019,17 @@ select,.smallbtn{width:100%;border:1px solid var(--line);background:#0c1826;colo
 .comparetable td{max-width:112px;overflow-wrap:anywhere}
 .comparetable td{white-space:pre-line}
 .comparetable td:last-child{color:#eef5fc;font-weight:650}
-#compareLine[data-geometry-comparison="shapes"] .comparetable{min-width:560px}
-#compareLine[data-geometry-comparison="shapes"] .comparetable td{max-width:none;overflow-wrap:normal}
+#compareLine:not([data-geometry-comparison="shapes"]) .shape-component{display:none}
+#compareLine[data-geometry-comparison="shapes"] .comparetable{table-layout:fixed}
+#compareLine[data-geometry-comparison="shapes"] .comparetable th:first-child{width:26%;min-width:0}
+#compareLine[data-geometry-comparison="shapes"] .comparetable :is(th,td){overflow-wrap:break-word}
+#compareLine[data-geometry-comparison="shapes"] .comparetable thead :is(th:nth-child(2),th:nth-child(3)){border-bottom:2px solid currentColor}
+#compareLine[data-geometry-comparison="shapes"] .comparetable thead th:nth-child(3){border-bottom-style:dashed}
+#compareLine[data-geometry-comparison="shapes"] .shape-component th{padding-inline-start:var(--s-2);font-weight:400}
+#compareLine[data-geometry-comparison="shapes"] .comparetable td[data-state="withheld"]{color:var(--muted);font-weight:400}
+#compareLine[data-geometry-comparison="shapes"] .cmp-metric-focus:disabled{cursor:default;text-decoration:none}
+#compareLine[data-geometry-comparison="shapes"] .compare-evidence p{margin-block:var(--s-2)}
+#compareTableWrap:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:-2px}
 .compare-evidence,.halo-visibility-note{font-size:var(--t-micro);line-height:1.4;color:#8296ac;margin:var(--s-2) var(--s-1) 0}
 .halo-visibility-note{color:#a7b8c9}
 .halo-visibility-note:empty{display:none}
@@ -1569,6 +1578,7 @@ select,.hospitality-controls select,.header-tools select,.basemap-control select
 #compareLine[data-compare-scope="AMBITO"] #comparisonModeCue,
 #compareLine[data-compare-scope="AMBITO"] #comparisonBridge,
 #compareLine[data-compare-scope="AMBITO"] #decisionInsight,
+#compareLine[data-compare-scope="AMBITO"] #compareShapeTableSlot,
 #compareLine[data-compare-scope="AMBITO"] #compareDetail{display:none}
 #compareLine:not([data-compare-scope="AMBITO"]) #ambitoCompare{display:none}
 
