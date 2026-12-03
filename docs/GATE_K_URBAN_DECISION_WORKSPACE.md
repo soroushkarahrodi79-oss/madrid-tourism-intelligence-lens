@@ -1155,8 +1155,19 @@ Itinerario de investigación para el [Accessibility Intervention Lab](URBAN_WHAT
 | P2. Piloto local 113 | [Protocolo](URBAN_WHAT_IF_V1.md#p2--protocolo-del-piloto-territorial) | Completado en local | P1, insumos fijados y edición municipal completa | Paridad con Reach, elegibilidad, bordes y sensibilidad pareada. Resultados solo en local | — |
 | P3. Experiencia GIS | [Aceptación local](URBAN_WHAT_IF_V1.md#p3--experiencia-gis-aceptada) | Aceptado visualmente por el propietario | P2 y componentes de Network Reach | Origen, enganche, conector y acceso físico diferenciados. Teclado, responsive y ES/EN | Validación formal con usuarios diferida |
 | P4. Preparación de beta | [Matriz de aceptación](URBAN_WHAT_IF_V1.md#p4--aceptación-y-preparación-de-beta) | GO para beta limitada, desactivada | P2 y P3. Campo opcional futuro | Evidencia disponible, corrección, comprensión, clasificación provisional y artefacto | Titular decide consulta y activa solo con autorización expresa |
-| P5. Entrega y activación | [Procedimiento y reversión](URBAN_WHAT_IF_V1.md#p5--entrega-desactivada-activación-y-reversión) | Entrega desactivada preparada | P4 | CI del PR, exclusiones, identidad de Pages y reversión mediante interruptor | Autorizar entrega y, por separado, decidir envío al LWG y activación |
+| P5. Entrega y activación | [Procedimiento y reversión](URBAN_WHAT_IF_V1.md#p5--entrega-desactivada-activación-y-reversión) | Entrega desactivada fusionada en #274. Pages verificado en `e164c8e` con interruptor en `false` y ruta 404 | P4 | CI del PR, exclusiones, identidad de Pages y reversión mediante interruptor | Decidir envío al LWG y autorizar por separado una eventual activación |
 | P6. Evaluación de ampliación | Resultados reproducibles y requisitos de nuevas operaciones o ámbitos | Pendiente | P5 y nuevo gate de cobertura | Probar que una extensión aporta valor, conserva paridad y tiene datos verificables | Autorizar cada ampliación territorial o metodológica |
+
+### 19.2 Spatial Comparison V2
+
+**RELEASED / PRODUCTION_VERIFIED** en `e164c8e` ([PR #275](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/pull/275), [#273](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/273)). Compare admite polígonos y pares mixtos con recuentos, tasas elegibles, diferencias B−A, límites de evidencia y sesión reproducible. [Contrato](SPATIAL_COMPARISON_V2.md) · [Verificación pública](STATUS.md).
+
+#### Backlog de Spatial Comparison V2
+
+| Extensión | Estado | Criterio para retomarla |
+|---|---|---|
+| Licencias urbanísticas concedidas en geometrías dibujadas A/B | Pendiente de gate científico propio, compatible con el registro K9 (#71) | Auditar coordenadas, fechas, identificadores y cobertura de los registros geocodificados. Definir filtros A/B idénticos y reglas de abstención para registros sin soporte espacial. La consulta de ámbitos discutida en #267 conserva su soporte oficial. |
+| Cuantificación del solapamiento en geometrías A/B | Pendiente, con el aviso descriptivo ya publicado | Diferenciar contacto, intersección con área positiva, inclusión y coincidencia. Verificar el área común y, cuando existan identificadores comparables por fuente y periodo, las observaciones compartidas por métrica. |
 
 ---
 
