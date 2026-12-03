@@ -287,6 +287,10 @@ export function createGeographyIndex(featureCollection) {
       return { state: Number.isFinite(minimum) && minimum >= radiusM + 2 ? "inside" : "crosses", eligible: Number.isFinite(minimum) && minimum >= radiusM + 2, conservativeClearanceM: Number.isFinite(minimum) ? minimum : null };
     },
 
+    municipalityIntersectsCircle(lon, lat, radiusM) {
+      return !!municipality && geometryIntersectsCircle(lon, lat, radiusM, municipality.geometry);
+    },
+
     // One call returning the full containment for a coordinate. Each level is
     // scanned independently; see resolve() for the hierarchy-coherent answer.
     locate(lon, lat) {

@@ -98,6 +98,7 @@ const ANALYSIS_GEOMETRY = Object.freeze({ CIRCLE: "CIRCLE", POLYGON: "POLYGON" }
 
 // A ring needs three distinct vertices before it encloses any area at all.
 const POLYGON_MIN_VERTICES = 3;
+const POLYGON_MAX_VERTICES = 2000;
 
 function isFiniteVertex(vertex) {
   return Boolean(vertex) && Number.isFinite(Number(vertex.lat)) && Number.isFinite(Number(vertex.lon));
@@ -107,8 +108,9 @@ function isFiniteVertex(vertex) {
 // when the input cannot describe an area, so a caller never computes over a
 // degenerate ring and reports the result as a measurement.
 function normalizePolygonRing(vertices) {
-  if (!Array.isArray(vertices)) return null;
-  const ring = vertices.filter(isFiniteVertex).map((v) => ({ lat: Number(v.lat), lon: Number(v.lon) }));
+  if (!Array.isArray(vertices) || vertices.length > POLYGON_MAX_VERTICES + 1) return null;
+  if (vertices.some((v) => !Number.isFinite(v?.lat) || !Number.isFinite(v?.lon) || Math.abs(v.lat) > 90 || Math.abs(v.lon) > 180)) return null;
+  const ring = vertices.map((v) => ({ lat: Number(v.lat), lon: Number(v.lon) }));
   if (ring.length < POLYGON_MIN_VERTICES) return null;
   // Drop a repeated closing vertex: the ring is treated as implicitly closed and
   // a duplicated last point would add a zero-length edge.
@@ -117,7 +119,7 @@ function normalizePolygonRing(vertices) {
   if (ring.length > POLYGON_MIN_VERTICES && first.lat === last.lat && first.lon === last.lon) ring.pop();
   if (ring.length < POLYGON_MIN_VERTICES) return null;
   const distinct = new Set(ring.map((v) => `${v.lat},${v.lon}`));
-  if (distinct.size < POLYGON_MIN_VERTICES) return null;
+  if (ring.length > POLYGON_MAX_VERTICES || distinct.size !== ring.length) return null;
   return ring;
 }
 
@@ -138,9 +140,34 @@ function createCircleGeometry(center, radiusM) {
   });
 }
 
+function lensSegmentsTouch(a, b, c, d) {
+  if (Math.max(a.lon, b.lon) < Math.min(c.lon, d.lon) || Math.max(c.lon, d.lon) < Math.min(a.lon, b.lon)
+      || Math.max(a.lat, b.lat) < Math.min(c.lat, d.lat) || Math.max(c.lat, d.lat) < Math.min(a.lat, b.lat)) return false;
+  const orient = (p, q, r) => Math.sign((q.lon - p.lon) * (r.lat - p.lat) - (q.lat - p.lat) * (r.lon - p.lon));
+  return orient(a, b, c) * orient(a, b, d) <= 0 && orient(c, d, a) * orient(c, d, b) <= 0;
+}
+
+function isSimpleLensRing(ring) {
+  const size = ring.length;
+  for (let i = 0; i < size; i += 1) {
+    const current = ring[i];
+    const next = ring[(i + 1) % size];
+    const previous = ring[(i + size - 1) % size];
+    // Adjacent edges may continue in a straight line, but may not double back.
+    const u = { lon: previous.lon - current.lon, lat: previous.lat - current.lat };
+    const v = { lon: next.lon - current.lon, lat: next.lat - current.lat };
+    if (u.lon * v.lat === u.lat * v.lon && u.lon * v.lon + u.lat * v.lat > 0) return false;
+    for (let j = i + 2; j < size; j += 1) {
+      if (i === 0 && j === size - 1) continue;
+      if (lensSegmentsTouch(current, next, ring[j], ring[(j + 1) % size])) return false;
+    }
+  }
+  return true;
+}
+
 function createPolygonGeometry(vertices) {
   const ring = normalizePolygonRing(vertices);
-  if (!ring) return null;
+  if (!ring || !isSimpleLensRing(ring) || !(polygonAreaKm2(ring) > 0)) return null;
   return Object.freeze({
     kind: ANALYSIS_GEOMETRY.POLYGON,
     ring: Object.freeze(ring.map((v) => Object.freeze(v))),
@@ -187,23 +214,30 @@ function polygonPerimeterM(ring) {
   return Number.isFinite(total) ? total : null;
 }
 
-// Spherical area by the line-integral form of the spherical excess, on the same
-// R = 6371 km sphere as haversineMeters. Deliberately NOT a planar shoelace on
-// raw degrees: longitude degrees are ~0.76 of a latitude degree at Madrid's
-// latitude, so a degree-space shoelace would misreport area by about a quarter.
-// Sign depends on winding, so the magnitude is taken.
+// Spherical area on the same R = 6371 km sphere as haversineMeters.
+// Integrate sin(latitude) exactly along each straight lon/lat segment. Subtract
+// a constant reference latitude to avoid cancellation on small geometries.
 function polygonAreaKm2(ring) {
   if (!Array.isArray(ring) || ring.length < POLYGON_MIN_VERTICES) return null;
-  const R = 6371000;
-  const toRad = (x) => (x * Math.PI) / 180;
-  let total = 0;
+  const radians = Math.PI / 180;
+  const referenceLat = ring[0].lat * radians;
+  let integral = 0;
+  let correction = 0;
   for (let i = 0; i < ring.length; i += 1) {
     const a = ring[i];
     const b = ring[(i + 1) % ring.length];
-    total += (toRad(b.lon) - toRad(a.lon)) * (2 + Math.sin(toRad(a.lat)) + Math.sin(toRad(b.lat)));
+    const halfStep = (b.lat - a.lat) * radians / 2;
+    const midpoint = a.lat * radians + halfStep;
+    const difference = 2 * Math.cos((midpoint + referenceLat) / 2)
+      * Math.sin(((a.lat - ring[0].lat) * radians + halfStep) / 2);
+    const sincMinusOne = Math.abs(halfStep) < 1e-3 ? -(halfStep ** 2) / 6 + halfStep ** 4 / 120
+      : Math.sin(halfStep) / halfStep - 1;
+    const term = (b.lon - a.lon) * radians * (difference + Math.sin(midpoint) * sincMinusOne) - correction;
+    const next = integral + term;
+    correction = (next - integral) - term;
+    integral = next;
   }
-  const areaM2 = Math.abs((total * R * R) / 2);
-  const areaKm2 = areaM2 / 1e6;
+  const areaKm2 = Math.abs(integral) * 6371 ** 2;
   return Number.isFinite(areaKm2) ? areaKm2 : null;
 }
 
@@ -235,29 +269,33 @@ function geometriesOverlap(a, b) {
     return haversineMeters(a.center, b.center) <= a.radiusM + b.radiusM;
   }
   const edges = (ring) => ring.map((v, i) => [v, ring[(i + 1) % ring.length]]);
-  const orientation = (p, q, r) => (q.lon - p.lon) * (r.lat - p.lat) - (q.lat - p.lat) * (r.lon - p.lon);
-  const crosses = (p, q, r, s) => {
-    const o1 = orientation(p, q, r), o2 = orientation(p, q, s);
-    const o3 = orientation(r, s, p), o4 = orientation(r, s, q);
-    return o1 * o2 <= 0 && o3 * o4 <= 0
-      && Math.max(Math.min(p.lon, q.lon), Math.min(r.lon, s.lon)) <= Math.min(Math.max(p.lon, q.lon), Math.max(r.lon, s.lon))
-      && Math.max(Math.min(p.lat, q.lat), Math.min(r.lat, s.lat)) <= Math.min(Math.max(p.lat, q.lat), Math.max(r.lat, s.lat));
-  };
   if (a.kind === ANALYSIS_GEOMETRY.POLYGON && b.kind === ANALYSIS_GEOMETRY.POLYGON) {
     if (a.ring.some((v) => geometryContainsPoint(b, v)) || b.ring.some((v) => geometryContainsPoint(a, v))) return true;
-    return edges(a.ring).some(([p, q]) => edges(b.ring).some(([r, s]) => crosses(p, q, r, s)));
+    const edgesB = edges(b.ring);
+    return edges(a.ring).some(([p, q]) => edgesB.some(([r, s]) => lensSegmentsTouch(p, q, r, s)));
   }
   const circle = a.kind === ANALYSIS_GEOMETRY.CIRCLE ? a : b;
   const polygon = a.kind === ANALYSIS_GEOMETRY.POLYGON ? a : b;
   if (!circle || !polygon || !polygon.ring) return false;
   if (geometryContainsPoint(polygon, circle.center) || polygon.ring.some((v) => geometryContainsPoint(circle, v))) return true;
-  const cosLat = Math.cos(circle.center.lat * Math.PI / 180);
+  const { center, radiusM } = circle;
+  const latPad = radiusM / 111000;
+  const lonPad = latPad / Math.cos((Math.abs(center.lat) + latPad) * Math.PI / 180);
   return edges(polygon.ring).some(([p, q]) => {
-    const xy = (v) => ({ x: (v.lon - circle.center.lon) * cosLat * 111194.9, y: (v.lat - circle.center.lat) * 111194.9 });
-    const u = xy(p), v = xy(q);
-    const dx = v.x - u.x, dy = v.y - u.y;
-    const t = Math.max(0, Math.min(1, -(u.x * dx + u.y * dy) / (dx * dx + dy * dy || 1)));
-    return Math.hypot(u.x + t * dx, u.y + t * dy) <= circle.radiusM;
+    if (Math.min(p.lat, q.lat) > center.lat + latPad || Math.max(p.lat, q.lat) < center.lat - latPad
+        || Math.min(p.lon, q.lon) > center.lon + lonPad || Math.max(p.lon, q.lon) < center.lon - lonPad) return false;
+    const distance = (t) => haversineMeters(center, { lat: p.lat + (q.lat - p.lat) * t, lon: p.lon + (q.lon - p.lon) * t });
+    // Distance along a candidate straight lon/lat edge has one minimum at
+    // Madrid scale. Search on the same sphere as circle membership.
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 48; i += 1) {
+      const first = (2 * lo + hi) / 3;
+      const second = (lo + 2 * hi) / 3;
+      if (distance(first) < distance(second)) hi = second;
+      else lo = first;
+    }
+    return distance((lo + hi) / 2) <= radiusM + 0.001;
   });
 }
 
@@ -447,7 +485,7 @@ if (typeof module !== "undefined" && module.exports) {
     pedestrianStatsInLens,
     pedestrianStatsInGeometry,
     ANALYSIS_GEOMETRY,
-    POLYGON_MIN_VERTICES,
+    POLYGON_MIN_VERTICES, POLYGON_MAX_VERTICES, lensSegmentsTouch,
     normalizePolygonRing,
     createCircleGeometry,
     createPolygonGeometry,
