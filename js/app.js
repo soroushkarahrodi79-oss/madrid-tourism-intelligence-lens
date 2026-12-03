@@ -4536,7 +4536,8 @@ function shapeNumber(value, { signed = false, decimals = 0 } = {}) {
 
 function shapeUnit(unit, compact) {
   if (unit === "°C") return unit;
-  return shapeText(`unit.${compact && unit === "density" ? "shortDensity" : unit}`);
+  const shortened = { density: "shortDensity", records: "shortRecords" };
+  return shapeText(`unit.${compact ? shortened[unit] ?? unit : unit}`);
 }
 
 function shapeLayout(enabled) {
@@ -4571,9 +4572,12 @@ function shapeDeltaText(row, compact = false) {
     : value;
 }
 
+const shapeScope = (kind) => kind === ANALYSIS_GEOMETRY.POLYGON ? "LENS_POLYGON" : "LENS_CIRCLE";
+const shapeAreaText = (area) => `${shapeNumber(area.areaKm2, { decimals: area.areaKm2 < 0.01 ? 8 : 2 })} km²`;
+
 function shapeAreaLabel(side, area) {
   const type = shellT(area.kind === ANALYSIS_GEOMETRY.POLYGON ? "toolbar.polygon" : "toolbar.circle");
-  return `${side} · ${type} · ${shapeNumber(area.areaKm2, { decimals: area.areaKm2 < 0.01 ? 8 : 2 })} km²`;
+  return `${side} · ${type} · ${shapeAreaText(area)}`;
 }
 
 function shapeSource(id, row) {
@@ -4655,7 +4659,7 @@ function renderShapeCompare(cached) {
       stays: pair("stay", stays),
       mobility: { A: mobilitySide(stats.A, mobility), B: mobilitySide(stats.B, mobility) },
     },
-    pedestrian: { ...samples(isPedestrianVisible(), null, pedestrianStatsFor), sourceState: pedestrianStatus,
+    pedestrian: { ...samples(isPedestrianVisible(), cached?.pedestrian, pedestrianStatsFor), sourceState: pedestrianStatus,
       period: pedestrianMeta?.source?.year == null ? null : String(pedestrianMeta.source.year) },
     utci: { ...samples(isHatiVisible(), cached?.heat, heatStatsFor), period: timestep },
     filters: { stayKind: stayKindFilter },
@@ -7083,7 +7087,8 @@ async function loadAreaContext() {
 
   lastAreaRenderKey = null;
   updateAreaContext();
-  renderCompare(); // AOI readiness changes only the unequal-radius normalization state.
+  renderCompare(); // AOI readiness can change comparison eligibility.
+  renderScopeRail();
   // Same for the official administrative universe.
   renderGeoSearch();
 }
@@ -7939,7 +7944,7 @@ function refresh() {
   const pedestrian = renderPedestrianMetric(pedestrianStatsFor(active));
   const mix = renderMix(s);
   renderNearest(s);
-  renderCompare({ stats: s, heat: activeHeat });
+  renderCompare({ stats: s, heat: activeHeat, pedestrian });
   updateAreaContext();
   renderPlanningContext();
   renderUrbanLicences();
@@ -9242,7 +9247,12 @@ function renderScopeRail() {
   const suppressed = polygonIsActiveGeometry()
     ? new Set(["OFFICIAL_BARRIO", "PLANNING_AMBITO", "LENS_INTERSECT_AMBITO"])
     : new Set();
-  const visibleEntries = entries.filter((entry) => !suppressed.has(entry.scope));
+  const spatial = k11ActiveSpatialComparison();
+  const visibleEntries = spatial ? ["A", "B"].map((side) => {
+    const area = spatial.areas[side];
+    const scope = shapeScope(area.kind);
+    return { scope, glyph: SCOPE_GLYPHS[scope], instances: [`${side} · ${shapeAreaText(area)}`] };
+  }) : entries.filter((entry) => !suppressed.has(entry.scope));
   const line = freshnessLine(model);
   const signature = JSON.stringify([shellLanguage(), mode, visibleEntries.map((e) => [e.scope, e.instances]), line]);
   if (signature === shell.signature) return;
@@ -9336,7 +9346,10 @@ function renderDrawerBody() {
   const mode = shell.modes.currentMode();
   let surfaces = surfaceKeysFor(mode, currentFlags());
   if (filter.prefix) surfaces = surfaces.filter((key) => key.startsWith(filter.prefix));
-  const records = buildEvidenceRecords({ surfaces, registry: shell.registry, scope: filter.scope || null });
+  const spatial = k11ActiveSpatialComparison();
+  const spatialScopes = spatial ? [...new Set(Object.values(spatial.areas).map((area) => shapeScope(area.kind)))] : [];
+  const records = !spatial || !filter.scope || spatialScopes.includes(filter.scope)
+    ? buildEvidenceRecords({ surfaces, registry: shell.registry, scope: spatial ? null : filter.scope || null }) : [];
   if (records.length === 0) {
     const empty = document.createElement("p");
     empty.textContent = shellT("drawer.empty");
@@ -9346,23 +9359,28 @@ function renderDrawerBody() {
   const analyst = shell.reading === "analyst";
   for (const frozen of records) {
     const record = projectReading(frozen, shell.reading);
+    const scopes = spatial ? spatialScopes.filter((scope) => !filter.scope || scope === filter.scope) : [record.scope];
+    const row = spatial?.rows[record.surface.split(".").at(-1)];
     const card = document.createElement("section");
     card.className = "drawer-record";
     card.dataset.surface = record.surface;
-    card.dataset.scope = record.scope;
+    card.dataset.scope = scopes.join(" ");
     const heading = document.createElement("h3");
     const glyph = document.createElement("span");
     glyph.className = "scope-glyph";
     glyph.setAttribute("aria-hidden", "true");
-    glyph.textContent = SCOPE_GLYPHS[record.scope];
+    glyph.textContent = scopes.map((scope) => SCOPE_GLYPHS[scope]).join(" ");
     heading.append(glyph, document.createTextNode(shellT(`surface.${record.surface}`)));
     card.append(heading);
     const facts = document.createElement("dl");
     facts.className = "drawer-fields";
-    drawerRow(facts, shellT("f.scope"), shellT(`scope.${record.scope}`));
-    if (analyst && record.scopeDefinition) drawerRow(facts, shellT("f.scopeDefinition"), record.scopeDefinition, "en");
-    drawerRow(facts, shellT("f.unit"), shellT(record.unit));
-    drawerRow(facts, shellT("f.derivation"), shellT(record.derivation));
+    drawerRow(facts, shellT("f.scope"), scopes.map((scope) => shellT(`scope.${scope}`)).join(" / "));
+    const definition = spatial ? scopes.map((scope) => shell.registry.spatial_scopes?.analytical_scopes?.[scope]?.definition).join(" ")
+      : record.scopeDefinition;
+    if (analyst && definition) drawerRow(facts, shellT("f.scopeDefinition"), definition, "en");
+    const unit = row ? shapeUnit(row.unit, false) : shellT(record.unit);
+    drawerRow(facts, shellT("f.unit"), row?.basis === "density" ? `${unit} · ${shapeText("unit.density")}` : unit);
+    drawerRow(facts, shellT("f.derivation"), spatial ? shapeText("evidence") : shellT(record.derivation));
     card.append(facts);
     for (const source of record.sources) {
       const block = document.createElement("div");
@@ -9376,7 +9394,8 @@ function renderDrawerBody() {
       drawerRow(fields, shellT("f.authority"), source.authority || shellT("date.notPublished"), source.authority ? "" : null);
       drawerRow(fields, shellT("f.reference"), drawerDateText("reference_date", source.freshness.reference_date));
       drawerRow(fields, shellT("f.published"), drawerDateText("published_at", source.freshness.published_at));
-      drawerRow(fields, shellT("f.retrieved"), drawerDateText("retrieved_at", source.freshness.retrieved_at));
+      const spatialSource = row ? shapeSource(source.id, row) : null;
+      drawerRow(fields, shellT("f.retrieved"), drawerDateText("retrieved_at", spatialSource?.freshness?.retrieved_at ?? source.freshness.retrieved_at));
       drawerRow(fields, shellT("f.frequency"), shellT(`freq.${source.freshness.update_frequency}`));
       drawerRow(fields, shellT("f.state"), shellT(`state.${source.freshness.source_state}`));
       if (analyst) {
@@ -10040,6 +10059,7 @@ function setCompareScope(scope) {
   } else {
     clearAmbitoComparePolygons();
   }
+  renderScopeRail();
   k11ScheduleUrlCommit();
 }
 
@@ -12079,7 +12099,7 @@ async function k11SaveSession() {
       evidence = Object.values(spatialComparison.rows).map((row) => ({
         surface: row.id, unit: row.unit, sources: row.sources,
         scopes: Object.fromEntries(["A", "B"].map((side) =>
-          [side, geometries[side].kind === "POLYGON" ? "LENS_POLYGON" : "LENS_CIRCLE"])),
+          [side, shapeScope(geometries[side].kind)])),
       }));
     } else {
       try { evidence = (k11BuildProjection() || { evidence: [] }).evidence; }

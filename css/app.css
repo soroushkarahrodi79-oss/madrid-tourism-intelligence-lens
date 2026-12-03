@@ -1030,6 +1030,8 @@ select,.smallbtn{width:100%;border:1px solid var(--line);background:#0c1826;colo
 #compareLine[data-geometry-comparison="shapes"] .cmp-metric-focus:disabled{cursor:default;text-decoration:none}
 #compareLine[data-geometry-comparison="shapes"] .compare-evidence p{margin-block:var(--s-2)}
 #compareTableWrap:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:-2px}
+#compareLine[data-geometry-comparison="shapes"] #comparisonRadiusReadout{display:none}
+@media(max-width:850px){#compareLine[data-geometry-comparison="shapes"] .comparetable{font-size:var(--t-label)}}
 .compare-evidence,.halo-visibility-note{font-size:var(--t-micro);line-height:1.4;color:#8296ac;margin:var(--s-2) var(--s-1) 0}
 .halo-visibility-note{color:#a7b8c9}
 .halo-visibility-note:empty{display:none}

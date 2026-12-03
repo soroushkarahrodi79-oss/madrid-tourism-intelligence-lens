@@ -42,3 +42,47 @@ se mantienen para parejas circulares.
 conserva geometría, filtro, periodo, alcance y huella de la lectura. Los cambios
 de edición o metodología se verifican aparte de la geometría. La longitud de URL
 sigue limitada por #197.
+
+## P3 · Reproducción y coste
+
+![Antes y después del panel Compare con la misma pareja de polígonos](screenshots/spatial-comparison-v2.jpg)
+
+Fixture de reproducción en grados EPSG:4326, orden sur/oeste/norte/este. A:
+`40.402, −3.718, 40.424, −3.691`. B: `40.408, −3.731, 40.448, −3.6776`.
+Las coordenadas son de prueba. Se verificaron los dos órdenes mixtos y el
+control círculo–círculo, en Chromium de escritorio, tableta y móvil.
+
+| Comprobación independiente | A | B |
+|---|---:|---:|
+| Área esférica analítica del rectángulo (km²) | 5,59196263 | 20,10398829 |
+| Área elipsoidal WGS84 con aristas geodésicas (pyproj, km²) | 5,59843808 | 20,12733811 |
+| Dentro del municipio, Shapely `contains_properly` | Sí | Sí |
+| Puntos de `runtime_poi.json`, Shapely `contains` | 27 museos + 6 puntos | 47 museos + 7 puntos |
+| Registros/km² de área esférica | 5,90132699 | 2,68603419 |
+
+Delta B−A de densidad: −3,21529280 registros/km². La diferencia entre los
+modelos geométricos fue de aproximadamente 0,12 % en ambos rectángulos.
+
+Medición en el mismo equipo y Chromium, usando los mismos artefactos publicados.
+Se midió trabajo síncrono con `performance.now()`, sin tiempo de red ni
+pintura. Cien repeticiones por lectura tras diez de calentamiento. Cuarenta
+confirmaciones de edición tras ocho de calentamiento, alternando una variación
+de vértice. No es una medición de latencia en dispositivos físicos.
+
+| Caso, escritorio | Render p95 antes → después (ms) | Confirmar 4 vértices p95 (ms) | Confirmar 120 vértices p95 (ms) |
+|---|---:|---:|---:|
+| Polígono–polígono | 0,5 → 0,7 | 1,5 → 1,5 | 4,0 → 4,1 |
+| Círculo–polígono | 0,5 → 0,7 | 1,4 → 1,4 | 3,9 → 4,0 |
+| Polígono–círculo | 0,5 → 0,5 | 1,4 → 1,3 | 3,9 → 4,1 |
+| Círculo–círculo | 1,0 → 1,1 | — | — |
+
+En móvil a 390 × 844, el par poligonal midió p95 0,6 → 0,6 ms en render
+y 3,9 → 4,1 ms al confirmar 120 vértices. El resultado depende del tamaño
+y forma de las geometrías y de la carga del equipo. El aviso de contacto
+o solapamiento puede agrupar inclusión y contacto; no estima área de intersección.
+
+Para abrir una copia local: `python3 -m http.server 8000 --bind 127.0.0.1`,
+abrir `http://127.0.0.1:8000/?lang=es` y seleccionar Comparar → Áreas Lens.
+Una copia de Git usa sus muestras locales y conserva las abstenciones.
+El despliegue proporciona los extractos operativos en `data/runtime_poi.json`
+y `data/pedestrian_activity.json`.

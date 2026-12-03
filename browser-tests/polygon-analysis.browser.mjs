@@ -494,6 +494,11 @@ test("A and B keep independent polygons across mode changes, editing and deletio
   await page.locator("#modeCompareButton").click();
   assert.deepEqual(await page.evaluate(() => [window.__geometryKindFor("A"), window.__geometryKindFor("B")]), ["POLYGON", "CIRCLE"]);
   assert.match(await page.locator("#comparisonRadiusReadout").textContent(), /A · Polygon · .+ \| B · Circle ·/);
+  assert.deepEqual(await page.locator("#scopeRailList li").evaluateAll((items) => items.map((item) => item.dataset.scope)),
+    ["LENS_POLYGON", "LENS_CIRCLE"], "each side has its own registry scope");
+  await page.locator("#scopeRailList [data-scope='LENS_POLYGON'] button").click();
+  assert.ok(await page.locator('#evidenceDrawerBody [data-scope="LENS_POLYGON"]').count());
+  await page.keyboard.press("Escape");
   const mixed = await page.evaluate(() => ({ points: window.__visiblePoints(), geometryB: window.__geometryFor("B"), countB: document.getElementById("cmpPoiB").textContent }));
   assert.equal(parseInt(mixed.countB, 10), mixed.points.filter((p) => (p.type === "museum" || p.type === "info") && lens.geometryContainsPoint(mixed.geometryB, p)).length);
   assert.match(await page.locator("#haloVisibilityNote").textContent(), /no radius/);
@@ -725,6 +730,23 @@ test("session round-trip: save A/B polygons, restore in a fresh page, recompute 
     const message = await fresh.page.locator("#k11ShareStatus").textContent();
     assert.match(message, /identical to the file/);
     assert.match(message, /equal those saved/, "result equivalence reported separately from geometry equality");
+    const republished = await openApp({ runtime: {
+      generatedAt: "2026-12-03T08:00:00Z",
+      layers: {
+        museum: [{ id: "new-museum", name: "Synthetic museum", lat: 40.417, lon: -3.700 }],
+        info: [{ id: "new-info", name: "Synthetic info", lat: 40.419, lon: -3.698 }],
+      },
+      status: { stay: { ok: false }, bike: { ok: false }, rail: { ok: false } },
+    } });
+    try {
+      await republished.page.locator("#k11RestoreInput").setInputFiles(filePath);
+      await republished.page.waitForFunction(() => /current comparison differs/.test(document.getElementById("k11ShareStatus").textContent));
+      const changed = await snapshotOf(republished.page);
+      assert.deepEqual(changed.rings, before.rings);
+      assert.notDeepEqual(changed.cells, before.cells);
+    } finally {
+      await republished.context.close();
+    }
     // Recalculating after restore keeps both geometries independent.
     await fresh.page.locator("#lensAButton").click();
     await fresh.page.evaluate(() => window.__commitRing([{ lat: 40.40, lon: -3.72 }, { lat: 40.40, lon: -3.71 }, { lat: 40.41, lon: -3.71 }]));
@@ -935,6 +957,8 @@ test("normalized evidence is visible on mobile and follows the confirmed geometr
     }, { a, b });
     assert.equal(await page.locator("#compareDetail").getAttribute("open"), null);
     assert.equal(await page.locator("#cmpPoiA").isVisible(), true);
+    const lead = await page.locator("#cmpPoiA").boundingBox();
+    assert.ok(lead.y + lead.height <= 844, "POI row starts within the unscrolled mobile panel");
     assert.equal(await page.locator("#compareTableWrap").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
     assert.match(await page.locator("#cmpPoiA").getAttribute("aria-label"), /^20 records\n10 records\/km²$/);
     assert.match(await page.locator("#cmpPoiB").getAttribute("aria-label"), /^30 records\n6 records\/km²$/);
