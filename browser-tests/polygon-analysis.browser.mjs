@@ -521,6 +521,7 @@ test("A and B keep independent polygons across mode changes, editing and deletio
   assert.equal(await page.locator("#compareDetail").getAttribute("open"), null);
   await page.locator("#languageSelect").selectOption("es");
   assert.match(await page.locator("#comparisonModeCue").textContent(), /se solapan o se tocan/);
+  assert.equal(await page.locator("#compareMetricHeader").textContent(), "Indicador");
   await page.locator("#languageSelect").selectOption("en");
   assert.deepEqual(await page.evaluate(() => window.__polygonOutlines().map((shape) => [shape.className, shape.dashArray])),
     [["lens-polygon lens-polygon-a", null], ["lens-polygon lens-polygon-b", "8 5"]]);
@@ -547,6 +548,7 @@ test("A and B keep independent polygons across mode changes, editing and deletio
   await page.locator("#polygonDeleteButton").click();
   assert.deepEqual(await page.evaluate(() => [window.__geometryKindFor("A"), window.__geometryKindFor("B")]), ["CIRCLE", "CIRCLE"]);
   assert.equal(await page.locator("#comparisonBridge").isVisible(), true);
+  assert.equal(await page.locator("#compareMetricHeader").textContent(), "Metric");
   await context.close();
 });
 

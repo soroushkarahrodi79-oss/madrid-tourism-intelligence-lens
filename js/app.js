@@ -4545,6 +4545,9 @@ function shapeLayout(enabled) {
   const kind = enabled ? "shapes" : "circles";
   if (panel.dataset.geometryComparison === kind) return;
   panel.dataset.geometryComparison = kind;
+  const header = document.getElementById("compareMetricHeader");
+  header.dataset.i18n = enabled ? "compare.shape.indicator" : "compare.circle.metricHeader";
+  header.textContent = shellT(header.dataset.i18n);
   const table = document.getElementById("compareTableWrap");
   document.getElementById(enabled ? "compareShapeTableSlot" : "compareCircleTableSlot").append(table);
   if (!enabled) table.querySelectorAll("td[aria-label]").forEach((cell) => cell.removeAttribute("aria-label"));
