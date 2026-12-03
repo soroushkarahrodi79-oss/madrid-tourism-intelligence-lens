@@ -530,6 +530,13 @@ POI count or UTCI is reported as a fact, not an evaluation. If a layer is
 delta is shown as "—" rather than a computed difference, since both sides
 would otherwise show a meaningless "0 vs 0."
 
+When A or B is a custom polygon, Compare extracts point evidence from each
+confirmed geometry. The compact table shows original counts and any eligible
+represented-record rates. [Spatial Comparison V2](SPATIAL_COMPARISON_V2.md)
+defines coverage and denominator rules, raw and rate differences, native
+sample metrics and abstentions. Save session preserves exact geometry and
+the comparison's evidence transcript.
+
 ## Scope and freshness — the evidence contract (K2)
 
 K2 makes two properties of every source machine-enforceable, so that no value

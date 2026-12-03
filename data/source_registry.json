@@ -90,6 +90,7 @@
   "sources": [
     {
       "id": "museum",
+      "reuse_terms": "https://datos.madrid.es/pages/condiciones-generales-ayuntamiento-de-madrid",
       "scope": "POINT_OBSERVATION",
       "reference_date": null,
       "published_at": null,
@@ -122,6 +123,7 @@
     },
     {
       "id": "info",
+      "reuse_terms": "https://datos.madrid.es/pages/condiciones-generales-ayuntamiento-de-madrid",
       "scope": "POINT_OBSERVATION",
       "reference_date": null,
       "published_at": null,
@@ -154,6 +156,7 @@
     },
     {
       "id": "bike",
+      "reuse_terms": "https://datos.emtmadrid.es/",
       "scope": "POINT_OBSERVATION",
       "reference_date": null,
       "published_at": null,
@@ -186,6 +189,7 @@
     },
     {
       "id": "rail",
+      "reuse_terms": "https://datos.crtm.es/",
       "scope": "POINT_OBSERVATION",
       "reference_date": null,
       "published_at": null,
@@ -264,6 +268,7 @@
     },
     {
       "id": "stay",
+      "reuse_terms": "https://datos.madrid.es/dataset/300032-0-turismo-alojamientos",
       "scope": "POINT_OBSERVATION",
       "reference_date": null,
       "published_at": null,
@@ -353,6 +358,7 @@
     },
     {
       "id": "pedestrian",
+      "reuse_terms": "https://datos.madrid.es/pages/condiciones-generales-ayuntamiento-de-madrid",
       "scope": "POINT_OBSERVATION",
       "reference_date": null,
       "published_at": null,

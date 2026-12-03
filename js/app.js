@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261202-what-if";
-const AREA_PROFILE_MODULE_VERSION = "20261202-what-if";
-const REGISTRY_ASSET_VERSION = "20261202-what-if";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261203-spatial-v2";
+const AREA_PROFILE_MODULE_VERSION = "20261203-spatial-v2";
+const REGISTRY_ASSET_VERSION = "20261203-spatial-v2";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -1715,6 +1715,12 @@ if (k12PanOpts.has("thin")) {
 
 let poiPoints = [];
 let deploymentPoiRecordsReady = false;
+let loadedPoiSourceStatus = {};
+let loadedPoiVersion = null;
+let loadedPoiLiveRetrievedAt = null;
+let hatiSourceVersion = null;
+let lastShapeComparison = null;
+let spatialGeographyReady = null;
 // Custom polygon analysis geometry (#187 Phase 3). DECLARED HERE, with the other
 // module state, not beside the polygon controller far below. `let` bindings are
 // in their temporal dead zone until the declaration RUNS, and the hoisted
@@ -1954,6 +1960,7 @@ function bindHaloMetricFocus(marker) {
 }
 
 function setHaloMetricFocus(metricId, sourceLens, selected = false) {
+  if (metricId && lastBridgeContext?.spatial && !shapeMetricFocusable(lastBridgeContext.spatial.rows[metricId])) return;
   if (selected && metricId) selectedHaloMetric = selectedHaloMetric === metricId ? null : metricId;
   focusedHaloMetric = metricId || selectedHaloMetric || null;
   for (const which of ["A", "B"]) for (const marker of Object.values(comparisonHalos[which])) {
@@ -2198,6 +2205,10 @@ function bridgeSideSubText(model, side) {
 function bridgeRadiusText(side) {
   return side.radiusM != null ? `r ${formatLensRadius(side.radiusM)}` : "";
 }
+function shapeMetricFocusable(row) {
+  return row && (row.sides.A.value != null || row.sides.B.value != null);
+}
+
 function renderComparisonBridge() {
   const host = document.getElementById("comparisonBridge");
   if (!host) return;
@@ -2205,18 +2216,22 @@ function renderComparisonBridge() {
   const block = document.getElementById("comparisonBridgeMetric");
   const a11y = document.getElementById("comparisonBridgeA11y");
   const metricId = focusedHaloMetric;
+  const spatial = lastBridgeContext?.spatial;
+  const spatialRow = spatial?.rows[metricId];
   const picker = document.getElementById("comparisonBridgePicker");
   if (picker) picker.setAttribute("aria-label", bridgeT("pickerAria"));
   document.querySelectorAll(".cb-picker-button[data-bridge-metric]").forEach((button) => {
     button.textContent = bridgeT(`picker.${button.dataset.bridgeMetric}`);
+    button.disabled = Boolean(spatial && !shapeMetricFocusable(spatial.rows[button.dataset.bridgeMetric]));
     button.setAttribute("aria-pressed", selectedHaloMetric === button.dataset.bridgeMetric ? "true" : "false");
   });
   const state = metricId && lastBridgeStates ? lastBridgeStates[metricId] : null;
-  const model = state && lastBridgeContext
-    ? buildComparisonBridgeModel({ metricId, state, radiusMode: lastBridgeContext.radiusMode, radii: lastBridgeContext.radii })
-    : null;
+  const model = spatialRow ? buildComparisonBridgeModel({ metricId, spatialRow })
+    : state && lastBridgeContext
+      ? buildComparisonBridgeModel({ metricId, state, radiusMode: lastBridgeContext.radiusMode, radii: lastBridgeContext.radii })
+      : null;
   if (!model) {
-    empty.textContent = bridgeT("empty");
+    empty.textContent = spatial ? shapeText("focusPrompt") : bridgeT("empty");
     empty.hidden = false;
     block.hidden = true;
     host.removeAttribute("data-locked");
@@ -2233,12 +2248,13 @@ function renderComparisonBridge() {
   document.getElementById("cbMetricName").textContent = bridgeT(`metric.${metricId}`);
   document.getElementById("cbLensALabel").textContent = bridgeT("lensA");
   document.getElementById("cbLensBLabel").textContent = bridgeT("lensB");
-  document.getElementById("cbValueA").textContent = bridgeSideValueText(model.a);
-  document.getElementById("cbValueB").textContent = bridgeSideValueText(model.b);
-  document.getElementById("cbSubA").textContent = bridgeSideSubText(model, model.a);
-  document.getElementById("cbSubB").textContent = bridgeSideSubText(model, model.b);
-  document.getElementById("cbRadiusA").textContent = bridgeRadiusText(model.a);
-  document.getElementById("cbRadiusB").textContent = bridgeRadiusText(model.b);
+  for (const [which, side] of [["A", model.a], ["B", model.b]]) {
+    const details = spatialRow ? shapeSideText(spatialRow, which).split("\n") : null;
+    document.getElementById(`cbValue${which}`).textContent = details ? details[0] : bridgeSideValueText(side);
+    document.getElementById(`cbSub${which}`).textContent = details ? details.slice(1).join(" · ") : bridgeSideSubText(model, side);
+    document.getElementById(`cbRadius${which}`).textContent = spatialRow
+      ? shapeAreaLabel(which, spatial.areas[which]) : bridgeRadiusText(side);
+  }
   const relLabel = document.getElementById("cbRelLabel");
   const relValue = document.getElementById("cbRelValue");
   const qualifier = document.getElementById("cbQualifier");
@@ -2247,7 +2263,7 @@ function renderComparisonBridge() {
   let qualifierText;
   if (rel.comparable) {
     relLabel.textContent = bridgeT("observedDelta");
-    relValueText = bridgeDeltaText(rel);
+    relValueText = spatialRow ? shapeDeltaText(spatialRow) : bridgeDeltaText(rel);
     relValue.textContent = relValueText;
     host.setAttribute("data-relationship", "comparable");
     qualifierText = `${bridgeT("comparable")} · ${bridgeT(`basis.${rel.basisCode}`)}`;
@@ -2256,19 +2272,20 @@ function renderComparisonBridge() {
     relValueText = bridgeT("withheld");
     relValue.textContent = relValueText;
     host.setAttribute("data-relationship", "withheld");
-    qualifierText = bridgeWithheldText(rel.withheldReasonCode);
+    qualifierText = spatialRow ? shapeText(rel.withheldReasonCode) : bridgeWithheldText(rel.withheldReasonCode);
   }
   qualifier.textContent = qualifierText;
   if (a11y) {
-    const sideSentence = (label, side, model2) => {
+    const sideSentence = (label, side, model2, which) => {
+      if (spatialRow) return `${shapeAreaLabel(which, spatial.areas[which])}, ${shapeSideText(spatialRow, which).replaceAll("\n", ", ")}`;
       const value = bridgeSideValueText(side);
       const sub = bridgeSideSubText(model2, side);
       const radius = bridgeRadiusText(side);
       return `${label} ${value}${sub ? `, ${sub}` : ""}${radius ? `, ${radius}` : ""}`;
     };
     a11y.textContent = `${bridgeT(`metric.${metricId}`)}${locked ? ` (${bridgeT("locked")})` : ""}. `
-      + `${sideSentence(bridgeT("lensA"), model.a, model)}. `
-      + `${sideSentence(bridgeT("lensB"), model.b, model)}. `
+      + `${sideSentence(bridgeT("lensA"), model.a, model, "A")}. `
+      + `${sideSentence(bridgeT("lensB"), model.b, model, "B")}. `
       + `${rel.comparable ? bridgeT("observedDelta") : bridgeT("difference")} ${relValueText}. ${qualifierText}.`;
   }
 }
@@ -2339,6 +2356,9 @@ function decisionInsightRelationshipText(item) {
 // The four canonical Bridge models for the current comparison state. The Insight
 // consumes Bridge-level semantics; it never re-derives comparison rules.
 function buildBridgeMetricModels() {
+  const spatial = lastBridgeContext?.spatial;
+  if (spatial) return Object.fromEntries(BRIDGE_METRIC_IDS.map((metricId) =>
+    [metricId, buildComparisonBridgeModel({ metricId, spatialRow: spatial.rows[metricId] })]));
   if (!lastBridgeStates || !lastBridgeContext) return null;
   const models = {};
   for (const metricId of BRIDGE_METRIC_IDS) {
@@ -2405,7 +2425,16 @@ function renderDecisionInsight() {
     name.textContent = bridgeT(`metric.${item.metricId}`);
     const relationship = document.createElement("span");
     relationship.className = "di-rel";
-    relationship.textContent = decisionInsightRelationshipText(item);
+    const spatialRow = lastBridgeContext?.spatial?.rows[item.metricId];
+    relationship.textContent = spatialRow ? shapeDeltaText(spatialRow) : decisionInsightRelationshipText(item);
+    if (item.metricId === "tourism" && spatialRow?.basis === "density" && spatialRow.delta !== 0) {
+      const { A, B } = spatialRow.sides;
+      const count = A.value === B.value ? null : B.value > A.value ? "B" : "A";
+      const density = spatialRow.delta > 0 ? "B" : "A";
+      if (count && count !== density) {
+        relationship.textContent = shellTemplate("compare.shape.moreCountHigherDensity", { count, density });
+      }
+    }
     row.append(name, relationship);
     list.append(row);
   }
@@ -4490,65 +4519,203 @@ function setComparisonRow(prefix, state, metricId) {
   document.getElementById(prefix).textContent = comparisonDeltaCell(state, metricId);
 }
 
-function renderShapeCompare() {
-  const t = (key) => shellT(`compare.shape.${key}`);
+const SHAPE_METRIC_ROWS = Object.freeze({
+  tourism: "cmpPoi", museum: "cmpMuseum", info: "cmpInfo", stays: "cmpStay",
+  mobility: "cmpMobility", pedestrian: "cmpPedestrian", utci: "cmpHeat",
+});
+const shapeText = (key) => shellT(`compare.shape.${key}`);
+const shapeFormatters = new Map();
+function shapeNumber(value, { signed = false, decimals = 0 } = {}) {
+  const language = shellLanguage();
+  const key = `${language}:${decimals}:${signed}`;
+  if (!shapeFormatters.has(key)) shapeFormatters.set(key, new Intl.NumberFormat(language, {
+    maximumFractionDigits: decimals, signDisplay: signed ? "exceptZero" : "auto",
+  }));
+  return shapeFormatters.get(key).format(value);
+}
+
+function shapeUnit(unit, compact) {
+  if (unit === "°C") return unit;
+  const shortened = { density: "shortDensity", records: "shortRecords" };
+  return shapeText(`unit.${compact ? shortened[unit] ?? unit : unit}`);
+}
+
+function shapeLayout(enabled) {
+  const panel = document.getElementById("compareLine");
+  const kind = enabled ? "shapes" : "circles";
+  if (panel.dataset.geometryComparison === kind) return;
+  panel.dataset.geometryComparison = kind;
+  const header = document.getElementById("compareMetricHeader");
+  header.dataset.i18n = enabled ? "compare.shape.indicator" : "compare.circle.metricHeader";
+  header.textContent = shellT(header.dataset.i18n);
+  const table = document.getElementById("compareTableWrap");
+  document.getElementById(enabled ? "compareShapeTableSlot" : "compareCircleTableSlot").append(table);
+  if (!enabled) table.querySelectorAll("td[aria-label]").forEach((cell) => cell.removeAttribute("aria-label"));
+}
+
+function shapeSideText(row, side, compact = false) {
+  const value = row.sides[side];
+  if (value.value == null) return shapeText(value.status);
+  const decimal = row.id === "utci" || row.id === "pedestrian";
+  const lines = [`${shapeNumber(value.value, { decimals: decimal ? 1 : 0 })} ${shapeUnit(row.unit, compact)}`];
+  if (value.density != null) lines.push(`${shapeNumber(value.density, { decimals: 2 })} ${shapeUnit("density", compact)}`);
+  if (value.samples != null) lines.push(`${value.samples} ${shapeText(row.id === "utci" ? "samples" : "stations")}`);
+  if (["partial-source", "outside-coverage", "partial-coverage", "coverage-unavailable"].includes(value.status)) {
+    lines.push(shapeText(value.status));
+  }
+  return lines.join("\n");
+}
+
+function shapeDeltaText(row, compact = false) {
+  if (row.delta == null) return shapeText(row.reason);
+  const unit = row.basis === "density" ? "density" : row.unit;
+  const value = `${shapeNumber(row.delta, { signed: true, decimals: row.basis === "count" ? 0 : 2 })} ${shapeUnit(unit, compact)}`;
+  return row.basis === "density" && row.rawDelta != null
+    ? `${value}\n${shapeNumber(row.rawDelta, { signed: true })} ${shapeUnit(row.unit, compact)}`
+    : value;
+}
+
+const shapeScope = (kind) => kind === ANALYSIS_GEOMETRY.POLYGON ? "LENS_POLYGON" : "LENS_CIRCLE";
+const shapeAreaText = (area) => `${shapeNumber(area.areaKm2, { decimals: area.areaKm2 < 0.01 ? 8 : 2 })} km²`;
+
+function shapeAreaLabel(side, area) {
+  const type = shellT(area.kind === ANALYSIS_GEOMETRY.POLYGON ? "toolbar.polygon" : "toolbar.circle");
+  return `${side} · ${type} · ${shapeAreaText(area)}`;
+}
+
+function shapeSource(id, row) {
+  const sources = loadedPoiSourceStatus;
+  const state = ({ museum: sources.museums, info: sources.info, bike: sources.bikes, rail: sources.rail })[id]
+    ?? row.sides.A.sourceState ?? row.sides.A.status;
+  const resolvedId = state === "snapshot" ? "snapshot_fallback" : id;
+  const provenance = k11SourceProvenance(resolvedId);
+  const publisher = shell.registry?.sources.find((source) => source.id === id);
+  const version = id === "hati" ? hatiSourceVersion : id === "pedestrian" ? pedestrianMeta.generatedAt ?? null
+    : state === "published" || (state === "unavailable" && id === "stay") ? loadedPoiVersion
+    : state === "snapshot" ? provenance.freshness?.retrieved_at ?? null
+    : state === "live" ? loadedPoiLiveRetrievedAt : null;
+  const retrieved = id === "pedestrian" || (id !== "hati" && ["published", "live"].includes(state));
+  return { ...provenance, state, version, component: id,
+    dataset_url: publisher?.dataset_url ?? null, license: publisher?.license ?? null,
+    reuse_terms: publisher?.reuse_terms ?? null,
+    fallback_excluded: id === "stay" && ["snapshot", "live"].includes(sources.stays),
+    ...(retrieved ? { freshness: { ...provenance.freshness, retrieved_at: version } } : {}),
+  };
+}
+
+function renderShapeEvidence(model) {
+  const evidence = document.getElementById("cmpEvidence");
+  const summary = document.createElement("p");
+  summary.textContent = shapeText("evidence");
+  const children = [summary];
+  const append = (text) => {
+    const p = document.createElement("p");
+    p.textContent = text;
+    children.push(p);
+  };
+  append(`A · ${shapeText(model.areas.A.coverage)} | B · ${shapeText(model.areas.B.coverage)}`);
+  if (!model.equalAreas) append(shapeText("rawWithheld"));
+  append(shapeText("limit.licences"));
+  for (const [id, row] of Object.entries(model.rows)) {
+    const sources = row.sourceIds.map((sourceId) => shapeSource(sourceId, row));
+    const descriptions = sources.map((source) =>
+      [source.display_name || source.id, source.freshness?.reference_date ?? source.freshness?.retrieved_at, shapeText(source.state)]
+        .filter(Boolean).join(" · "));
+    const context = id === "stays" ? `${shapeText("filter")} ${model.filters.stayKind === "all" ? shapeText("all") : model.filters.stayKind}`
+      : id === "utci" ? row.period : "";
+    const periods = id === "pedestrian" ? ["A", "B"].map((side) => {
+      const reading = row.sides[side];
+      return reading.dateMin && reading.dateMax
+        ? `${side} · ${reading.dateMin} → ${reading.dateMax} · ${reading.observations} ${shapeText("observations")}` : "";
+    }).filter(Boolean).join(" | ") : "";
+    if (id === "info" || id === "museum") continue; // the POI line names both sources
+    append([`${shapeText(`metric.${id}`)} · ${descriptions.join(" | ")}`, context, periods,
+      row.reason ? shapeText(row.reason) : null,
+      sources.some((source) => source.fallback_excluded) ? shapeText("catalogueOnly") : null,
+      shapeText(`limit.${id}`)].filter(Boolean).join(". "));
+  }
+  evidence.replaceChildren(...children);
+}
+
+function renderShapeCompare(cached) {
   const geometries = { A: activeAnalysisGeometry("A"), B: activeAnalysisGeometry("B") };
-  const areas = { A: geometryAreaKm2(geometries.A), B: geometryAreaKm2(geometries.B) };
-  const unequal = Math.abs(areas.A - areas.B) > 1e-6;
-  const overlap = geometriesOverlap(geometries.A, geometries.B);
-  const label = (which) => `${which} · ${geometries[which].kind === ANALYSIS_GEOMETRY.POLYGON ? shellT("toolbar.polygon") : shellT("toolbar.circle")} · ${formatAreaKm2(areas[which])}`;
-  const statusValue = (value, status) => status === "unavailable" ? t("unavailable")
-    : value == null ? t("withheld")
-    : `${value}${status === "snapshot" ? ` · ${t("partial")}` : status === "published" ? ` · ${t("published")}` : ""}`;
-  const stats = { A: statsFor("A"), B: statsFor("B") };
-  const rows = [
-    ["cmpPoi", "tourism", combinedStatus(layerStatus, ["museums", "info"])],
-    ["cmpStay", "stay", combinedStatus(layerStatus, ["stays"])],
-    ["cmpMobility", "mobility", combinedStatus(layerStatus, ["bikes", "rail"])],
-  ];
-  for (const [id, key, status] of rows) {
-    const values = { A: stats.A[key], B: stats.B[key] };
-    for (const which of ["A", "B"]) {
-      const cell = document.getElementById(`${id}${which}`);
-      cell.textContent = statusValue(values[which], status);
-      cell.title = key === "mobility" ? mobilityExtractionNote(stats[which].mobilityEvidence) : "";
+  const areas = { A: SpatialComparison.areaProfile(geometries.A, geographyIndex), B: SpatialComparison.areaProfile(geometries.B, geographyIndex) };
+  const stats = { A: active === "A" && cached ? cached.stats : statsFor("A"), B: active === "B" && cached ? cached.stats : statsFor("B") };
+  const museum = layerStatus.museums ?? "unavailable";
+  const info = layerStatus.info ?? "unavailable";
+  const tourism = combinedStatus({ museum, info }, ["museum", "info"]);
+  // Only the deployment catalogue is Madrid Destino. Live and packaged
+  // accommodation fallbacks originate in OSM and use a different universe.
+  const stays = layerStatus.stays === "published" ? "published" : "unavailable";
+  const mobility = combinedStatus({ bike: layerStatus.bikes ?? "unavailable", rail: layerStatus.rail ?? "unavailable" }, ["bike", "rail"]);
+  const pair = (key, sourceState) => ({
+    A: { value: stats.A[key], sourceState }, B: { value: stats.B[key], sourceState },
+  });
+  const samples = (enabled, cachedValue, read) => ({
+    enabled, A: enabled ? (active === "A" && cachedValue ? cachedValue : read("A")) : null,
+    B: enabled ? (active === "B" && cachedValue ? cachedValue : read("B")) : null,
+  });
+  const model = SpatialComparison.build({
+    geometries, areas,
+    counts: {
+      tourism: pair("tourism", tourism), museum: pair("museum", museum), info: pair("info", info),
+      stays: pair("stay", stays),
+      mobility: { A: mobilitySide(stats.A, mobility), B: mobilitySide(stats.B, mobility) },
+    },
+    pedestrian: { ...samples(isPedestrianVisible(), cached?.pedestrian, pedestrianStatsFor), sourceState: pedestrianStatus,
+      period: pedestrianMeta?.source?.year == null ? null : String(pedestrianMeta.source.year) },
+    utci: { ...samples(isHatiVisible(), cached?.heat, heatStatsFor), period: timestep },
+    filters: { stayKind: stayKindFilter },
+  });
+  lastShapeComparison = model;
+  shapeLayout(true);
+  for (const [id, prefix] of Object.entries(SHAPE_METRIC_ROWS)) {
+    const row = model.rows[id];
+    for (const side of ["A", "B"]) {
+      const cell = document.getElementById(`${prefix}${side}`);
+      cell.textContent = shapeSideText(row, side, true);
+      cell.setAttribute("aria-label", shapeSideText(row, side));
+      cell.title = "";
     }
-    document.getElementById(id).textContent = unequal ? t("unequalDelta")
-      : status === "unavailable" || values.A == null || values.B == null ? t("unavailable")
-      : `${values.B - values.A >= 0 ? "+" : ""}${values.B - values.A}`;
+    const delta = document.getElementById(prefix);
+    delta.textContent = shapeDeltaText(row, true);
+    delta.setAttribute("aria-label", shapeDeltaText(row));
+    delta.dataset.state = row.delta == null ? "withheld" : "valid";
   }
-  const pedestrian = isPedestrianVisible() ? { A: pedestrianStatsFor("A"), B: pedestrianStatsFor("B") } : null;
-  const heat = isHatiVisible() ? { A: heatStatsFor("A"), B: heatStatsFor("B") } : null;
-  for (const which of ["A", "B"]) {
-    document.getElementById(`cmpPedestrian${which}`).textContent = !pedestrian ? t("off")
-      : pedestrianStatus === "unavailable" ? t("unavailable")
-      : pedestrian[which].evidence === "NONE" ? t("noSample")
-      : `${Math.round(pedestrian[which].meanObserved)} ${t("pedUnit")} · ${pedestrian[which].stationCount} ${t("stations")}${pedestrianStatus === "snapshot" ? ` · ${t("partial")}` : ""}`;
-    document.getElementById(`cmpHeat${which}`).textContent = !heat ? t("off")
-      : heat[which].evidence === "NONE" ? t("noSample")
-      : `${heat[which].mean.toFixed(1)} °C · ${heat[which].count} ${t("samples")}`;
-  }
-  document.getElementById("cmpPedestrian").textContent = t("descriptive");
-  document.getElementById("cmpHeat").textContent = t("descriptive");
-  document.getElementById("comparisonRadiusReadout").textContent = `${label("A")} | ${label("B")}`;
-  document.getElementById("comparisonRadiusReadout").setAttribute("aria-label", t("areas"));
-  document.getElementById("comparisonModeCue").textContent = [unequal ? t("unequal") : t("equal"), overlap ? t("overlap") : t("disjoint")].join(" · ");
-  document.getElementById("cmpEvidence").textContent = t("evidence");
-  document.querySelector(".comparetable").setAttribute("aria-label", t("table"));
-  document.getElementById("compareLine").dataset.geometryComparison = "shapes";
-  document.querySelector(".compare-lens-head small").textContent = t("heading");
-  document.getElementById("comparisonBridge").hidden = true;
-  document.getElementById("decisionInsight").hidden = true;
-  document.querySelectorAll(".cmp-metric-focus").forEach((button) => { button.disabled = true; });
-  lastBridgeStates = null; lastBridgeContext = null; lastHaloComparison = null;
+  const labels = ["A", "B"].map((side) => shapeAreaLabel(side, areas[side]));
+  const readout = document.getElementById("comparisonRadiusReadout");
+  readout.textContent = labels.join(" | ");
+  readout.setAttribute("aria-label", shapeText("areas"));
+  document.getElementById("comparisonModeCue").textContent = shapeText(model.overlap);
+  document.getElementById("compareTableWrap").setAttribute("aria-label", shapeText("table"));
+  document.getElementById("compareEvidenceHeading").textContent = shapeText("evidenceTitle");
+  document.querySelector(".comparetable").setAttribute("aria-label", shapeText("table"));
+  document.getElementById("cmpPedestrianA").previousElementSibling.textContent = shapeText("metric.pedestrian");
+  document.querySelector(".compare-lens-head small").textContent = shapeText(geometries.A.kind === geometries.B.kind ? "polygons" : "mixed");
+  document.querySelectorAll(".cmp-metric-focus").forEach((button) => {
+    button.disabled = !shapeMetricFocusable(model.rows[button.closest("tr").dataset.haloMetric]);
+  });
+  if (document.getElementById("compareDetail").open) renderShapeEvidence(model);
+  lastHaloComparison = null;
+  lastBridgeStates = null;
+  lastBridgeContext = { spatial: model };
+  if (selectedHaloMetric && !shapeMetricFocusable(model.rows[selectedHaloMetric])) selectedHaloMetric = null;
+  if (focusedHaloMetric && !shapeMetricFocusable(model.rows[focusedHaloMetric])) setHaloMetricFocus(selectedHaloMetric, null);
+  renderComparisonBridge();
+  renderDecisionInsight();
   if (typeof k11 !== "undefined") k11.compareSensitivity = null;
   renderSpatialSensitivity();
-  document.getElementById("comparisonHaloSummary").textContent = `${label("A")}; ${label("B")}. ${document.getElementById("comparisonModeCue").textContent}. ${t("evidence")}`;
+  document.getElementById("comparisonHaloSummary").textContent = `${labels.join(". ")}. ${shapeText(model.overlap)}`;
   updateHaloLayout();
 }
 
-function renderCompare() {
+document.getElementById("compareDetail").addEventListener("toggle", (event) => {
+  if (event.currentTarget.open && lastShapeComparison) renderShapeEvidence(lastShapeComparison);
+});
+
+function renderCompare(cached) {
   if (!bEnabled) {
+    lastShapeComparison = null;
     // Single-lens: the halo still renders Lens A's four perimeter bars.
     // Spatial Sensitivity compares two A ↔ B window configurations, so turning
     // Lens B off removes the comparison the baseline described: the baseline is
@@ -4559,12 +4726,16 @@ function renderCompare() {
     return;
   }
   if (polygonIsActiveGeometry("A") || polygonIsActiveGeometry("B")) {
-    renderShapeCompare();
+    renderShapeCompare(cached);
     return;
   }
-  document.getElementById("compareLine").dataset.geometryComparison = "circles";
+  lastShapeComparison = null;
+  shapeLayout(false);
+  document.getElementById("compareEvidenceHeading").textContent = shellT("sec.detail");
+  document.getElementById("compareTableWrap").setAttribute("aria-label", shapeText("tableRegion"));
   document.querySelector(".compare-lens-head small").textContent = shellT("sec.circleOnly");
   document.querySelector(".comparetable").setAttribute("aria-label", shellT("compare.shape.circleTable"));
+  document.getElementById("cmpPedestrianA").previousElementSibling.textContent = shapeText("pedestrianPanelOnly");
   document.getElementById("comparisonRadiusReadout").setAttribute("aria-label", shellT("compare.shape.radii"));
   document.getElementById("comparisonBridge").hidden = false;
   document.getElementById("decisionInsight").hidden = false;
@@ -6824,7 +6995,7 @@ async function loadAreaContext() {
   try {
     [profileModule, geographyModule] = await Promise.all([
       import(moduleUrl("area-profile.js", AREA_PROFILE_MODULE_VERSION)),
-      import(moduleUrl("geography.js")),
+      import(moduleUrl("geography.js", AREA_PROFILE_MODULE_VERSION)),
     ]);
   } catch (error) {
     // Without the modules nothing administrative can be modelled at all. The
@@ -6919,7 +7090,8 @@ async function loadAreaContext() {
 
   lastAreaRenderKey = null;
   updateAreaContext();
-  renderCompare(); // AOI readiness changes only the unequal-radius normalization state.
+  renderCompare(); // AOI readiness can change comparison eligibility.
+  renderScopeRail();
   // Same for the official administrative universe.
   renderGeoSearch();
 }
@@ -7769,12 +7941,13 @@ function refresh() {
   // categoryMixState are each evaluated ONCE here. The render functions return the
   // very projection they drew, so the PLACE capture below reuses those objects
   // instead of recomputing them. The export never recomputes a displayed figure.
-  const heat = renderHeatMetric(heatStatsFor(active));
+  const activeHeat = heatStatsFor(active);
+  const heat = renderHeatMetric(activeHeat);
   renderCircleSummary();
   const pedestrian = renderPedestrianMetric(pedestrianStatsFor(active));
   const mix = renderMix(s);
   renderNearest(s);
-  renderCompare();
+  renderCompare({ stats: s, heat: activeHeat, pedestrian });
   updateAreaContext();
   renderPlanningContext();
   renderUrbanLicences();
@@ -8343,7 +8516,7 @@ function renderSpatialToolbar() {
   show("polygonEditDeleteButton", state.editing);
   document.getElementById("polygonEditDeleteButton").disabled = polygonEditSelected === null || polygonEditDraft.length <= POLYGON_MIN_VERTICES;
   show("polygonEditApplyButton", state.editing);
-  document.getElementById("polygonEditApplyButton").disabled = !createPolygonGeometry(polygonEditDraft);
+  document.getElementById("polygonEditApplyButton").disabled = polygonEditDraft.length < POLYGON_MIN_VERTICES;
   show("polygonEditCancelButton", state.editing);
   show("polygonUndoButton", state.drawing);
   document.getElementById("polygonUndoButton").disabled = polygonDraft.length === 0;
@@ -8491,9 +8664,13 @@ function cancelPolygonEditing() {
 }
 
 function applyPolygonEditing() {
-  if (!polygonEditing || !createPolygonGeometry(polygonEditDraft)) return;
+  if (!polygonEditing) return;
   polygonEditing = false;
-  commitPolygon(polygonEditDraft);
+  if (!commitPolygon(polygonEditDraft)) {
+    polygonEditing = true;
+    document.getElementById("polygonStatus").textContent = shellT("polygon.invalid");
+    return;
+  }
   polygonEditDraft = [];
   polygonEditSelected = null;
 }
@@ -8507,6 +8684,10 @@ function undoPolygonVertex() {
 
 function addPolygonVertex(vertex) {
   if (!polygonDrawing || !vertex || !Number.isFinite(vertex.lat) || !Number.isFinite(vertex.lon)) return;
+  if (polygonDraft.length >= POLYGON_MAX_VERTICES) {
+    document.getElementById("polygonStatus").textContent = shellT("polygon.vertexLimit");
+    return;
+  }
   polygonDraft = [...polygonDraft, { lat: vertex.lat, lon: vertex.lon }];
   renderPolygonOnMap();
   renderSpatialToolbar();
@@ -8514,7 +8695,9 @@ function addPolygonVertex(vertex) {
 
 function finishPolygonDrawing() {
   if (!polygonDrawing) return false;
-  return commitPolygon(polygonDraft);
+  if (commitPolygon(polygonDraft)) return true;
+  if (polygonDraft.length >= POLYGON_MIN_VERTICES) document.getElementById("polygonStatus").textContent = shellT("polygon.invalid");
+  return false;
 }
 
 function cancelPolygonDrawing() {
@@ -8570,6 +8753,10 @@ document.getElementById("polygonEditButton").addEventListener("click", startPoly
 document.getElementById("polygonEditAddButton").addEventListener("click", () => {
   if (!polygonEditing) return;
   const centre = map.getCenter();
+  if (polygonEditDraft.length >= POLYGON_MAX_VERTICES) {
+    document.getElementById("polygonStatus").textContent = shellT("polygon.vertexLimit");
+    return;
+  }
   polygonEditDraft.push({ lat: centre.lat, lon: centre.lng });
   polygonEditSelected = polygonEditDraft.length - 1;
   renderPolygonOnMap();
@@ -8986,8 +9173,14 @@ for (const button of document.querySelectorAll(".mode-btn")) {
 }
 
 // -------------------------------------------------------------------- rail
-fetchAreaJson("data/source_registry.json", REGISTRY_ASSET_VERSION)
-  .then((registry) => { shell.registry = registry; shell.signature = ""; renderScopeRail(); if (document.getElementById("evidenceDrawer").open) renderDrawerBody(); })
+const spatialRegistryReady = fetchAreaJson("data/source_registry.json", REGISTRY_ASSET_VERSION)
+  .then((registry) => {
+    shell.registry = registry;
+    shell.signature = "";
+    renderScopeRail();
+    if (lastShapeComparison && document.getElementById("compareDetail").open) renderShapeEvidence(lastShapeComparison);
+    if (document.getElementById("evidenceDrawer").open) renderDrawerBody();
+  })
   .catch((error) => { shell.registryFailed = true; console.warn("source registry unavailable", error); shell.signature = ""; renderScopeRail(); });
 
 function railInstances(mode) {
@@ -9057,7 +9250,12 @@ function renderScopeRail() {
   const suppressed = polygonIsActiveGeometry()
     ? new Set(["OFFICIAL_BARRIO", "PLANNING_AMBITO", "LENS_INTERSECT_AMBITO"])
     : new Set();
-  const visibleEntries = entries.filter((entry) => !suppressed.has(entry.scope));
+  const spatial = k11ActiveSpatialComparison();
+  const visibleEntries = spatial ? ["A", "B"].map((side) => {
+    const area = spatial.areas[side];
+    const scope = shapeScope(area.kind);
+    return { scope, glyph: SCOPE_GLYPHS[scope], instances: [`${side} · ${shapeAreaText(area)}`] };
+  }) : entries.filter((entry) => !suppressed.has(entry.scope));
   const line = freshnessLine(model);
   const signature = JSON.stringify([shellLanguage(), mode, visibleEntries.map((e) => [e.scope, e.instances]), line]);
   if (signature === shell.signature) return;
@@ -9151,7 +9349,10 @@ function renderDrawerBody() {
   const mode = shell.modes.currentMode();
   let surfaces = surfaceKeysFor(mode, currentFlags());
   if (filter.prefix) surfaces = surfaces.filter((key) => key.startsWith(filter.prefix));
-  const records = buildEvidenceRecords({ surfaces, registry: shell.registry, scope: filter.scope || null });
+  const spatial = k11ActiveSpatialComparison();
+  const spatialScopes = spatial ? [...new Set(Object.values(spatial.areas).map((area) => shapeScope(area.kind)))] : [];
+  const records = !spatial || !filter.scope || spatialScopes.includes(filter.scope)
+    ? buildEvidenceRecords({ surfaces, registry: shell.registry, scope: spatial ? null : filter.scope || null }) : [];
   if (records.length === 0) {
     const empty = document.createElement("p");
     empty.textContent = shellT("drawer.empty");
@@ -9161,23 +9362,28 @@ function renderDrawerBody() {
   const analyst = shell.reading === "analyst";
   for (const frozen of records) {
     const record = projectReading(frozen, shell.reading);
+    const scopes = spatial ? spatialScopes.filter((scope) => !filter.scope || scope === filter.scope) : [record.scope];
+    const row = spatial?.rows[record.surface.split(".").at(-1)];
     const card = document.createElement("section");
     card.className = "drawer-record";
     card.dataset.surface = record.surface;
-    card.dataset.scope = record.scope;
+    card.dataset.scope = scopes.join(" ");
     const heading = document.createElement("h3");
     const glyph = document.createElement("span");
     glyph.className = "scope-glyph";
     glyph.setAttribute("aria-hidden", "true");
-    glyph.textContent = SCOPE_GLYPHS[record.scope];
+    glyph.textContent = scopes.map((scope) => SCOPE_GLYPHS[scope]).join(" ");
     heading.append(glyph, document.createTextNode(shellT(`surface.${record.surface}`)));
     card.append(heading);
     const facts = document.createElement("dl");
     facts.className = "drawer-fields";
-    drawerRow(facts, shellT("f.scope"), shellT(`scope.${record.scope}`));
-    if (analyst && record.scopeDefinition) drawerRow(facts, shellT("f.scopeDefinition"), record.scopeDefinition, "en");
-    drawerRow(facts, shellT("f.unit"), shellT(record.unit));
-    drawerRow(facts, shellT("f.derivation"), shellT(record.derivation));
+    drawerRow(facts, shellT("f.scope"), scopes.map((scope) => shellT(`scope.${scope}`)).join(" / "));
+    const definition = spatial ? scopes.map((scope) => shell.registry.spatial_scopes?.analytical_scopes?.[scope]?.definition).join(" ")
+      : record.scopeDefinition;
+    if (analyst && definition) drawerRow(facts, shellT("f.scopeDefinition"), definition, "en");
+    const unit = row ? shapeUnit(row.unit, false) : shellT(record.unit);
+    drawerRow(facts, shellT("f.unit"), row?.basis === "density" ? `${unit} · ${shapeText("unit.density")}` : unit);
+    drawerRow(facts, shellT("f.derivation"), spatial ? shapeText("evidence") : shellT(record.derivation));
     card.append(facts);
     for (const source of record.sources) {
       const block = document.createElement("div");
@@ -9191,7 +9397,8 @@ function renderDrawerBody() {
       drawerRow(fields, shellT("f.authority"), source.authority || shellT("date.notPublished"), source.authority ? "" : null);
       drawerRow(fields, shellT("f.reference"), drawerDateText("reference_date", source.freshness.reference_date));
       drawerRow(fields, shellT("f.published"), drawerDateText("published_at", source.freshness.published_at));
-      drawerRow(fields, shellT("f.retrieved"), drawerDateText("retrieved_at", source.freshness.retrieved_at));
+      const spatialSource = row ? shapeSource(source.id, row) : null;
+      drawerRow(fields, shellT("f.retrieved"), drawerDateText("retrieved_at", spatialSource?.freshness?.retrieved_at ?? source.freshness.retrieved_at));
       drawerRow(fields, shellT("f.frequency"), shellT(`freq.${source.freshness.update_frequency}`));
       drawerRow(fields, shellT("f.state"), shellT(`state.${source.freshness.source_state}`));
       if (analyst) {
@@ -9690,6 +9897,7 @@ async function boot() {
   const [snapshotPOI, runtimePOI, hatiAssetsData, hatiProvenance] = await requiredRequests;
 
   hatiAssets = hatiAssetsData;
+  hatiSourceVersion = hatiProvenance.source_commit_sha ?? null;
   hatiStudyArea = hatiProvenance.study_area || null;
   drawHatiStudyArea();
   hatiAssets.forEach((a) => addMarker(hatiPointFor(a, timestep)));
@@ -9697,6 +9905,9 @@ async function boot() {
   const { points, layerStatus: status, extraction } = await loadAllLayers(snapshotPOI, runtimePOI);
   poiPoints = points;
   layerStatus = status;
+  loadedPoiSourceStatus = status;
+  loadedPoiVersion = runtimePOI.generatedAt ?? null;
+  loadedPoiLiveRetrievedAt = new Date().toISOString();
   railExtractionRecord = extraction?.rail ?? null;
   deploymentPoiRecordsReady = true;
   renderDeploymentPoiCount();
@@ -9747,7 +9958,8 @@ async function boot() {
   // Administrative context loads after the operational layers are on screen:
   // the canonical geography is ~2.5 MB and must never delay the first paint of
   // the map. It is parsed and indexed exactly once, then reused.
-  loadAreaContext().finally(loadHospitalityContext);
+  spatialGeographyReady = loadAreaContext();
+  spatialGeographyReady.finally(loadHospitalityContext);
   // The planning artifacts load on their own track, for the same reason: the
   // ambito evidence and the administrative registers are different publishers
   // with different universes, and one must never cost the other.
@@ -9850,6 +10062,7 @@ function setCompareScope(scope) {
   } else {
     clearAmbitoComparePolygons();
   }
+  renderScopeRail();
   k11ScheduleUrlCommit();
 }
 
@@ -10399,6 +10612,7 @@ const K11_COPY = Object.freeze({
     "reason.READINGS_CHECKSUM": "the saved readings were changed after the file was written",
     "session.refused": "Session not restored; your current workspace is unchanged. Reason:",
     "session.restored": "Session restored: both geometries are identical to the file (verified by fingerprint).",
+    "session.spatialDiffers": "The current comparison differs from the saved evidence, source versions or method.",
     "session.same": "The readings recomputed now equal those saved with the file.",
     "session.differ": "The readings recomputed now differ from those saved with the file (data or availability changed since it was saved):",
     "session.noReadings": "The file carries no saved readings to compare.",
@@ -10467,6 +10681,7 @@ const K11_COPY = Object.freeze({
     "reason.READINGS_CHECKSUM": "las lecturas guardadas se modificaron después de escribir el archivo",
     "session.refused": "Sesión no restaurada; su espacio de trabajo actual no ha cambiado. Motivo:",
     "session.restored": "Sesión restaurada: ambas geometrías son idénticas a las del archivo (verificado por huella).",
+    "session.spatialDiffers": "La comparación actual difiere de la evidencia, las versiones de fuente o el método guardados.",
     "session.same": "Las lecturas recalculadas ahora coinciden con las guardadas en el archivo.",
     "session.differ": "Las lecturas recalculadas ahora difieren de las guardadas en el archivo (los datos o su disponibilidad cambiaron desde que se guardó):",
     "session.noReadings": "El archivo no incluye lecturas guardadas con las que comparar.",
@@ -10697,12 +10912,14 @@ function k11ApplyState(s) {
     shell.reading = s.reading;
     if (document.getElementById("evidenceDrawer").open) renderDrawerBody();
   }
-  if (s.scope !== "AMBITO" && s.metric) {
-    selectedHaloMetric = s.metric.locked ? s.metric.id : null;
-    setHaloMetricFocus(s.metric.id, null, false);
-  }
   k11ApplyGeometryRestore(s);
   refresh();
+  if (s.sessionGeometry || (s.scope !== "AMBITO" && s.metric)) {
+    const id = s.metric?.id ?? null;
+    const available = !lastBridgeContext?.spatial || shapeMetricFocusable(lastBridgeContext.spatial.rows[id]);
+    selectedHaloMetric = available && s.metric?.locked ? id : null;
+    setHaloMetricFocus(available ? id : null, null);
+  }
 }
 
 // #197: install each Lens's polygon (or reset it to a circle) from a validated
@@ -11786,6 +12003,24 @@ const K11_SESSION_LIMITATIONS = Object.freeze([
 ]);
 
 function k11SessionReadings() {
+  const shape = k11ActiveSpatialComparison();
+  if (shape) {
+    return Object.fromEntries(["A", "B"].map((side) => {
+      const reading = (id, unit, field = "value") => {
+        const value = shape.rows[id].sides[side];
+        return { value: value[field] ?? null, status: value.status, unit };
+      };
+      return [side, {
+        tourism: reading("tourism", "records inside the geometry"),
+        stays: reading("stays", "catalogue listings inside the geometry"),
+        mobility: reading("mobility", "nodes inside the geometry"),
+        pedestrian: reading("pedestrian", "observed passages/hour (mean over counters inside)"),
+        pedestrianCounters: reading("pedestrian", "counters inside the geometry", "samples"),
+        heat: reading("utci", "°C (mean of samples inside)"),
+        heatSamples: reading("utci", "samples inside the geometry", "samples"),
+      }];
+    }));
+  }
   const rows = [["tourism", "tourism", ["museums", "info"]], ["stays", "stay", ["stays"]], ["mobility", "mobility", ["bikes", "rail"]]];
   const out = { A: {}, B: {} };
   for (const which of bEnabled ? ["A", "B"] : ["A"]) {
@@ -11824,20 +12059,62 @@ function k11SessionStatus(tone, text) {
   return status;
 }
 
-function k11SaveSession() {
+function k11ActiveSpatialComparison() {
+  return shell.modes?.currentMode() === "COMPARE" && ambitoCompare.scope === "LENS" && bEnabled
+    ? lastShapeComparison : null;
+}
+
+function k11SpatialTranscript(model) {
+  if (!model) return null;
+  const rows = Object.fromEntries(Object.entries(model.rows).map(([id, row]) => [id, {
+    ...row,
+    densityUnit: row.densityDelta == null ? null : "records/km²",
+    sources: row.sourceIds.map((sourceId) => shapeSource(sourceId, row)),
+  }]));
+  return { ...model, rows, areaUnit: "km²",
+    coverageSource: { ...k11SourceProvenance("geography"),
+      version: geographyMeta?.source_version?.datasets?.district?.published_version ?? null,
+      license: geographyMeta?.source?.license ?? null, attribution: geographyMeta?.source?.attribution ?? null },
+    registryVersion: shell.registry?.contract_version ?? null,
+  };
+}
+
+const K11_SPATIAL_SESSION_LIMITATIONS = Object.freeze([
+  "The session captures the spatial comparison reading shown in Compare, with source states, units and abstentions. It is not a capture of every figure in the workspace.",
+  "Densities are represented records per full square kilometre, subject to municipal containment and source eligibility. A and B may share records. Aggregates belonging to official areas retain their original support.",
+  "Geometries are serialized at full precision. A share link rounds polygon vertices and can change membership near a boundary.",
+  "Restoration rebuilds the interface and checks the current evidence against this transcript. A different dataset edition or methodology may change the reading.",
+]);
+
+async function k11SaveSession() {
   const mode = shell.modes ? shell.modes.currentMode() : "PLACE";
   const lensScope = mode === "PLACE" || (mode === "COMPARE" && ambitoCompare.scope === "LENS");
   if (!lensScope) { k11SessionStatus("error", k11T("session.modeUnavailable")); return; }
   try {
+    if (k11ActiveSpatialComparison()) await Promise.all([spatialGeographyReady, spatialRegistryReady]);
+    const shape = k11ActiveSpatialComparison();
+    const spatialComparison = k11SpatialTranscript(shape);
+    const state = k11CurrentState();
+    const geometries = { A: k11SessionGeometry("A"), B: k11SessionGeometry("B") };
+    const readings = k11SessionReadings();
     let evidence = [];
-    try { evidence = (k11BuildProjection() || { evidence: [] }).evidence; } catch (error) { /* provenance is best-effort; the file still names its snapshot */ }
+    if (spatialComparison) {
+      evidence = Object.values(spatialComparison.rows).map((row) => ({
+        surface: row.id, unit: row.unit, sources: row.sources,
+        scopes: Object.fromEntries(["A", "B"].map((side) =>
+          [side, shapeScope(geometries[side].kind)])),
+      }));
+    } else {
+      try { evidence = (k11BuildProjection() || { evidence: [] }).evidence; }
+      catch (error) { /* provenance is best-effort; the file still names its snapshot */ }
+    }
     const file = buildSessionFile({
-      state: k11CurrentState(),
-      geometries: { A: k11SessionGeometry("A"), B: k11SessionGeometry("B") },
-      readings: k11SessionReadings(),
-      evidence,
-      limitations: K11_SESSION_LIMITATIONS,
-      meta: { generatedAt: new Date().toISOString(), snapshotId: K11_SNAPSHOT_ID, appVersion: AREA_ASSET_VERSION },
+      state, geometries, readings, evidence, spatialComparison,
+      limitations: spatialComparison ? K11_SPATIAL_SESSION_LIMITATIONS : K11_SESSION_LIMITATIONS,
+      meta: { generatedAt: new Date().toISOString(), snapshotId: K11_SNAPSHOT_ID,
+        appVersion: spatialComparison ? AREA_PROFILE_MODULE_VERSION : AREA_ASSET_VERSION,
+        deploymentCommit: spatialComparison ? await histDeploymentCommit() : null },
+
     });
     const stamp = file.generated_at.slice(0, 10);
     const text = JSON.stringify(file, null, 2);
@@ -11889,6 +12166,7 @@ async function k11RestoreSessionFile(file) {
   // Validation is complete before anything is touched: a refused file leaves the
   // previous workspace exactly as it was.
   if (!result.ok) { k11RefuseSession(result); return; }
+  if (result.spatialComparison) await Promise.all([spatialGeographyReady, spatialRegistryReady]);
   k11.suppress = true;
   try {
     if (typeof setCompareScope === "function" && result.state.mode === "COMPARE") setCompareScope("LENS");
@@ -11903,11 +12181,14 @@ async function k11RestoreSessionFile(file) {
   k11CommitUrlState();
   k11RenderNotice(result);
   const comparison = compareSessionReadings(result.readings, k11SessionReadings());
-  const detail = !result.readings ? k11T("session.noReadings")
+  const spatialMatches = result.spatialComparison
+    ? sameSessionSpatialComparison(result.spatialComparison, k11SpatialTranscript(k11ActiveSpatialComparison())) : true;
+  const detail = !spatialMatches ? k11T("session.spatialDiffers")
+    : !result.readings ? k11T("session.noReadings")
     : !comparison.comparable ? k11T("session.incomparable")
     : comparison.equivalent ? k11T("session.same")
     : `${k11T("session.differ")} ${comparison.differences.map((d) => `${d.side} ${d.metric}: ${d.stored ? (d.stored.value ?? d.stored.status) : "—"} → ${d.current ? (d.current.value ?? d.current.status) : "—"}`).join("; ")}.`;
-  k11SessionStatus(comparison.comparable && !comparison.equivalent ? "error" : "ok", `${k11T("session.restored")} ${detail}`);
+  k11SessionStatus(!spatialMatches || (comparison.comparable && !comparison.equivalent) ? "error" : "ok", `${k11T("session.restored")} ${detail}`);
 }
 
 // --------------------------------------------------------------- UI wiring

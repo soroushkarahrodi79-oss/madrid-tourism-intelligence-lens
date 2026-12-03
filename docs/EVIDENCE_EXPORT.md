@@ -209,6 +209,30 @@ the licence aggregate scope, the K7 edition-change states and the shared-origin
 dynamics; a per-mode test additionally asserts that every displayed evidence
 surface is disclosed in `evidence_surfaces`.
 
+### 2.0.1 Polygon and mixed Lens comparisons
+
+Use **Save session** in the evidence drawer for Compare readings that contain a
+polygon. The version-1 session keeps the exact rings and circles supported by
+#197, plus an optional `spatial_comparison` transcript. It records full-precision
+areas, the area of use for each denominator, original counts, eligible rates and
+B−A differences, null states with reasons, sampling dates and counts, the stay
+filter, overlap warning, methodology and source identities. When the deployment
+reports a commit, it is included alongside the application asset version.
+Only analytical values and provenance travel. The transcript carries no
+upstream point records.
+
+`geometry_fingerprint` binds the transcript to the saved A/B geometry and the
+checksum detects accidental edits to the reading. On restore, Lens recomputes
+the current comparison and checks it against the saved document. Identical
+geometry can produce a different reading if sources, availability or methodology
+changed. The checksums provide integrity checks, without verifying authorship.
+Existing links and version-1 sessions without the extra transcript still restore
+through the same contract. Links carry interface state and rounded polygon
+vertices. Use the session for exact geometry or when the link is too large.
+
+See [Spatial Comparison V2](SPATIAL_COMPARISON_V2.md) for admission rules and the
+proof fixture.
+
 ### 2.1 `reading.json`
 
 A machine-readable transcript of the displayed reading. Each value is
