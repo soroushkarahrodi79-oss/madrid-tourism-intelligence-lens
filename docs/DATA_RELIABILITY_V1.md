@@ -220,3 +220,100 @@ cobertura municipal, según su contrato.
 la fuente `stay` sigue no disponible y la actualización automática necesita
 revisión humana antes de estar lista. Data Reliability V1 no queda en GO de
 operación hasta resolver esas dependencias.
+
+## Remediación técnica — ejecución del 4-dic-2026
+
+**Estado: `REFRESH_PARTIALLY_READY`.** Se reejecutaron los tres IDs con el
+orquestador y sus builders. Las candidaturas siguientes se han preparado en una
+rama funcional independiente de este PR documental. No se modificaron umbrales
+estructurales ni techos de interpretación. Los nuevos valores fijados son
+referencias observadas que requieren aprobación del propietario.
+
+| Fuente | Causa y valores | Corrección preparada | Evidencia y pruebas | Decisión |
+|---|---|---|---|---|
+| `hotel_demand` | El pin `reference_date` 2026-08 contradijo la serie publicada hasta 2026-10. | Artefacto 104→106 meses; pin 2026-08→2026-10. Sin cambios en los 104 meses compartidos. | Mismo municipio 28079, operación INE 238 y series fijadas. Septiembre y octubre son provisionales. El calendario INE lista octubre el 23-nov y la nota oficial confirma esa publicación. | Apto para generar candidatos automáticos; propietario debe aprobar el pin y el artefacto. |
+| `vut_licences` | Los pins `expected_source_totals.licences` 1.025→1.031 y `units` 1.483→1.490. El XLSX pasa de Last-Modified 7-sep a 4-nov; el extracto llega hasta concesiones de 20-oct. | Actualizados artefacto, sidecar y ambos pins. Se conservan 131 barrios y 106 con licencias. | 15 barrios cambiaron; los recuentos por año también revisan datos anteriores (2022: 133→132; 2023: 371→370). No se conservó el XLSX previo, así que los cambios no se pueden clasificar expediente por expediente. 30 pruebas Python y pruebas de despliegue/clientes cubren reconciliación y procedencia. | Apto para generar candidatos automáticos; revisión humana de aumentos, reducciones y pins. Referencia/publicación siguen indeterminadas. |
+| `urban_licences` | El builder paró con SHA del registro `0f1009e3cfab7f3d` frente a `94f58ac60a335ac1` fijado por el crosswalk. Era una edición del CSV distinta, no un 403 demostrado ni un cambio de esquema. | Reconstruido el crosswalk oficial antes del builder. CSV: 11.498→11.823 filas (+325 netas), 21 columnas sin cambio; 11.478 identidades NDP/fecha se mantienen, 20 dejan de aparecer y 345 aparecen. Crosswalk: 11.265→11.581 resueltas; 242 quedan fuera del mapa. Actualizados artefactos, fingerprints y baselines observados. | `RESOLUCION=Conceder` en todas las filas; cero `TIPO` nuevos sin clasificar. Cobertura espacial 97,97%→97,95%; histórico 86→98. Familias separadas 6.104/5.528/191; los umbrales 0,90, 9.000 y 20 no cambian. API y CSV oficiales dieron 200 en comprobaciones posteriores al 403 transitorio. | Candidatura válida con crosswalk exacto. Los cambios de edición requieren regenerar y revisar el crosswalk manualmente antes de aceptar el artefacto. No se ha probado bloqueo de runners GitHub. |
+| `stay` (alojamientos) | El catálogo `300032-0-turismo-alojamientos` sigue enlazando una ruta antigua. Esa ruta devuelve HTTP 200 tras redirigir a la portada HTML de Madrid City Tourism; la misma ruta bajo el dominio nuevo devuelve 404. | Se conserva `status.stay.ok=false` y la abstención. No se activó fallback ni se buscó otra ruta. | Catálogo municipal 200; XML antiguo termina en `https://www.madridcitytourism.com/`, `text/html`, raíz HTML y cero nodos de latitud; ruta nueva 404. El enlace PDF estructural de la documentación devuelve 200 `application/pdf`. | Sigue manual/no disponible hasta recibir del organismo la URL XML oficial. Correo preparado abajo, no enviado. |
+
+### Reconciliación, fallos y reversibilidad
+
+El dry-run integral final con `--only
+hotel_demand,vut_licences,urban_licences` terminó los tres builders: **0 fallos,
+0 pins contradichos, 3 fuentes sin cambios respecto a las candidaturas
+comprometidas**. El comparador del orquestador ignoraba `generated_at` del
+artefacto, pero no la huella del sidecar que incluye ese reloj, y marcaba cada
+ejecución urbanística como cambio. Se corrigió para ignorar solo esa huella
+derivada en la comparación de refresco; el validador de despliegue sigue
+recalculando la huella íntegra. La descarga urbanística devolvió 403 en una
+ejecución local después de varias descargas; una consulta posterior de
+`package_show`, `HEAD` y `GET` al CSV oficial devolvió 200, con CSV de 3.004.516
+bytes y SHA-256 `94f58ac60a335ac14ea80393faf714e6a53a52dea7133ba342f1027ded2fb108`.
+No se atribuye el evento a un runner de GitHub.
+
+El validador global del dry-run no quedó verde: `info` produjo 1 punto frente a
+su mínimo 4, una guardia independiente de estas tres fuentes. Se conserva el
+mínimo. `stay` declaró su ausencia permitida; la capa peatonal optativa quedó
+no disponible por un 403 del DataStore en ese prebuild y no bloqueó. El dry-run
+restauró las fuentes después de comparar; los artefactos funcionales preparados
+son reversibles con un revert del PR sin tocar otras fuentes.
+
+Las pruebas dirigidas terminaron con 251/251 casos Node y 30/30 casos Python.
+Esto no sustituye al dry-run, cuyo estado de fuentes fue satisfactorio, ni al
+validador integral, que sigue bloqueado por `info`.
+
+### Propuesta de frescura por fuente — para revisión humana
+
+No se propone un estado transversal nuevo. La automatización puede producir una
+señal de revisión específica por contrato:
+
+- **INE:** referencia = último mes observado; publicación = fecha confirmada en
+  el calendario/nota oficial (para octubre: 23-nov-2026); recuperación = reloj
+  del builder (4-dic); disponibilidad = la serie JSON responde y pasa esquema.
+  Comparar con el próximo día publicado del calendario INE y señalar retraso
+  solo si sigue faltando el periodo publicado al vencer el plazo oficial más
+  siete días. La edición presente estaba dentro de calendario; noviembre se
+  publica el 22-dic según calendario 2026. Meses del año corriente mantienen
+  estado provisional.
+- **VUT:** referencia y publicación indeterminadas; recuperación = 4-dic;
+  disponibilidad = XLSX y SHP descargables y builder válido; Last-Modified
+  (4-nov) y grant-date hasta 20-oct son estados del recurso y de los registros.
+  Por la cadencia bimestral declarada, proponer aviso de revisión si no cambia
+  el recurso durante dos ciclos (cuatro meses), sin convertirlo en fecha de
+  referencia ni en etiqueta de frescura del dato.
+- **Licencias urbanísticas:** referencia y publicación indeterminadas;
+  recuperación = 4-dic; disponibilidad = API/CSV y crosswalk exactos validados;
+  cobertura del catálogo hasta 31-oct y Last-Modified 3-nov son evidencia del
+  recurso, no fecha estadística. Por la cadencia mensual declarada, proponer
+  revisión si el recurso no cambia durante dos ciclos (60 días). Mantener
+  `source_period` nulo.
+
+### Solicitud preparada, no enviada
+
+**Asunto:** Ubicación vigente del catálogo XML oficial de alojamientos de
+Madrid — conjunto 300032-0-turismo-alojamientos
+
+Buenos días:
+
+Estamos actualizando una integración del conjunto municipal
+`300032-0-turismo-alojamientos`. El enlace XML publicado
+(`https://www.esmadrid.com/opendata/alojamientos_v1_es.xml`) responde HTTP 200,
+pero redirige a `https://www.madridcitytourism.com/` y entrega HTML
+(`text/html`, raíz `html`, sin nodos de latitud); la misma ruta en el dominio
+nuevo devuelve HTTP 404. ¿Podrían indicarnos la URL vigente del catálogo XML
+oficial y, si procede, actualizar el recurso en datos.madrid.es? No hemos
+reemplazado el feed ni inferido equivalencia con otra fuente.
+
+Gracias,
+
+### Referencias oficiales comprobadas
+
+- [Calendario de disponibilidad del INE 2026](https://www.ine.es/dynt3/Calendario/es/calenHTML.htm?q=2026) y [nota EOH de octubre de 2026](https://www.ine.es/dyngs/Prensa/CTH1026.htm): HTTP 200.
+- [Catálogo municipal VUT 300694](https://datos.madrid.es/dataset/300694-0-viviendas-turisticas-geoportal): HTTP 200.
+- [Catálogo municipal de licencias 640505](https://datos.madrid.es/dataset/640505-0-licencias-urbanisticas-otorgadas) y [PDF de estructura](https://datos.madrid.es/id/dataset/640505-0-licencias-urbanisticas-otorgadas/resource/640505-2-licencias-urbanisticas-otorgadas/download/640505-2-licencias-urbanisticas-otorgadas.pdf): HTTP 200; PDF `application/pdf`.
+- [Catálogo de alojamientos 300032](https://datos.madrid.es/dataset/300032-0-turismo-alojamientos): HTTP 200; el enlace XML está activo como enlace, pero entrega la portada HTML descrita arriba.
+
+El cron sigue deshabilitado. No se fusionó PR, no hubo despliegue ni cambio de
+licencia; Urban What-If no se activó. La aprobación pendiente es del propietario
+para los nuevos pins y baselines documentales, y para el dry-run funcional que
+no debe superar el fallo independiente de `info` sin revisión de esa fuente.
