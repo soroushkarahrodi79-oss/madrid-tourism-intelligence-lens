@@ -109,6 +109,10 @@ const REFRESHABLE = [
       "refresh, so the locations are as fresh as that crosswalk and no fresher.",
     pythonDeps: [],
     retrievedAtField: "generated_at",
+    // The sidecar hashes the whole artifact, including its generated_at clock.
+    // Compare the artifact itself after clock stripping and avoid treating the
+    // derived sidecar hash as a second content change.
+    ignoreDerivedArtifactFingerprint: true,
     pins: [],
   },
 ];
@@ -138,6 +142,14 @@ function stripClocks(value) {
   return value;
 }
 
+export function stripDerivedArtifactFingerprint(value) {
+  const comparable = stripClocks(value);
+  if (comparable?.fingerprint?.scope === "canonical JSON of the artifact object") {
+    delete comparable.fingerprint.value;
+  }
+  return comparable;
+}
+
 function readJsonOrNull(absolute) {
   try {
     return JSON.parse(fs.readFileSync(absolute, "utf8"));
@@ -146,10 +158,13 @@ function readJsonOrNull(absolute) {
   }
 }
 
-function comparableOf(absolute) {
+function comparableOf(absolute, ignoreDerivedArtifactFingerprint = false) {
   const parsed = readJsonOrNull(absolute);
   if (parsed === null) return null;
-  return JSON.stringify(stripClocks(parsed));
+  const comparable = ignoreDerivedArtifactFingerprint
+    ? stripDerivedArtifactFingerprint(parsed)
+    : stripClocks(parsed);
+  return JSON.stringify(comparable);
 }
 
 function getByPath(object, dotted) {
@@ -305,7 +320,7 @@ function main(argv) {
       bytes: fs.existsSync(file) ? fs.readFileSync(file) : null,
     }));
     const beforeArtifact = comparableOf(artifactAbs);
-    const beforeMeta = comparableOf(metaAbs);
+    const beforeMeta = comparableOf(metaAbs, entry.ignoreDerivedArtifactFingerprint);
 
     console.log(`[refresh] ${entry.id}: running ${entry.builder}`);
     const run = runBuilder(entry, outDir);
@@ -342,7 +357,7 @@ function main(argv) {
     }
 
     const afterArtifact = comparableOf(artifactAbs);
-    const afterMeta = comparableOf(metaAbs);
+    const afterMeta = comparableOf(metaAbs, entry.ignoreDerivedArtifactFingerprint);
     const dataChanged = afterArtifact !== beforeArtifact || afterMeta !== beforeMeta;
 
     if (!dataChanged) {

@@ -10,19 +10,19 @@
     "resources": {
       "xlsx": {
         "url": "https://geoportal.madrid.es/fsdescargas/IDEAM_WBGEOPORTAL/VIVIENDA/VIVIENDAS_TURISTICAS/VIVIENDAS_USO_TURISTICO.xlsx",
-        "last_modified": "Mon, 07 Sep 2026 10:11:03 GMT",
-        "etag": "\"1979c-65ae1d5e8aabc\"",
-        "content_length": "104348",
-        "sha256": "96b1d2349ce282d3752a62186020aed1163ddd1b81a55f5ed5dd0bea03ed9045",
-        "bytes": 104348
+        "last_modified": "Wed, 04 Nov 2026 12:16:27 GMT",
+        "etag": "\"194d2-65f72594464a4:dtagent10349261020121938faNE\"",
+        "content_length": "103634",
+        "sha256": "bfc3b0178f2a2426f5182c5bef70871eabf92c4be05f3998e92153a86f508531",
+        "bytes": 103634
       },
       "shp_zip": {
         "url": "https://geoportal.madrid.es/fsdescargas/IDEAM_WBGEOPORTAL/VIVIENDA/VIVIENDAS_TURISTICAS/VIVIENDAS_USO_TURISTICO.zip",
-        "last_modified": "Mon, 07 Sep 2026 10:09:10 GMT",
-        "etag": "\"11c68-65ae1cf347741\"",
-        "content_length": "72808",
-        "sha256": "7463ab7af3169ef0e0f5a4689e4a19d3ebd3220378ca071c899b164f4dbc2a41",
-        "bytes": 72808
+        "last_modified": "Wed, 04 Nov 2026 12:12:52 GMT",
+        "etag": "\"11d02-65f724c5e9e09\"",
+        "content_length": "72962",
+        "sha256": "80b6a1b22fd4a448ee40517367c184266780509bdab16bd5ca9330b1e5a4dead",
+        "bytes": 72962
       }
     },
     "license": "CC BY 4.0",
@@ -61,11 +61,23 @@
     "method": "Source PointZ geometry in EPSG:25830, reprojected to EPSG:4326, resolved by polygon containment against the canonical geography.",
     "resource_join": "XLSX and SHP are joined by EXPEDIENTE, never by row order: the resources are published in different orders.",
     "source_district_label": "The source DISTRITO column is free text (25 spellings for 21 districts) and is never used as a join key; disagreements with the geometry-derived district are reported, not overwritten.",
-    "resolved_to_barrio": 1025,
-    "records_total": 1025,
+    "resolved_to_barrio": 1031,
+    "records_total": 1031,
     "missing_geometry": [],
     "outside_municipality": [],
     "district_label_disagreements": [
+      {
+        "expediente": "350/2026/30293",
+        "source_district_label": "Distrito de San Blas - Canillejas",
+        "geometry_district_id": "13",
+        "geometry_district_name": "Puente de Vallecas"
+      },
+      {
+        "expediente": "350/2026/30305",
+        "source_district_label": "Distrito de Centro",
+        "geometry_district_id": "13",
+        "geometry_district_name": "Puente de Vallecas"
+      },
       {
         "expediente": "500/2020/00137",
         "source_district_label": "Distrito de Centro",
@@ -83,26 +95,26 @@
   "source_period": {
     "reference_date_published_by_source": false,
     "effective_date_published_by_source": false,
-    "xlsx_http_last_modified": "Mon, 07 Sep 2026 10:11:03 GMT",
+    "xlsx_http_last_modified": "Wed, 04 Nov 2026 12:16:27 GMT",
     "grant_date_span": {
-      "records_with_grant_date": 1025,
+      "records_with_grant_date": 1031,
       "earliest_grant_date": "2019-03-06",
-      "latest_grant_date": "2026-09-02",
+      "latest_grant_date": "2026-10-20",
       "by_year": {
         "2019": 4,
         "2020": 56,
         "2021": 80,
-        "2022": 133,
-        "2023": 371,
+        "2022": 132,
+        "2023": 370,
         "2024": 180,
         "2025": 145,
-        "2026": 56
+        "2026": 64
       }
     },
     "semantics": "The source declares no reference or effective date. What can be stated honestly is (a) the HTTP Last-Modified header observed on the resource file, which describes the file served and is not a publisher-declared publication or reference date, and (b) the span of per-record licence grant dates present in the current extract. Portal metadata dates, the HTTP header, the per-record grant dates and this builder's retrieved_at clock are four different things and are never collapsed into one."
   },
   "denominator_note": "This artifact carries no population, no ratio and no rate. The Padron denominator has its own reference date (1 January 2026) which differs from this source's state; any future indicator must show both periods rather than imply they coincide.",
-  "retrieved_at": "2026-09-30T10:13:04Z",
+  "retrieved_at": "2026-12-04T21:01:29Z",
   "builder": "scripts/build_vut_licence_numerator.py",
   "interpretation_ceiling": "A count of granted urban-planning activity licences, and of the tourist-dwelling units those licences contain, for the city of Madrid. It is NOT all accommodation, NOT all tourist dwellings in operation, NOT beds, rooms or places, NOT a measure of tourism pressure, overtourism, saturation, carrying capacity, tourism intensity, resident displacement, neighbourhood burden, impact or attractiveness, and NOT a ratio of any kind. Counts belong to the whole official barrio and must never be spatially distributed into a circular Lens."
 }

@@ -538,10 +538,10 @@
       "scope": "OFFICIAL_BARRIO",
       "reference_date": null,
       "published_at": null,
-      "retrieved_at": "2026-09-30T10:13:04Z",
+      "retrieved_at": "2026-12-04T21:01:29Z",
       "update_frequency": "BIMONTHLY",
       "source_state": "NOT_DECLARED_BY_PUBLISHER",
-      "freshness_evidence": "The source declares no reference or effective date (meta source_period.reference_date_published_by_source:false and effective_date_published_by_source:false), so reference_date and published_at are explicit nulls — the methodological precedent that 'no reference date' is not 'the latest date we found'. The HTTP Last-Modified header on the resource file is a file-server state, not a publisher publication date, and is never used as published_at. The per-record licence grant-date span is a property of the records, not of the publication, and is not a reference_date. retrieved_at is the meta retrieved_at. update_frequency BIMONTHLY is the publisher-declared cadence (meta source block). No definitive/provisional status is published. scope OFFICIAL_BARRIO: counts belong to the whole official barrio.",
+      "freshness_evidence": "reference_date and published_at remain null: the publisher declares neither. The dataset catalogue declares BIMONTHLY updates. The XLSX HTTP Last-Modified (4 November 2026) and retrieved_at (2026-12-04) are resource-state and retrieval evidence, not publication/reference dates. The extract grant-date span is 2019-03-06..2026-10-20 and is a property of the records. No definitive/provisional status is published. Scope OFFICIAL_BARRIO.",
       "display_name": "Licensed tourist-dwelling units (VUT activity licences)",
       "authority": "Ayuntamiento de Madrid - Agencia de Actividades, Subdireccion General de Actividades Economicas, Servicio de Licencias y Consultas",
       "dataset_url": "https://datos.madrid.es/dataset/300694-0-viviendas-turisticas-geoportal",
@@ -559,7 +559,7 @@
       "geography_dependency": "geography/madrid_admin.geojson",
       "denominator_dependency": "population/madrid_population.json",
       "source_period_exposed_by_source": false,
-      "source_period_semantics": "The source declares NO reference date and NO effective date, so this layer has no source period: source_period is null and source_period_known is false. Four different dates exist around this artifact and are never collapsed into one. (1) The HTTP Last-Modified header observed on the resource file when the builder fetched it (Mon, 07 Sep 2026 10:11:03 GMT), recorded in the artifact under source_state.xlsx_http_last_modified. It describes the state of the FILE SERVED and is NOT a publisher-declared publication, effective or reference date; it must never be presented as one, and the interface says 'source file state', never 'reference'. (2) The span of per-record licence grant dates present in the extract (2019-03-06 to 2026-09-02), which is a property of the records, not of the publication. (3) The portal catalogue's own metadata date. (4) The builder's retrieved_at clock. The residential denominator's reference date (1 January 2026) belongs to a DIFFERENT source with different temporal semantics and the two are never shown as one shared period.",
+      "source_period_semantics": "The source declares NO reference date and NO effective date, so source_period remains null and source_period_known false. The resource file HTTP Last-Modified (4 November 2026) describes the served XLSX, not publication or reference. The extract contains 1,031 licence records with grant dates from 2019-03-06 through 2026-10-20; this span describes records, not an edition date. The builder retrieval clock is 2026-12-04. The resident denominator's reference date (1 January 2026) belongs to a different source with different temporal semantics and the two are never shown as one shared period.",
       "level_field": "geography_level",
       "id_field": "official_id",
       "hierarchy_field": "parent_id",
@@ -575,8 +575,8 @@
         "note": "Every canonical barrio must carry exactly one pair of counts for this source snapshot; district and municipality totals are derived from the barrios. A change to these counts is a change to the canonical join universe and must not reach a deployment unnoticed."
       },
       "expected_source_totals": {
-        "licences": 1025,
-        "units": 1483,
+        "licences": 1031,
+        "units": 1490,
         "note": "The totals of THIS COMMITTED SNAPSHOT, pinned so an accidental or partial regeneration is a visible diff rather than a silent one. They are not eternal source truths: the upstream dataset is updated bimonthly, and a deliberate refresh re-runs scripts/build_vut_licence_numerator.py and updates these numbers in the same reviewed pull request as the artifact. The builder derives them from the source and never reads them from here."
       },
       "provenance_values": {
@@ -697,12 +697,12 @@
     {
       "id": "hotel_demand",
       "scope": "MUNICIPALITY",
-      "reference_date": "2026-08",
+      "reference_date": "2026-10",
       "published_at": null,
-      "retrieved_at": "2026-09-30T14:04:49Z",
+      "retrieved_at": "2026-12-04T21:01:29Z",
       "update_frequency": "MONTHLY",
       "source_state": "PROVISIONAL",
-      "freshness_evidence": "reference_date is the latest observation month in the committed series, 2026-08 (ISO month; month precision preserved, never promoted to a day). source_state PROVISIONAL: INE publishes this reference month provisionally (FK_TipoDato; months of the current statistical year are provisional and revised later). update_frequency MONTHLY is INE's monthly EOH operation cadence. published_at is null: INE's publication calendar ('around day 23 of the following month') is a calendar, not a declared edition date, and is never inferred into published_at. retrieved_at is destination/madrid_hotel_demand.meta.json retrieved_at. scope MUNICIPALITY: the figure describes the whole municipality (28079) and never a district, barrio or Lens circle.",
+      "freshness_evidence": "reference_date is the latest observation month in the committed series, 2026-10 (ISO month; month precision preserved). source_state PROVISIONAL: INE marks current-year EOH observations provisional and revises them later. The official 2026 calendar lists the October 2026 release on 23 November 2026; the official release confirms publication that day. published_at stays null because the Tempus3 series endpoint does not expose an edition publication timestamp; this calendar/release evidence is recorded separately and is not inferred as API metadata. update_frequency MONTHLY. retrieved_at is the builder retrieval time. Scope MUNICIPALITY (28079), never a district, barrio or Lens circle.",
       "display_name": "Hotel demand by month (Destination Context)",
       "authority": "Instituto Nacional de Estadistica (INE) - Encuesta de Ocupacion Hotelera",
       "dataset_url": "https://www.ine.es/dynt3/metadatos/es/RespuestaDatos.html?oe=30235",
@@ -732,12 +732,12 @@
         "travellers_residents_abroad": "EOT2744",
         "note": "Series are selected by CODE and each one's own FK_Operacion is verified to be 238 before use. They are NEVER selected by name: statistical operation 239 (Encuesta de Ocupacion en Apartamentos Turisticos) publishes series with IDENTICAL names through the same tourist-point dimension. EOT2743 (operation 238, hotels) and EOT9411 (operation 239, tourist apartments) are both named 'Nacional. Viajeros. Madrid. Residentes en Espana.' and reported 320,715 and 21,334 for their latest published month. Operation 180 (Indicadores de Rentabilidad del Sector Hotelero) supplies ADR and RevPAR through the same dimension and is likewise excluded."
       },
-      "totals_are_published_not_derived": "The travellers and overnight-stays totals are read from source-published series and are NEVER computed by adding the two residence components. The published total and that sum disagree by +/-1 in 32 of 105 traveller periods and 26 of 105 overnight-stay periods, because the publisher rounds each estimate independently, so summing would publish a number the source does not publish. The composition block is the one place the two components are added, because a displayed share must total 100 per cent, and that denominator is documented as the sum of the components rather than the published total.",
+      "totals_are_published_not_derived": "The travellers and overnight-stays totals are read from source-published series and are NEVER computed by adding residence components. The published totals remain source values; the composition block is the one place traveller components are added, because a displayed share must total 100 per cent, and that denominator is documented as the sum of those components rather than the published total.",
       "expected_counts": {
         "months_minimum": 90,
-        "baseline_months": 104,
-        "calibrated_on": "2026-09-30",
-        "note": "ENGINEERING guardrail against an ingestion collapse, not an analytical threshold. The committed series runs 2018-01 to 2026-08. It grows by one month per publication, so a floor well below the observed length passes legitimate growth and fails a truncated download."
+        "baseline_months": 106,
+        "calibrated_on": "2026-12-04",
+        "note": "ENGINEERING guardrail against an ingestion collapse, not an analytical threshold. The committed series runs 2018-01 to 2026-10. It grows with monthly publication, so a floor well below the observed length passes legitimate growth and fails a truncated download."
       },
       "zero_is_a_real_zero": true,
       "zero_semantics": "Scoped to this published series. The source published an explicit 0 for 2020-04, when hotels were closed under the COVID-19 state of alarm, and that zero is a real published observation rather than missing data. It is kept distinct from 2020-05 and 2020-06, which the source published as NULL with the note 'Dato no disponible por cierre debido a crisis COVID19'. A null is never rendered as a zero, never interpolated and never averaged over, and a failure to load or validate this artifact must never be degraded into a zero: the interface abstains instead.",
@@ -1063,7 +1063,7 @@
       "scope": "ADDRESS_POINT",
       "reference_date": null,
       "published_at": null,
-      "retrieved_at": "2026-10-06T21:14:10Z",
+      "retrieved_at": "2026-12-04T21:00:09Z",
       "update_frequency": "WEEKLY",
       "source_state": "NOT_DECLARED_BY_PUBLISHER",
       "freshness_evidence": "retrieved_at is the crosswalk's generated_at (callejero/madrid_ndp_crosswalk.meta.json). The bulk Callejero Oficial publishes NO reference_date and NO published_at, so both are explicit nulls: the dated filename, the HTTP Last-Modified header, the weekly cadence and the retrieval clock are observed resource state only (recorded under sources.*.observed_resource_state) and none is promoted into a source reference date. update_frequency WEEKLY is the callejero bulk cadence. No definitive/provisional status is published. scope ADDRESS_POINT: each resolved record locates one official address point.",
@@ -1089,12 +1089,12 @@
         "min_historical_recovered": 20,
         "min_resolved_rows": 9000,
         "baseline": {
-          "row_match_rate": 0.979736,
-          "resolved_rows": 11265,
-          "historical_only_recovered_rows": 86,
-          "calibrated_on": "2026-10-06"
+          "row_match_rate": 0.979531,
+          "resolved_rows": 11581,
+          "historical_only_recovered_rows": 98,
+          "calibrated_on": "2026-12-04"
         },
-        "rationale": "Ingestion-collapse guardrails, not analytical thresholds. The match-rate floor (0.90) sits ~8 points below the pinned Gate M row rate (0.9797) and below the lowest observed per-year rate (0.9733), so a legitimate small source update passes while a gross collapse (callejero truncated or unreachable) fails. The historical-recovery floor (20, baseline 86) is a SEPARATE guard: it catches a regression where the builder silently stops using the historical callejero and the ~86 recovered rows fall toward zero. Changing a floor is a visible diff justified in its pull request."
+        "rationale": "Ingestion-collapse guardrails, not analytical thresholds. The match-rate floor (0.90) sits ~8 points below the pinned row rate (0.9795) and below the lowest observed per-year rate (0.9733), so a legitimate small source update passes while a gross collapse (callejero truncated or unreachable) fails. The historical-recovery floor (20, baseline 98) is a SEPARATE guard: it catches a regression where the builder silently stops using the historical callejero and historical-only resolutions fall toward zero. Changing a floor is a visible diff justified in its pull request."
       },
       "interpretation_ceiling": "An administrative ADDRESS_POINT crosswalk resolving the granted-licence NDP set to an official callejero location. A resolved coordinate is where the official callejero places an address; it is NOT evidence that any work occurred there. Resolution may be CURRENT (the callejero's own official barrio code) or HISTORICAL (a dated historical version selected by the licence grant date, with a POLYGON-DERIVED barrio from the official historical coordinate); the two barrio provenances are kept distinct and never presented as identical. Unresolved rows are withheld and reported, never geocoded externally or approximated. It is a reference crosswalk, never a count of anything."
     },
@@ -1103,10 +1103,10 @@
       "scope": "ADDRESS_POINT",
       "reference_date": null,
       "published_at": null,
-      "retrieved_at": "2026-10-06T21:18:08Z",
+      "retrieved_at": "2026-12-04T21:00:59Z",
       "update_frequency": "MONTHLY",
       "source_state": "NOT_DECLARED_BY_PUBLISHER",
-      "freshness_evidence": "retrieved_at is the artifact generated_at (planning/madrid_urban_licences.meta.json). The granted-licence register publishes NO reference_date and NO published_at, so both are explicit nulls: the monthly cadence, the HTTP Last-Modified header and the retrieval clock are observed resource state only and none is promoted into a source reference date. The per-record grant-date span (date_extent) is a property of the records, not a publication date. update_frequency MONTHLY is the publisher-declared cadence. No definitive/provisional status is published. scope ADDRESS_POINT: counts are records spatially included in a Lens circle, never a barrio-level figure.",
+      "freshness_evidence": "retrieved_at is the artifact generated_at. The register declares no reference_date or published_at, so both remain null. The catalogue declares MONTHLY updates; catalogue/resource modification on 3 November 2026 and retrieval time are observed resource state and retrieval, not reference/publication dates. Grant-date extent (2023-01-13..2026-10-30) describes records only. No definitive/provisional status is published. Scope ADDRESS_POINT.",
       "display_name": "Granted urban licences",
       "authority": "Ayuntamiento de Madrid - Agencia de Actividades / Direccion General de Control de la Edificacion",
       "dataset_url": "https://datos.madrid.es/dataset/640505-0-licencias-urbanisticas-otorgadas",
@@ -1124,7 +1124,7 @@
       "expected_spatial_scope": "madrid_city_area",
       "crosswalk_dependency": "callejero/madrid_ndp_crosswalk.json",
       "source_period_exposed_by_source": false,
-      "source_period_semantics": "The register declares no reference or effective date, so this layer has no source period: source_period stays null. The grant-date extent (2023-01-13..2026-09-30 at calibration) is a property of the records and bounds the user date window; it is never a publication date. The crosswalk's callejero resources keep their own freshness and are never collapsed into this layer's date.",
+      "source_period_semantics": "The register declares no reference or effective date, so source_period remains null. The grant-date extent (2023-01-13..2026-10-30) is a property of records, never a publication date. The catalogue/resource state is dated 3 November 2026 and retrieved_at is 2026-12-04. The callejero crosswalk has separate source files, dates and provenance.",
       "integrity_guardrail": {
         "min_row_match_rate": 0.9,
         "min_resolved_rows": 9000,
@@ -1135,13 +1135,13 @@
           "TEMPORARY_ACTIVITY_FAMILY": 50
         },
         "baseline": {
-          "resolved_rows": 11265,
+          "resolved_rows": 11581,
           "family_counts": {
-            "BUILDING_URBANISTIC_LICENCE_FAMILY": 5938,
-            "ACTIVITY_LICENCE_FAMILY": 5385,
-            "TEMPORARY_ACTIVITY_FAMILY": 175
+            "BUILDING_URBANISTIC_LICENCE_FAMILY": 6104,
+            "ACTIVITY_LICENCE_FAMILY": 5528,
+            "TEMPORARY_ACTIVITY_FAMILY": 191
           },
-          "calibrated_on": "2026-10-06"
+          "calibrated_on": "2026-12-04"
         },
         "rationale": "Ingestion-collapse guardrails, not analytical thresholds. Each family floor sits well below its pinned Gate M count so churn passes and a family vanishing fails; the resolved-rows and match-rate floors catch a join collapse; the historical-recovery floor catches the historical route silently disappearing."
       },

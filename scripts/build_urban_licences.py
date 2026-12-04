@@ -109,20 +109,20 @@ TIPO_FAMILIES = {
 
 # ------------------------------------------------------------- pinned Gate M baseline
 BASELINE = {
-    "licence_rows": 11498,
-    "resolved_rows": 11265,
-    "unresolved_rows": 233,
-    "current_only_resolved_rows": 11179,
-    "historical_only_recovered_rows": 86,
+    "licence_rows": 11823,
+    "resolved_rows": 11581,
+    "unresolved_rows": 242,
+    "current_only_resolved_rows": 11483,
+    "historical_only_recovered_rows": 98,
     "family_counts": {
-        "BUILDING_URBANISTIC_LICENCE_FAMILY": 5938,
-        "ACTIVITY_LICENCE_FAMILY": 5385,
-        "TEMPORARY_ACTIVITY_FAMILY": 175,
+        "BUILDING_URBANISTIC_LICENCE_FAMILY": 6104,
+        "ACTIVITY_LICENCE_FAMILY": 5528,
+        "TEMPORARY_ACTIVITY_FAMILY": 191,
     },
     "unclassified_tipo_rows": 0,
-    "nivel_proteccion_absence_states": {"EMPTY": 2507, "Sin Catalogar": 5340, "Sin protección": 1040},
-    "norma_zonal_missing": 2505,
-    "calibrated_on": "2026-10-06",
+    "nivel_proteccion_absence_states": {"EMPTY": 2593, "Sin Catalogar": 5432, "Sin protección": 1119},
+    "norma_zonal_missing": 2587,
+    "calibrated_on": "2026-12-04",
 }
 MIN_RESOLVED_ROWS = 9000
 

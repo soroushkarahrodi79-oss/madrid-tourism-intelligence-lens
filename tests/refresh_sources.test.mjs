@@ -21,6 +21,7 @@ import test from "node:test";
 import {
   REFRESHABLE,
   stripClocks,
+  stripDerivedArtifactFingerprint,
   observeHotelDemandReferenceDate,
   replaceRetrievedAt,
 } from "../scripts/refresh_sources.mjs";
@@ -63,6 +64,22 @@ test("clock stripping reaches nested objects and arrays, not just the top level"
     editions: [{ generated_at: "2026-09-30T14:04:49Z", rows: 12 }],
   });
   assert.deepEqual(stripped, { source: { authority: "INE" }, editions: [{ rows: 12 }] });
+});
+
+test("urban licence refresh ignores only its clock-derived sidecar fingerprint", () => {
+  const before = {
+    fingerprint: { algorithm: "sha256", scope: "canonical JSON of the artifact object", value: "old" },
+    coverage: { resolved_rows: 11581 },
+  };
+  const after = {
+    fingerprint: { algorithm: "sha256", scope: "canonical JSON of the artifact object", value: "new" },
+    coverage: { resolved_rows: 11581 },
+  };
+  assert.equal(REFRESHABLE.find((entry) => entry.id === "urban_licences").ignoreDerivedArtifactFingerprint, true);
+  assert.deepEqual(stripDerivedArtifactFingerprint(before), stripDerivedArtifactFingerprint(after));
+  assert.ok(orchestrator.includes("ignoreDerivedArtifactFingerprint"));
+  const changed = { ...after, coverage: { resolved_rows: 11580 } };
+  assert.notDeepEqual(stripDerivedArtifactFingerprint(changed), stripDerivedArtifactFingerprint(before));
 });
 
 test("the latest hotel-demand month is read from the observations, never inferred", () => {

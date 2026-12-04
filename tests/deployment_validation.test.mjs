@@ -2839,7 +2839,7 @@ test("the licensed-VUT registry entry states its ceiling and refuses the forbidd
   // The period contract, which is the delicate part: no invented reference date.
   assert.equal(vut.source_period_exposed_by_source, false);
   assert.match(vut.source_period_semantics, /declares NO reference date and NO effective date/);
-  assert.match(vut.source_period_semantics, /NOT a publisher-declared publication, effective or reference date/);
+  assert.match(vut.source_period_semantics, /not publication or reference/);
   assert.match(vut.source_period_semantics, /never shown as one shared period/);
 
   // The zero is a real zero, and a failure is never degraded into one.

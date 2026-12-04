@@ -13,9 +13,9 @@
   "source_period": {
     "granularity": "month",
     "earliest": "2018-01",
-    "latest": "2026-08",
+    "latest": "2026-10",
     "latest_status": "provisional",
-    "count": 104,
+    "count": 106,
     "semantics": "Each observation describes the calendar month named by its period. That is not the publication date and not the retrieval date, which are recorded separately in the sidecar."
   },
   "metrics": {
@@ -1093,6 +1093,26 @@
       "overnight_stays": 1708606,
       "travellers_residents_spain": 320715,
       "travellers_residents_abroad": 546734,
+      "status": "provisional"
+    },
+    {
+      "period": "2026-09",
+      "year": 2026,
+      "month": 9,
+      "travellers": 942641,
+      "overnight_stays": 1965259,
+      "travellers_residents_spain": 345154,
+      "travellers_residents_abroad": 597488,
+      "status": "provisional"
+    },
+    {
+      "period": "2026-10",
+      "year": 2026,
+      "month": 10,
+      "travellers": 955049,
+      "overnight_stays": 2005555,
+      "travellers_residents_spain": 353338,
+      "travellers_residents_abroad": 601711,
       "status": "provisional"
     }
   ]

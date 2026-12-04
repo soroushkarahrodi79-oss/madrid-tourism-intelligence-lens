@@ -301,7 +301,7 @@ test("F: a synthetic registry proves the oldest date wins and precision is prese
     spatial_scopes: registry.spatial_scopes,
     sources: registry.sources.map((source) => ({
       ...source,
-      reference_date: { hotel_demand: "2026-08", domestic_origin_context: "2026-07-15" }[source.id] ?? source.reference_date,
+      reference_date: { hotel_demand: "2026-10", domestic_origin_context: "2026-07-15" }[source.id] ?? source.reference_date,
     })),
   };
   assert.equal(rail("CITY", {}, synthetic).freshness.referenceDate, "2026-07-15");

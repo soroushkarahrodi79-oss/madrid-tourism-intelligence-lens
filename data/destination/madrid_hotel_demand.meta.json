@@ -105,7 +105,7 @@
     "tourist_apartment_series": "operation 239 (Encuesta de Ocupación en Apartamentos Turísticos) is a different survey with a different universe and must never be mixed into a hotel-demand figure"
   },
   "schema_fingerprint": "96f2968b9bf7eaf2e73774f248f6aa87c51e1b23110f2e50e37f3900878022ae",
-  "retrieved_at": "2026-09-30T14:04:49Z",
+  "retrieved_at": "2026-12-04T21:01:29Z",
   "builder": "scripts/build_destination_context.py",
   "interpretation_ceiling": "Hotel-sector demand in the municipality of Madrid, as measured by the official INE hotel occupancy survey. It is NOT total tourism demand, NOT all accommodation, NOT all visitors to Madrid, and NOT a count of unique people: a traveller is counted once per establishment stay. It excludes tourist apartments, tourist dwellings (VUT), campsites, rural accommodation, day visitors and anyone staying in unpaid or private accommodation. It is NOT tourism pressure, overtourism, saturation, carrying capacity, tourism intensity or attractiveness, and it carries no explanation of why a figure changed. It describes the WHOLE MUNICIPALITY and must never be distributed into a barrio, a district or a Lens circle."
 }

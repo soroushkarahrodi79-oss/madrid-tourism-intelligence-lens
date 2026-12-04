@@ -1,7 +1,7 @@
 {
   "contract_version": "1.0.0",
   "artifact": "madrid_urban_licences.json",
-  "generated_at": "2026-10-06T21:18:08Z",
+  "generated_at": "2026-12-04T21:09:07Z",
   "builder": "scripts/build_urban_licences.py",
   "gate": "Gate M (#70); issue #71 (K9) production increment",
   "source": {
@@ -15,26 +15,26 @@
     "declared_cadence": "MONTHLY",
     "reference_date": null,
     "published_at": null,
-    "retrieved_at": "2026-10-06T21:18:08Z",
+    "retrieved_at": "2026-12-04T21:09:07Z",
     "update_frequency": "MONTHLY",
     "source_state": "NOT_DECLARED_BY_PUBLISHER",
     "observed_resource_state": {
-      "http_last_modified": "Mon, 05 Oct 2026 10:40:14 GMT",
-      "http_etag": "\"1791196814.107552-2921075-240064466\"",
-      "http_content_length": "2921075",
-      "sha256": "0f1009e3cfab7f3d02e180d9bda07e50b5539ffdccae70b941672f1046d0a8a0",
-      "bytes": 2921075,
-      "catalogue_metadata_modified": "2026-10-05T00:00:00"
+      "http_last_modified": "Tue, 03 Nov 2026 11:50:56 GMT",
+      "http_etag": "\"1793706656.0018947-3004516-240064466\"",
+      "http_content_length": "3004516",
+      "bytes": 3004516,
+      "sha256": "94f58ac60a335ac14ea80393faf714e6a53a52dea7133ba342f1027ded2fb108",
+      "catalogue_metadata_modified": "2026-11-03T00:00:00"
     },
     "freshness_ceiling": "The publisher declares no reference_date and no published_at for the register. The monthly cadence, the HTTP Last-Modified header and the retrieval clock are observed resource state only and are never promoted into a source reference date."
   },
   "crosswalk_dependency": {
     "artifact": "data/callejero/madrid_ndp_crosswalk.json",
-    "fingerprint": "c088083df2ef44b7a13733e42c4d7241570a9768acb29f65e6306035d54e3fe9",
+    "fingerprint": "b8cf266be7d61aa08fb83db932ef09cc636e4d74e4a30af58dc2c3d6e1149fb7",
     "current_callejero_resource": "213605-4-callejero-oficial-madrid-csv",
-    "current_callejero_sha256": "28b2ca7db810e23c0d5921ea2d3f79dceab3cad2d8d3947743476068960fbb28",
+    "current_callejero_sha256": "dc063f6021f221237e4998261825b066e92590085de0592fa89ff87045b31da0",
     "historical_callejero_resource": "213605-1-callejero-oficial-madrid-csv",
-    "historical_callejero_sha256": "5e67975fdf066f76521308e702bab98620122b497133eda72526eaed80bebea5"
+    "historical_callejero_sha256": "e40132e57ace907302b39552afa9ab16d226149cab3d5e5c20c229ae1595845e"
   },
   "universe": {
     "resolucion": "Conceder (granted only)",
@@ -50,19 +50,19 @@
   },
   "families": {
     "BUILDING_URBANISTIC_LICENCE_FAMILY": {
-      "resolved": 5812,
-      "unresolved": 126,
-      "total": 5938
+      "resolved": 5974,
+      "unresolved": 130,
+      "total": 6104
     },
     "ACTIVITY_LICENCE_FAMILY": {
-      "resolved": 5293,
-      "unresolved": 92,
-      "total": 5385
+      "resolved": 5435,
+      "unresolved": 93,
+      "total": 5528
     },
     "TEMPORARY_ACTIVITY_FAMILY": {
-      "resolved": 160,
-      "unresolved": 15,
-      "total": 175
+      "resolved": 172,
+      "unresolved": 19,
+      "total": 191
     }
   },
   "tipo_taxonomy": {
@@ -79,19 +79,19 @@
     },
     "tipo_counts": {
       "Licencia básica actividad": 95,
-      "Licencia básica residencial": 195,
+      "Licencia básica residencial": 197,
       "Licencia básica urbanística residencial sujeta a Ley 3/2024": 4,
-      "Licencia de 1ª ocupación y funcionamiento": 193,
-      "Licencia de funcionamiento de actividad": 1918,
-      "Licencia urbanística de actividad": 3372,
-      "Licencia urbanística residencial": 5538,
+      "Licencia de 1ª ocupación y funcionamiento": 198,
+      "Licencia de funcionamiento de actividad": 1978,
+      "Licencia urbanística de actividad": 3455,
+      "Licencia urbanística residencial": 5697,
       "Licencia urbanística residencial sujeta a Ley 3/2024": 8,
-      "Licencias para actividades temporales": 175
+      "Licencias para actividades temporales": 191
     },
     "family_counts": {
-      "ACTIVITY_LICENCE_FAMILY": 5385,
-      "BUILDING_URBANISTIC_LICENCE_FAMILY": 5938,
-      "TEMPORARY_ACTIVITY_FAMILY": 175
+      "ACTIVITY_LICENCE_FAMILY": 5528,
+      "BUILDING_URBANISTIC_LICENCE_FAMILY": 6104,
+      "TEMPORARY_ACTIVITY_FAMILY": 191
     },
     "unclassified_tipo_rows": 0,
     "closed": true,
@@ -99,34 +99,34 @@
   },
   "nivel_proteccion": {
     "counts": {
-      "Cascos Históricos Periféricos": 40,
-      "Catálogo Edificios Protegidos": 43,
-      "Centro Histórico APE.00.01": 258,
-      "Colonias Históricas": 63,
-      "Conjuntos Homogéneos": 25,
-      "EMPTY": 2507,
+      "Cascos Históricos Periféricos": 43,
+      "Catálogo Edificios Protegidos": 44,
+      "Centro Histórico APE.00.01": 263,
+      "Colonias Históricas": 66,
+      "Conjuntos Homogéneos": 26,
+      "EMPTY": 2593,
       "Edificios o Bloques en Altura": 34,
-      "Entorno de Monumento": 55,
-      "Entorno del Centro Histórico": 17,
-      "Espacios de alto valor ecológico y paisajístico": 1,
-      "Establecimientos comerciales": 8,
-      "Monumento": 35,
-      "Nivel I": 81,
-      "Nivel I Integral": 292,
-      "Nivel I Singular": 154,
-      "Nivel II": 41,
-      "Nivel II Estructural": 350,
-      "Nivel II Volumétrico": 95,
+      "Entorno de Monumento": 58,
+      "Entorno del Centro Histórico": 18,
+      "Espacios de alto valor ecológico y paisajístico": 2,
+      "Establecimientos comerciales": 9,
+      "Monumento": 36,
+      "Nivel I": 83,
+      "Nivel I Integral": 296,
+      "Nivel I Singular": 157,
+      "Nivel II": 42,
+      "Nivel II Estructural": 361,
+      "Nivel II Volumétrico": 99,
       "Nivel III": 35,
-      "Nivel III Ambiental": 173,
-      "Nivel III Parcial": 611,
+      "Nivel III Ambiental": 174,
+      "Nivel III Parcial": 627,
       "Otras Protecciones Singulares": 41,
-      "Parques Históricos/Jardines de Interés": 20,
+      "Parques Históricos/Jardines de Interés": 21,
       "Protección Normativa": 11,
       "Protección de Rango Superior": 8,
-      "Sin Catalogar": 5340,
-      "Sin protección": 1040,
-      "Áreas de protección arqueológica y paleontológica": 113,
+      "Sin Catalogar": 5432,
+      "Sin protección": 1119,
+      "Áreas de protección arqueológica y paleontológica": 118,
       "Áreas de protección geológica": 7
     },
     "absence_states_kept_distinct": [
@@ -137,39 +137,39 @@
     "note": "The three absence-like states and the real protection grades are all preserved verbatim; empty is stored as null and never merged with the named states."
   },
   "norma_zonal_missingness": {
-    "missing": 2505,
-    "both_protection_and_norma_missing": 2505,
-    "only_protection_missing": 2,
+    "missing": 2587,
+    "both_protection_and_norma_missing": 2587,
+    "only_protection_missing": 6,
     "only_norma_missing": 0,
     "note": "Provenance checks only; no cause is inferred and nothing user-facing is derived from missingness."
   },
   "coverage": {
-    "total_rows": 11498,
-    "resolved_rows": 11265,
-    "unresolved_rows": 233,
-    "row_match_rate": 0.979736,
-    "current_only_resolved_rows": 11179,
-    "historical_only_recovered_rows": 86,
-    "address_text_disagreement_rows": 517,
+    "total_rows": 11823,
+    "resolved_rows": 11581,
+    "unresolved_rows": 242,
+    "row_match_rate": 0.979531,
+    "current_only_resolved_rows": 11483,
+    "historical_only_recovered_rows": 98,
+    "address_text_disagreement_rows": 538,
     "residual_taxonomy": {
-      "ADDRESS_TEXT_DISAGREEMENT": 517,
-      "CAUSE_UNRESOLVED": 117,
-      "NDP_ABSENT_CURRENT_CALLEJERO": 116,
-      "NDP_FOUND_HISTORICAL_ONLY": 86,
-      "RESOLVED": 10662
+      "ADDRESS_TEXT_DISAGREEMENT": 538,
+      "CAUSE_UNRESOLVED": 122,
+      "NDP_ABSENT_CURRENT_CALLEJERO": 120,
+      "NDP_FOUND_HISTORICAL_ONLY": 98,
+      "RESOLVED": 10945
     },
     "per_family": {
       "BUILDING_URBANISTIC_LICENCE_FAMILY": {
-        "resolved": 5812,
-        "unresolved": 126
+        "resolved": 5974,
+        "unresolved": 130
       },
       "ACTIVITY_LICENCE_FAMILY": {
-        "resolved": 5293,
-        "unresolved": 92
+        "resolved": 5435,
+        "unresolved": 93
       },
       "TEMPORARY_ACTIVITY_FAMILY": {
-        "resolved": 160,
-        "unresolved": 15
+        "resolved": 172,
+        "unresolved": 19
       }
     },
     "per_year": {
@@ -178,23 +178,23 @@
         "unresolved": 52
       },
       "2024": {
-        "resolved": 3128,
+        "resolved": 3126,
         "unresolved": 45
       },
       "2025": {
-        "resolved": 3395,
-        "unresolved": 78
+        "resolved": 3392,
+        "unresolved": 79
       },
       "2026": {
-        "resolved": 2850,
-        "unresolved": 58
+        "resolved": 3171,
+        "unresolved": 66
       }
     },
-    "coverage_statement": "Mapped from 97.97% of granted records in the pinned register; 233 unresolved rows are withheld from the map and reported here."
+    "coverage_statement": "Mapped from 97.95% of granted records in the pinned register; 242 unresolved rows are withheld from the map and reported here."
   },
   "date_extent": {
     "min": "2023-01-13",
-    "max": "2026-09-30"
+    "max": "2026-10-30"
   },
   "excluded": {
     "declaraciones_responsables_dataset": "133556-0-declaraciones-responsables",
@@ -227,30 +227,30 @@
     "FECHA_ALTA"
   ],
   "baseline": {
-    "licence_rows": 11498,
-    "resolved_rows": 11265,
-    "unresolved_rows": 233,
-    "current_only_resolved_rows": 11179,
-    "historical_only_recovered_rows": 86,
+    "licence_rows": 11823,
+    "resolved_rows": 11581,
+    "unresolved_rows": 242,
+    "current_only_resolved_rows": 11483,
+    "historical_only_recovered_rows": 98,
     "family_counts": {
-      "BUILDING_URBANISTIC_LICENCE_FAMILY": 5938,
-      "ACTIVITY_LICENCE_FAMILY": 5385,
-      "TEMPORARY_ACTIVITY_FAMILY": 175
+      "BUILDING_URBANISTIC_LICENCE_FAMILY": 6104,
+      "ACTIVITY_LICENCE_FAMILY": 5528,
+      "TEMPORARY_ACTIVITY_FAMILY": 191
     },
     "unclassified_tipo_rows": 0,
     "nivel_proteccion_absence_states": {
-      "EMPTY": 2507,
-      "Sin Catalogar": 5340,
-      "Sin protección": 1040
+      "EMPTY": 2593,
+      "Sin Catalogar": 5432,
+      "Sin protección": 1119
     },
-    "norma_zonal_missing": 2505,
-    "calibrated_on": "2026-10-06",
+    "norma_zonal_missing": 2587,
+    "calibrated_on": "2026-12-04",
     "note": "Pinned Gate M observations, reproduced from the pinned source edition; recorded, not asserted as permanent truths."
   },
   "fingerprint": {
     "algorithm": "sha256",
     "scope": "canonical JSON of the artifact object",
-    "value": "3fbe4e9457bee75a507642543ad4ebde964803c5d449c76e3f5608c246c788dd"
+    "value": "2598afea1410e2c15bbd884ff963c1c5e0639a347f21c3821385d103770d3795"
   },
   "runtime_policy": "BUILD TIME ONLY. The browser reads this committed, fingerprinted artifact and never calls datos.madrid.es."
 }
