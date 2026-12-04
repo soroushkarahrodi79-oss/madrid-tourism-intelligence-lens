@@ -248,6 +248,21 @@ function checkUniqueIds(records, label, errors) {
   }
 }
 
+function allowedInfoUnderFloorAbstention(source, layerStatus, records) {
+  const floor = source.integrity_guardrail?.min_count;
+  return source.id === "info"
+    && source.unavailable_under_guardrail_is_allowed === true
+    && layerStatus.degradation_reason === "below_integrity_floor"
+    && Number.isInteger(floor)
+    && Number.isInteger(layerStatus.observed_count)
+    && layerStatus.observed_count > 0
+    && layerStatus.observed_count < floor
+    && layerStatus.count === 0
+    && records.length === 0
+    && typeof layerStatus.error === "string"
+    && layerStatus.error.startsWith("official catalogue coverage below structural floor:");
+}
+
 // ---------------------------------------------------------------- per-shape checks
 
 function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
@@ -291,7 +306,8 @@ function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
   // itself tolerable.
   if (layerStatus.ok !== true) {
     const detail = layerStatus.error ? ` (builder reported: ${layerStatus.error})` : "";
-    if (blocking && source.unavailable_is_allowed !== true) {
+    const allowedUnderFloor = allowedInfoUnderFloorAbstention(source, layerStatus, records);
+    if (blocking && source.unavailable_is_allowed !== true && !allowedUnderFloor) {
       errors.push(`${label}: build reported the layer as unavailable${detail}, and this layer blocks deployment`);
     } else {
       warnings.push(`${label}: unavailable in this build${detail}. Allowed: the app shows an explicit unavailable state.`);

@@ -128,9 +128,9 @@
       "reference_date": null,
       "published_at": null,
       "retrieved_at": null,
-      "update_frequency": "NONE_DECLARED",
+      "update_frequency": "DAILY",
       "source_state": "NOT_DECLARED_BY_PUBLISHER",
-      "freshness_evidence": "retrieved_at is null in the registry and resolved at deploy from the rebuilt runtime_poi.json generatedAt (the committed snapshot's generatedAt was 2026-09-29T18:58:28.450Z). No period field is published, so reference_date and published_at are explicit nulls. No publisher cadence or definitive/provisional status is recorded.",
+      "freshness_evidence": "retrieved_at is null in the registry and resolved at deploy from the rebuilt runtime_poi.json generatedAt (the committed snapshot's generatedAt was 2026-09-29T18:58:28.450Z). The publisher declares a daily update frequency on the catalogue page. No period field or definitive/provisional status is published, so reference_date and published_at remain explicit nulls; cadence is not evidence of exhaustive coverage.",
       "display_name": "Tourist information points",
       "authority": "Ayuntamiento de Madrid - Madrid Open Data",
       "dataset_url": "https://datos.madrid.es/dataset/201105-0-informacion-turismo",
@@ -152,6 +152,8 @@
         "calibrated_on": "2026-09-29",
         "rationale": "This layer is small, so a ratio is statistically meaningless; an absolute floor is used instead. Fewer than four official tourist information points city-wide would indicate a broken response rather than a municipal decision."
       },
+      "unavailable_under_guardrail_is_allowed": true,
+      "unavailable_under_guardrail_note": "V1 closure: the official dataset currently returns one well-formed record in both JSON and CSV, while its declared structural floor remains four and its prior baseline remains ten. This is treated as unknown coverage, not a citywide count or zero. Only a valid, non-empty, schema-complete, unique-id, in-scope response below the floor may abstain. HTTP, JSON, schema, coordinate, id, empty-response, and any other failures still block deployment. The exact prior ten rows are not recoverable from the repository; the deployment audit artifact had a 30-day retention and has expired.",
       "interpretation_ceiling": "Presence of official information points. Not service hours, staffing, languages offered or quality."
     },
     {
