@@ -326,3 +326,128 @@ El cron sigue deshabilitado. No se fusionó PR, no hubo despliegue ni cambio de
 licencia; Urban What-If no se activó. La aprobación pendiente es del propietario
 para los nuevos pins y baselines documentales, y para el dry-run funcional que
 no debe superar el fallo independiente de `info` sin revisión de esa fuente.
+
+## Cierre final — 4-dic-2026
+
+**Dictamen: `REFRESH_READY_FOR_OWNER_APPROVAL`.** Este cierre sustituye el
+estado provisional anterior de esta sección. Los PR siguen sin fusionar y la
+decisión final de publicación pertenece al propietario.
+
+### A. `info`: causa y abstención
+
+No se encontró error de descarga, paginación o parsing en el JSON que usa
+`build_runtime_poi.mjs`: el fichero directo responde HTTP 200, su `@graph` es
+válido y contiene un registro válido, PK `178759`, el punto de información
+turística de la Terminal 4 de Barajas. El CSV oficial también responde 200 y
+contiene una fila con la misma PK; su cabecera declara UTF-8, pero sus bytes no
+son UTF-8 estricto y requieren decodificación Windows-1252. El XML contiene el
+mismo único registro. Son formatos del mismo conjunto, no fuentes
+independientes. La acción `datastore_search` agotó el timeout en una consulta,
+pero no es el endpoint que usa el builder, que descarga el JSON completo y no
+pagina filas. El conjunto `201105-0-informacion-turismo` sigue activo; el
+portal declara frecuencia diaria, dice que recoge lo que está publicado en
+`madrid.es` y advierte explícitamente que la información puede no ser
+exhaustiva. No encontramos aviso de migración ni una ruta oficial equivalente.
+
+Por tanto, el **catálogo publicado** pasó de 10 a 1 registro, pero no se puede
+demostrar que los otros nueve puntos hayan cerrado ni distinguir una reducción
+del catálogo de una pérdida temporal de cobertura editorial. Los ficheros
+originales con los diez registros no están versionados: el artefacto de auditoría
+del despliegue expiró tras sus 30 días de retención. El portal no declara una
+fecha de referencia o publicación separada de la actualización del recurso.
+
+Se conserva `min_count=4` y `baseline_count=10`. Tras validar JSON, forma
+`@graph`, nombres, IDs únicos, coordenadas finitas y ámbito, el builder deja
+`layers.info=[]`, `status.info.ok=false` y `observed_count=1`; la interfaz usa
+su estado explícito de no disponibilidad y no presenta el registro como
+inventario ni como cero observado. El validador permite solo esta declaración
+específica: una respuesta válida, no vacía, debajo del umbral. Descargas fallidas,
+JSON/esquema incorrectos, coordenadas o IDs inválidos, respuesta vacía,
+declaración malformada y una capa marcada `ok` con menos de cuatro registros
+siguen bloqueando. La frecuencia declarada se registra como `DAILY`; referencia
+y publicación continúan nulas. No se añadió un estado de interfaz.
+
+### B. Callejero y licencias urbanísticas
+
+El aumento de 325 filas netas del registro de licencias (20 ocurrencias se
+retiran y 345 aparecen; 11.478 permanecen por NDP/fecha) es distinto de las
+ediciones del callejero que también entran en el crosswalk:
+
+| Entrada del crosswalk | Edición anterior | Edición candidata |
+|---|---|---|
+| Licencias | SHA `0f1009e3cfab7f3d02e180d9bda07e50b5539ffdccae70b941672f1046d0a8a0`, 2.921.075 bytes | SHA `94f58ac60a335ac14ea80393faf714e6a53a52dea7133ba342f1027ded2fb108`, 3.004.516 bytes |
+| Callejero vigente | `direccionesvigentes_20261004.csv`, SHA `28b2ca7db810e23c0d5921ea2d3f79dceab3cad2d8d3947743476068960fbb28`, 34.712.120 bytes | `direccionesvigentes_20261129.csv`, SHA `dc063f6021f221237e4998261825b066e92590085de0592fa89ff87045b31da0`, 34.644.651 bytes |
+| Callejero histórico | `direccionesevolucionhistorica_20261004.csv`, SHA `5e67975fdf066f76521308e702bab98620122b497133eda72526eaed80bebea5`, 62.676.776 bytes | `direccionesevolucionhistorica_20261129.csv`, SHA `e40132e57ace907302b39552afa9ab16d226149cab3d5e5c20c229ae1595845e`, 62.749.977 bytes |
+
+En 11.478 observaciones con NDP/fecha compartidos, 21 cambiaron de estado o
+procedencia al aplicar las nuevas ediciones de callejero (12 pasaron de vigente
+a histórico, 4 de resuelto a discrepancia textual, 2 de histórico a discrepancia,
+1 de no resuelto a discrepancia y 2 de discrepancia a ausente en el vigente).
+Las otras 11.247 claves compartidas registran las nuevas huellas de callejero,
+lo que no implica por sí mismo un cambio de coordenadas o de resolución. Por
+eso el cambio de resueltas 11.265→11.581 no se atribuye solo a las nuevas
+licencias. Se conservan las 21 columnas, los umbrales 0,90/9.000/20, el límite
+de interpretación y el procedimiento manual de reconstruir y revisar el
+crosswalk para cada nueva edición.
+
+El producto derivado `AMBITO_BUILDING_LICENCES` se verificó con
+`node scripts/build_ambito_building_licences.mjs --check`: coincide con un
+rebuild fresco. Se reconcilian 5.974 licencias de obra ubicadas; 967 están en
+ámbitos publicados, 354 en no publicados, 4.653 fuera y 130 sin resolver.
+También pasan las suites de licencias urbanísticas, VUT, hotel y validación de
+despliegue; no se ampliaron sus límites científicos.
+
+### C. Integración y gate
+
+La validación global real, tras reconstruir las snapshots de despliegue, termina
+en `build_state=pass`, 0 errores y 2 avisos: `info` no disponible bajo el
+umbral con una observación oficial retenida solo como evidencia diagnóstica, y
+`stay` no disponible por la redirección HTML ya documentada. El resto de capas,
+incluida la peatonal en esta ejecución, pasa. Suites locales: Node 1.591/1.594
+(3 omitidas), Python 646 (51 omitidas); la suite específica del validador y
+reconciliación pasa 197/197.
+
+El último dry-run integral de Actions se lanzó en la rama funcional con los
+tres IDs y terminó **verde**: los tres builders `unchanged`, cero pins
+contradichos, `validate_deployment.mjs` exit 0, Node 1.591/1.594 (3 omitidas)
+y Python 646 (42 omitidas). [Ejecución 47434232417](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47434232417).
+En el manifiesto integral, `info` y `stay` son avisos de indisponibilidad
+explícita, no errores. Una CI general verde no sustituye este run ni la
+validación del manifiesto.
+
+La orquestación de `hotel_demand` y `vut_licences` compara contenido y observa
+los pins sin reescribirlos. En una ejecución normal, conserva los artefactos
+cambiados, reescribe solo `retrieved_at`, registra la contradicción y el
+workflow lleva los paths observados a una rama/PR de borrador aunque el gate
+final quede rojo. En `dry_run`, restaura el checkout por contrato; no es la ruta
+de preparación de un candidato. Por tanto, los cambios legítimos no se pierden
+en el flujo normal y no se aprueban automáticamente. El cron sigue deshabilitado.
+
+El builder urbano depende del crosswalk versionado y no lo reconstruye el
+orquestador. Una nueva edición debe detenerse ante la SHA distinta; la persona
+reconstruye y revisa manualmente el crosswalk con las versiones vigente e
+histórica de callejero correspondientes. No se amplía esa automatización.
+
+Orden recomendado: **#279 primero**, porque integra la abstención acotada y las
+candidaturas revisables; ejecutar su despliegue validado al fusionar. Después
+**#278**, que actualiza la documentación al comportamiento ya integrado. Ambos
+PR siguen abiertos y no se fusionaron. Se recomienda completar las CI más
+recientes de ambos antes de aprobar; fusionar `main` activa el despliegue.
+
+### Decisiones del propietario
+
+1. Aprobar `hotel_demand.reference_date` 2026-08→2026-10.
+2. Aprobar los pins VUT 1.025→1.031 licencias y 1.483→1.490 unidades, teniendo
+   presente que hubo revisiones históricas y que no son altas/bajas individuales
+   verificadas.
+3. Aprobar la huella de licencias y los nuevos callejeros del crosswalk en #279;
+   conservar la revisión manual del crosswalk en futuras ediciones.
+4. Aceptar la abstención temporal de `info` mientras el catálogo publicado siga
+   por debajo de cuatro. Si el catálogo vuelve a cuatro o más registros válidos,
+   el builder reanuda automáticamente la capa; no hay aprobación o publicación
+   automática de los cambios científicos.
+5. Aprobar como política V1 pendiente las propuestas de frescura por fuente; no
+   se introducen nuevos estados de interfaz.
+
+El cron permanece deshabilitado; el correo a Madrid Destino no se envió, las
+licencias no cambiaron y Urban What-If sigue apagado.
