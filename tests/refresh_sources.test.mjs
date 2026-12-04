@@ -144,6 +144,10 @@ test("the schedule stays inert until the owner sets the repository variable", ()
   assert.match(workflow, /- cron: "10 6 25 \* \*"/);
   assert.match(workflow, /vars\.REFRESH_SOURCES_ENABLED == 'true'/);
   assert.match(workflow, /github\.event_name != 'schedule'/);
+  assert.match(workflow, /GITHUB_EVENT_NAME" = "schedule"/);
+  assert.match(workflow, /--only hotel_demand,vut_licences/);
+  assert.match(workflow, /elif \[ -n "\$\{\{ inputs\.sources \}\}" \]/,
+    "manual dispatch keeps the caller-selected source list, including urban_licences");
   // A fork must not act as this repository.
   assert.match(workflow, /github\.repository == 'soroushkarahrodi79-oss\/madrid-tourism-intelligence-lens'/);
 });
