@@ -182,15 +182,26 @@ export function verifyDossier(dossier, provider) {
 
 const EXIT = { VERIFIED: 0, MISMATCH: 1, UNVERIFIABLE: 2 };
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+const invokedPath = process.argv[1] && path.resolve(process.argv[1]);
+const modulePath = fileURLToPath(import.meta.url);
+const isCliEntry = invokedPath && (
+  invokedPath === modulePath
+  || fs.realpathSync(invokedPath) === fs.realpathSync(modulePath)
+);
+
+if (isCliEntry) {
   const args = process.argv.slice(2);
   const repoAt = args.indexOf("--repo");
   const repo = repoAt >= 0 ? path.resolve(args[repoAt + 1] || ".") : ROOT;
   const file = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--repo");
-  if (!file) { console.error("usage: node scripts/dossier_verify.mjs <dossier.json> [--repo <git-dir>]"); process.exit(2); }
+  if (!file) { console.error("usage: node scripts/dossier_verify.mjs <dossier.json> [--repo <git-dir>]"); process.exitCode = 2; }
+  else {
   let dossier = null;
   try { dossier = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* reported below */ }
   const outcome = dossier === null ? result(STATUS.UNVERIFIABLE, "MALFORMED_DOSSIER", "not readable JSON") : verifyDossier(dossier, gitProvider({ repo, codeRoot: ROOT }));
   console.log(`${outcome.status} ${outcome.reason}${outcome.detail ? ` — ${outcome.detail}` : ""}`);
-  process.exit(EXIT[outcome.status]);
+  // Keep the CLI output intact when stdout is a pipe (as in subprocess tests).
+  // process.exit() can terminate before Node flushes the console buffer.
+  process.exitCode = EXIT[outcome.status];
+  }
 }
