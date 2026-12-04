@@ -1,8 +1,13 @@
-# Data Reliability V1 — auditoría y dictamen
+# Data Reliability V1 — cierre de producción
 
-**Verificación:** 4-dic-2026 (Europe/Madrid). **Base:** `main` en
-`7ec2c5222c091ca3297c6da19a4318dcfb83585b`. **Alcance:** P0–P5 del encargo,
-sin activar automatización, publicar, desplegar ni cambiar datos.
+**Verificación:** 5-dic-2026 (Europe/Madrid). **Base funcional en producción:**
+`main` @ `3df58bef529c39f8b4ee0e87962c55e70179287a` (merge de #279; conserva el
+commit revisado `84a9de0`). **Estado:** `DATA_RELIABILITY_V1_PRODUCTION_VERIFIED`.
+El [Test](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47440845776)
+pasó y el [Deploy](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47440845822)
+pasó en su segundo intento. La identidad pública de [GitHub Pages](https://soroushkarahrodi79-oss.github.io/madrid-tourism-intelligence-lens/build-identity.json)
+coincide con `3df58be`; el manifiesto registra 0 errores y 2 avisos explícitos
+(`info` y `stay`). #279 y sus candidatos están aprobados e integrados.
 
 Este informe no crea un segundo catálogo. `data/source_registry.json` sigue
 siendo el registro canónico de las 21 fuentes registradas. Para cada ID, ese
@@ -17,17 +22,17 @@ duplican en el Evidence Registry.
 
 ## Dictamen ejecutivo
 
-**MODIFY.** La arquitectura existente falla de forma cerrada ante respuestas
-corruptas, distingue el feed oficial de alojamiento no disponible y mantiene
-las fechas y procedencias. Sin embargo, la automatización aún no permite una
-actualización mensual desatendida: la variable que habilitaría el cron no está
-definida; el último `dry_run` documentado encontró guardas contradichas en dos
-fuentes y un fallo no diagnosticado en una tercera; la ejecución manual
-posterior solo contenía un ID no refrescable y no ejecutó builders. No procede
-activar el cron.
-Además, la interfaz expone fechas y cadencias, pero no calcula un estado común
-`STALE`; la decisión de umbral y su tratamiento quedan pendientes. Ninguno de
-estos hallazgos justifica inventar o sustituir datos.
+**`DATA_RELIABILITY_V1_PRODUCTION_VERIFIED`.** El propietario aprobó los
+candidatos INE, VUT y licencias urbanísticas, la política de frescura V1, la
+abstención de `info` y el mantenimiento de la abstención de `stay`. #279 se
+fusionó y desplegó. La política no añade estados de interfaz.
+
+El workflow prepara candidatos revisables. El cambio de workflow incluido en
+#278 limita los eventos programados a `hotel_demand` y `vut_licences`; `urban_licences`
+sigue disponible para despacho manual porque cada edición necesita reconstruir
+y revisar el crosswalk. `REFRESH_SOURCES_ENABLED` permanece sin activar. La
+indisponibilidad externa de `info` y `stay` queda registrada como mantenimiento
+pendiente y no bloquea el cierre técnico.
 
 ## P0 — registro y clases de fuentes
 
@@ -39,9 +44,9 @@ fecha de referencia si la fuente no la publica.
 
 | Clase | Fuentes (ID canónico) | Situación observada y respuesta correcta |
 |---|---|---|
-| Rehechas al desplegar | `museum`, `info`, `bike`, `rail`, `park`, `stay` | El `runtime_poi.json` servido se generó el 3-dic-2026. Museums 69, información turística 10, BiciMAD 683, Metro/Cercanías 148 y parques 86 registros con `ok=true`. `stay` conserva capa vacía, `ok=false` y causa HTTP 200 con HTML; disponibilidad actual: no disponible. El recuento 0 es el tamaño de la capa fallida, no una observación de cero alojamientos. Frecuencia del publicador: no declarada en el registro para estas capas. |
+| Rehechas al desplegar | `museum`, `info`, `bike`, `rail`, `park`, `stay` | Pages ejecutó el build del 4-dic-2026. `info` valida 1 registro oficial, pero publica 0 y `unavailable` al quedar bajo su mínimo estructural de 4 (basal 10); `stay` publica 0 y `unavailable` ante HTTP 200 con HTML. Ambos estados son abstenciones, no ceros observados. El manifiesto de producción tiene 0 errores y 2 avisos explícitos. |
 | Rehecha al desplegar, evidencia observada | `pedestrian` | El artefacto público no contiene registros y lleva año de fuente 2024. Un 403 del endpoint municipal CKAN fue observado en Actions y está documentado en el historial de procedencia; el artefacto actual no conserva el error de esa ejecución. No hay cifra de actividad publicable mientras no exista una descarga validada. |
-| Periódicas admitidas por `refresh-sources` | `hotel_demand`, `vut_licences`, `urban_licences` | INE hotelera: mensual, descarga 30-sep, 104 meses hasta 2026-08, último mes provisional. VUT con licencia: bimestral, descarga 30-sep, 1.025 expedientes concedidos con fechas 2019-03-06 a 2026-09-02; el publicador no declara fecha de referencia. Licencias urbanísticas: mensual, instantánea fechada 6-oct, cobertura de concesiones hasta 2026-09-30; el `dry_run` del 30-nov no completó el builder. Estos artefactos permanecen como instantáneas comprometidas, no como consultas en vivo. |
+| Periódicas admitidas por `refresh-sources` | `hotel_demand`, `vut_licences`, `urban_licences` | INE hotelera: mensual, 106 meses hasta 2026-10; octubre provisional según el calendario oficial. VUT con licencia: bimestral, 1.031 expedientes concedidos y 1.490 unidades; el publicador no declara fecha de referencia y hay revisiones históricas. Licencias urbanísticas: mensual, 11.823 concesiones hasta 2026-10-30, 11.581 ubicadas y 242 no resueltas. Candidatos revisados, no consultas en vivo. El crosswalk de licencias se reconstruye/revisa manualmente por edición. |
 | Periódicas/manuales fuera del refresco automático | `population`, `registered_unemployment_rate`, `planning_ambito_state`, `callejero_ndp_crosswalk` | Anual, anual, semestral y semanal respectivamente según el registro. La capa de licencias urbanísticas depende del crosswalk de callejero comprometido; el refresco conjunto mezcla dos cambios y se excluyó justificadamente. Revisar estas instantáneas conforme a sus contratos, sin inferir vigencia de un despliegue verde. |
 | Referencia, investigación o cadencia no declarada | `hati`, `snapshot_fallback`, `geography`, `hospitality_commercial_context`, `domestic_origin_context`, `municipality_reference_points`, `planning_ambito_geometry` | Instantáneas fijadas, material histórico o cadencia no declarada; no se refrescan automáticamente. El fallback es una muestra heterogénea, con alojamientos derivados de OSM, y no reemplaza el feed Madrid Destino. HATI es evidencia de investigación fijada, no una observación actual. |
 
@@ -103,24 +108,26 @@ ejecuciones `schedule` en el historial consultado.
 
 El orquestador admite exactamente tres IDs: `hotel_demand`, `vut_licences` y
 `urban_licences`. Reusa sus builders, elimina `retrieved_at`/`generated_at`
-para comparar contenido, y solo actualiza la fecha de recuperación del
-registro; no cambia guardas ni techos de interpretación. Después ejecuta los
-builders que Pages necesita y el mismo validador de despliegue. Un error
-restaura los artefactos comprometidos y hace fallar la ejecución. Los cambios
-se preparan en rama y PR de borrador; nunca se empujan a `main`, fusionan ni
-despliegan. `concurrency` serializa ejecuciones; permisos declarados: escritura
-de contenidos y PR, sin secretos de fuente.
+para comparar contenido y registra recuperación sin aprobar pins ni guardas.
+En ejecución normal conserva los artefactos fuente observados y prepara una
+rama/PR de candidato; nunca fusiona ni publica automáticamente. El `dry_run`
+restaura los archivos por contrato. Un error de builder o de validación queda
+visible en el informe y detiene el gate.
 
-La ejecución manual `dry_run` 46534459220 del 30-nov (registrada en
-`docs/SOURCE_REFRESH_V1.md`) observó cambios en hotelería y VUT que contradijeron
-un valor fijado por fuente (1 en INE y 2 en VUT), y fallo del builder de
-licencias urbanísticas. No reescribió instantáneas ni guardas, no creó PR y fue
-sobre `8dacd3e`. La causa exacta del tercer fallo no quedó demostrada. La
-ejecución manual posterior 46679459945 del 1-dic pidió `sources=stay`, que no
-pertenece a la lista refrescable; terminó con error de uso antes de correr un
-builder. Por tanto no es un fallo de fuente ni resolvió el `dry_run` anterior.
-Es una defensa correcta frente a cambios inesperados, pero requiere revisión
-humana antes de aceptar una nueva instantánea.
+La modificación mínima preparada en #278 limita **solo el evento `schedule`**
+a `hotel_demand,vut_licences`. La ejecución manual conserva el selector
+explícito, incluido `urban_licences`; esa fuente exige reconstruir y revisar el
+crosswalk con las versiones vigente e histórica del callejero para cada edición.
+`REFRESH_SOURCES_ENABLED` sigue sin configurarse, por lo que el cron permanece
+inactivo. No se activa como parte de este cierre.
+
+La ejecución integral real de Actions [47434232417](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47434232417)
+completó los tres IDs: los builders quedaron `unchanged`, no hubo contradicción
+de pin ni cambio de artefacto, y la validación del manifiesto terminó con
+`build_state=pass`, cero errores y dos avisos (`info` y `stay`). Es distinta de
+la CI general. Los hallazgos de la ejecución del 30-nov son históricos y quedan
+resueltos por las candidaturas revisadas en #279; no se vuelven a presentar
+como gate pendiente.
 
 **Coste:** el repositorio es público; GitHub documenta que los runners
 estándar hospedados en repositorios públicos no generan cargos ([billing and
@@ -171,18 +178,20 @@ cobertura municipal, según su contrato.
 
 ## P4 — evidencia técnica y científica
 
-- `main` @ `7ec2c52` terminó con [Test verde](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47168505631)
-  y [Deploy to GitHub Pages verde](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47168505747).
-- La identidad pública de Pages declara ese mismo SHA. El manifiesto de
-  `runtime_poi.json` prueba disponibilidad parcial y causa del alojamiento
-  inválido, sin aceptar el HTML como XML.
-- Los contratos de despliegue incluyen casos para alojamiento no disponible,
-  fuentes no autorizadas, capa ausente y corrupción; `refresh_sources` tiene
-  pruebas de sus tres fuentes admitidas, comparación sin relojes, restauración,
-  guardas y cron desactivado por defecto. No se repitieron suites en esta rama:
-  los cambios propuestos son solo documentación y la CI verde cubre el SHA base.
-- No se afirma que esos checks prueben que todos los datos externos estén
-  actualmente accesibles. La indisponibilidad externa está reportada como tal.
+- El commit funcional `3df58bef529c39f8b4ee0e87962c55e70179287a` (#279) pasó
+  [Test](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47440845776)
+  y [Deploy](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47440845822);
+  la identidad pública de Pages confirma ese SHA. El primer intento del job de
+  Pages falló transitoriamente y el reintento terminó en verde.
+- Los artefactos públicos de INE, VUT, licencias y el registro de fuentes se
+  cotejaron con `main`; la validación del manifiesto informa 0 errores y dos
+  avisos de abstención (`info`, `stay`).
+- El dry-run integral de refresco está enlazado en P2. El test unitario local
+  del nuevo selector de schedule pasa 16/16; la CI de #278 en el head anterior
+  pasó todas sus comprobaciones, y la revisión final del selector queda sujeta
+  a la nueva CI de este commit.
+- Ninguno de estos checks implica que todos los proveedores externos estén
+  disponibles; esas dependencias están registradas como mantenimiento.
 
 ## P5 — operación y reversión mínima
 
@@ -204,26 +213,21 @@ cobertura municipal, según su contrato.
    Alojamiento: solicitar una ruta oficial a Madrid Destino/Ayuntamiento; no
    degradar a OSM ni enviar correo sin aprobación.
 
-## Decisiones pendientes del propietario
+## Decisiones operativas posteriores
 
-1. Resolver los cambios legítimos/guardas contradichos de INE y VUT y
-   diagnosticar el builder `urban_licences` antes de considerar un refresco
-   normal.
-2. Decidir más adelante si se habilita el cron mediante
-   `REFRESH_SOURCES_ENABLED=true`; no se ha activado.
-3. Definir, si se quiere una etiqueta `STALE`, tolerancia por fuente y texto de
-   interfaz que no convierta antigüedad en una valoración de calidad.
-4. Contactar con Madrid Destino/Ayuntamiento sobre una descarga oficial de
-   alojamiento; no se envió correo.
+Las decisiones científicas de Data Reliability V1 quedaron aprobadas el
+5-dic-2026. Como decisión operativa futura, el propietario aún puede activar
+`REFRESH_SOURCES_ENABLED`; permanece ausente y no es condición para este cierre.
+La solicitud sobre `stay` está preparada, no enviada. El mantenimiento de
+`info` y `stay` se sigue conforme a sus contratos, sin relajar guardas.
 
-**Conclusión:** la abstención ante errores y la trazabilidad están defendibles;
-la fuente `stay` sigue no disponible y la actualización automática necesita
-revisión humana antes de estar lista. Data Reliability V1 no queda en GO de
-operación hasta resolver esas dependencias.
+**Nota histórica:** antes de la aprobación y de la remediación documentada abajo,
+esta auditoría recomendaba no dar GO. Ese dictamen queda sustituido por el cierre
+final de producción al final del documento.
 
-## Remediación técnica — ejecución del 4-dic-2026
+## Remediación técnica — ejecución del 4-dic-2026 (histórico, revisado al cierre)
 
-**Estado: `REFRESH_PARTIALLY_READY`.** Se reejecutaron los tres IDs con el
+**Estado histórico al inicio de la remediación: `REFRESH_PARTIALLY_READY`.** Se ejecutaron los tres IDs con el
 orquestador y sus builders. Las candidaturas siguientes se han preparado en una
 rama funcional independiente de este PR documental. No se modificaron umbrales
 estructurales ni techos de interpretación. Los nuevos valores fijados son
@@ -269,9 +273,9 @@ Se corrigió la detección de entrada mediante ruta real. La suite Node pasó
 1.588/1.591 (3 omitidas) y las suites Python 646 (42 omitidas en Actions; 51
 omitidas localmente). La prueba aislada del CLI pasó 9/9. Esto no sustituye al
 dry-run, cuyo estado de fuentes fue satisfactorio, ni al validador integral,
-que sigue bloqueado por `info`.
+que en aquella ejecución seguía bloqueado por `info`; la abstención explícita y el dry-run global posterior quedaron validados en #279.
 
-### Propuesta de frescura por fuente — para revisión humana
+### Política de frescura V1 — aprobada por el propietario el 5-dic-2026
 
 No se propone un estado transversal nuevo. La automatización puede producir una
 señal de revisión específica por contrato:
@@ -325,129 +329,69 @@ Gracias,
 El cron sigue deshabilitado. No se fusionó PR, no hubo despliegue ni cambio de
 licencia; Urban What-If no se activó. La aprobación pendiente es del propietario
 para los nuevos pins y baselines documentales, y para el dry-run funcional que
-no debe superar el fallo independiente de `info` sin revisión de esa fuente.
+la abstención estructural de `info` se conserva sin relajar el mínimo.
 
-## Cierre final — 4-dic-2026
+## Cierre final — 5-dic-2026
 
-**Dictamen: `REFRESH_READY_FOR_OWNER_APPROVAL`.** Este cierre sustituye el
-estado provisional anterior de esta sección. Los PR siguen sin fusionar y la
-decisión final de publicación pertenece al propietario.
+**Dictamen: `DATA_RELIABILITY_V1_PRODUCTION_VERIFIED`.** El propietario aprobó
+los candidatos INE, VUT y licencias urbanísticas, las guardas documentadas, la
+política de frescura V1, la abstención de `info` y el mantenimiento de la
+abstención de `stay`. #279 se integró primero en `main` mediante el commit
+`3df58bef529c39f8b4ee0e87962c55e70179287a`, conservando en su historia el head
+revisado `84a9de0`. El Test y Deploy de ese commit terminaron en verde; el
+Deploy necesitó reintentar el job de publicación tras un fallo transitorio de
+Pages. La identidad pública de Pages quedó comprobada para `3df58be`.
 
-### A. `info`: causa y abstención
+La validación integral de las tres fuentes admitidas pasó: `hotel_demand`,
+`vut_licences` y `urban_licences` no tenían cambios pendientes frente a las
+candidaturas aceptadas. El manifiesto global quedó en `build_state=pass`, cero
+errores y dos avisos explícitos. Las nuevas licencias se separaron de las
+variaciones de callejero vigente e histórico en el crosswalk; los productos
+derivados reconciliados incluyen `AMBITO_BUILDING_LICENCES`. Los mínimos y
+límites de interpretación siguen intactos. En VUT, las revisiones históricas
+impiden interpretar diferencias netas como altas/bajas individuales
+verificadas.
 
-No se encontró error de descarga, paginación o parsing en el JSON que usa
-`build_runtime_poi.mjs`: el fichero directo responde HTTP 200, su `@graph` es
-válido y contiene un registro válido, PK `178759`, el punto de información
-turística de la Terminal 4 de Barajas. El CSV oficial también responde 200 y
-contiene una fila con la misma PK; su cabecera declara UTF-8, pero sus bytes no
-son UTF-8 estricto y requieren decodificación Windows-1252. El XML contiene el
-mismo único registro. Son formatos del mismo conjunto, no fuentes
-independientes. La acción `datastore_search` agotó el timeout en una consulta,
-pero no es el endpoint que usa el builder, que descarga el JSON completo y no
-pagina filas. El conjunto `201105-0-informacion-turismo` sigue activo; el
-portal declara frecuencia diaria, dice que recoge lo que está publicado en
-`madrid.es` y advierte explícitamente que la información puede no ser
-exhaustiva. No encontramos aviso de migración ni una ruta oficial equivalente.
+### Mantenimiento externo registrado
 
-Por tanto, el **catálogo publicado** pasó de 10 a 1 registro, pero no se puede
-demostrar que los otros nueve puntos hayan cerrado ni distinguir una reducción
-del catálogo de una pérdida temporal de cobertura editorial. Los ficheros
-originales con los diez registros no están versionados: el artefacto de auditoría
-del despliegue expiró tras sus 30 días de retención. El portal no declara una
-fecha de referencia o publicación separada de la actualización del recurso.
+- **`info`:** el conjunto `201105-0-informacion-turismo` entrega un registro
+  validable frente al mínimo estructural de cuatro; el basal versionado era
+  diez. No hay evidencia suficiente para distinguir una reducción real del
+  catálogo de una pérdida editorial de cobertura. Se mantiene la abstención,
+  con `observed_count=1`, inventario publicado vacío y advertencia visible. No
+  equivale a cero observado. Se conserva `min_count=4` y la integridad del
+  builder; revisar cuando el publicador restablezca al menos cuatro registros o
+  documente una ruta oficial equivalente.
+- **`stay`:** la URL XML del conjunto
+  `300032-0-turismo-alojamientos` redirige con HTTP 200 a la portada de
+  `madridcitytourism.com` (`text/html`, raíz `html`, sin coordenadas); la misma
+  ruta en el dominio nuevo devuelve 404. La fuente sigue absteniéndose; no se
+  usa el fallback OSM como equivalente. La petición de nueva URL está preparada
+  en este documento y no se envió.
 
-Se conserva `min_count=4` y `baseline_count=10`. Tras validar JSON, forma
-`@graph`, nombres, IDs únicos, coordenadas finitas y ámbito, el builder deja
-`layers.info=[]`, `status.info.ok=false` y `observed_count=1`; la interfaz usa
-su estado explícito de no disponibilidad y no presenta el registro como
-inventario ni como cero observado. El validador permite solo esta declaración
-específica: una respuesta válida, no vacía, debajo del umbral. Descargas fallidas,
-JSON/esquema incorrectos, coordenadas o IDs inválidos, respuesta vacía,
-declaración malformada y una capa marcada `ok` con menos de cuatro registros
-siguen bloqueando. La frecuencia declarada se registra como `DAILY`; referencia
-y publicación continúan nulas. No se añadió un estado de interfaz.
+Estos dos asuntos quedan en mantenimiento pendiente y no bloquean el cierre
+técnico. El manifiesto y Pages muestran indisponibilidad explícita, no cifras
+cero ni sustituciones de procedencia.
 
-### B. Callejero y licencias urbanísticas
+### Operación aprobada
 
-El aumento de 325 filas netas del registro de licencias (20 ocurrencias se
-retiran y 345 aparecen; 11.478 permanecen por NDP/fecha) es distinto de las
-ediciones del callejero que también entran en el crosswalk:
+- La política de frescura V1 diferencia fecha de referencia, publicación,
+  recuperación y disponibilidad según calendario oficial del INE y cadencias
+  declaradas de VUT y licencias. Cuando la referencia/publicación no está
+  declarada, permanece indeterminada; no se añade un estado transversal de UI.
+- El workflow crea candidatos revisables. El schedule queda preparado para
+  seleccionar solo `hotel_demand` y `vut_licences`; `urban_licences` se mantiene
+  disponible en ejecución manual y requiere revisión manual del crosswalk.
+- `REFRESH_SOURCES_ENABLED` permanece ausente/no activada. No se activa el cron.
+  Ningún cambio científico se aprueba o publica automáticamente.
+- `Urban What-If` permanece desactivado; no se enviaron correos.
 
-| Entrada del crosswalk | Edición anterior | Edición candidata |
-|---|---|---|
-| Licencias | SHA `0f1009e3cfab7f3d02e180d9bda07e50b5539ffdccae70b941672f1046d0a8a0`, 2.921.075 bytes | SHA `94f58ac60a335ac14ea80393faf714e6a53a52dea7133ba342f1027ded2fb108`, 3.004.516 bytes |
-| Callejero vigente | `direccionesvigentes_20261004.csv`, SHA `28b2ca7db810e23c0d5921ea2d3f79dceab3cad2d8d3947743476068960fbb28`, 34.712.120 bytes | `direccionesvigentes_20261129.csv`, SHA `dc063f6021f221237e4998261825b066e92590085de0592fa89ff87045b31da0`, 34.644.651 bytes |
-| Callejero histórico | `direccionesevolucionhistorica_20261004.csv`, SHA `5e67975fdf066f76521308e702bab98620122b497133eda72526eaed80bebea5`, 62.676.776 bytes | `direccionesevolucionhistorica_20261129.csv`, SHA `e40132e57ace907302b39552afa9ab16d226149cab3d5e5c20c229ae1595845e`, 62.749.977 bytes |
+### Evidencia de producción
 
-En 11.478 observaciones con NDP/fecha compartidos, 21 cambiaron de estado o
-procedencia al aplicar las nuevas ediciones de callejero (12 pasaron de vigente
-a histórico, 4 de resuelto a discrepancia textual, 2 de histórico a discrepancia,
-1 de no resuelto a discrepancia y 2 de discrepancia a ausente en el vigente).
-Las otras 11.247 claves compartidas registran las nuevas huellas de callejero,
-lo que no implica por sí mismo un cambio de coordenadas o de resolución. Por
-eso el cambio de resueltas 11.265→11.581 no se atribuye solo a las nuevas
-licencias. Se conservan las 21 columnas, los umbrales 0,90/9.000/20, el límite
-de interpretación y el procedimiento manual de reconstruir y revisar el
-crosswalk para cada nueva edición.
-
-El producto derivado `AMBITO_BUILDING_LICENCES` se verificó con
-`node scripts/build_ambito_building_licences.mjs --check`: coincide con un
-rebuild fresco. Se reconcilian 5.974 licencias de obra ubicadas; 967 están en
-ámbitos publicados, 354 en no publicados, 4.653 fuera y 130 sin resolver.
-También pasan las suites de licencias urbanísticas, VUT, hotel y validación de
-despliegue; no se ampliaron sus límites científicos.
-
-### C. Integración y gate
-
-La validación global real, tras reconstruir las snapshots de despliegue, termina
-en `build_state=pass`, 0 errores y 2 avisos: `info` no disponible bajo el
-umbral con una observación oficial retenida solo como evidencia diagnóstica, y
-`stay` no disponible por la redirección HTML ya documentada. El resto de capas,
-incluida la peatonal en esta ejecución, pasa. Suites locales: Node 1.591/1.594
-(3 omitidas), Python 646 (51 omitidas); la suite específica del validador y
-reconciliación pasa 197/197.
-
-El último dry-run integral de Actions se lanzó en la rama funcional con los
-tres IDs y terminó **verde**: los tres builders `unchanged`, cero pins
-contradichos, `validate_deployment.mjs` exit 0, Node 1.591/1.594 (3 omitidas)
-y Python 646 (42 omitidas). [Ejecución 47434232417](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47434232417).
-En el manifiesto integral, `info` y `stay` son avisos de indisponibilidad
-explícita, no errores. Una CI general verde no sustituye este run ni la
-validación del manifiesto.
-
-La orquestación de `hotel_demand` y `vut_licences` compara contenido y observa
-los pins sin reescribirlos. En una ejecución normal, conserva los artefactos
-cambiados, reescribe solo `retrieved_at`, registra la contradicción y el
-workflow lleva los paths observados a una rama/PR de borrador aunque el gate
-final quede rojo. En `dry_run`, restaura el checkout por contrato; no es la ruta
-de preparación de un candidato. Por tanto, los cambios legítimos no se pierden
-en el flujo normal y no se aprueban automáticamente. El cron sigue deshabilitado.
-
-El builder urbano depende del crosswalk versionado y no lo reconstruye el
-orquestador. Una nueva edición debe detenerse ante la SHA distinta; la persona
-reconstruye y revisa manualmente el crosswalk con las versiones vigente e
-histórica de callejero correspondientes. No se amplía esa automatización.
-
-Orden recomendado: **#279 primero**, porque integra la abstención acotada y las
-candidaturas revisables; ejecutar su despliegue validado al fusionar. Después
-**#278**, que actualiza la documentación al comportamiento ya integrado. Ambos
-PR siguen abiertos y no se fusionaron. Se recomienda completar las CI más
-recientes de ambos antes de aprobar; fusionar `main` activa el despliegue.
-
-### Decisiones del propietario
-
-1. Aprobar `hotel_demand.reference_date` 2026-08→2026-10.
-2. Aprobar los pins VUT 1.025→1.031 licencias y 1.483→1.490 unidades, teniendo
-   presente que hubo revisiones históricas y que no son altas/bajas individuales
-   verificadas.
-3. Aprobar la huella de licencias y los nuevos callejeros del crosswalk en #279;
-   conservar la revisión manual del crosswalk en futuras ediciones.
-4. Aceptar la abstención temporal de `info` mientras el catálogo publicado siga
-   por debajo de cuatro. Si el catálogo vuelve a cuatro o más registros válidos,
-   el builder reanuda automáticamente la capa; no hay aprobación o publicación
-   automática de los cambios científicos.
-5. Aprobar como política V1 pendiente las propuestas de frescura por fuente; no
-   se introducen nuevos estados de interfaz.
-
-El cron permanece deshabilitado; el correo a Madrid Destino no se envió, las
-licencias no cambiaron y Urban What-If sigue apagado.
+La base funcional #279 está en `3df58bef529c39f8b4ee0e87962c55e70179287a`.
+[CI Test](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47440845776)
+y [CI Deploy](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47440845822)
+terminaron en verde y la [identidad de Pages](https://soroushkarahrodi79-oss.github.io/madrid-tourism-intelligence-lens/build-identity.json)
+confirmó el commit publicado. #278 actualiza este registro y prepara el filtro
+de schedule; su merge y el despliegue de documentación se registran en
+`STATUS.md` una vez completados. La issue principal es [#277](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/277).

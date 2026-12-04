@@ -1,6 +1,6 @@
 # Estado del proyecto (una página)
 
-Verificado el **4-dic-2026** sobre `main` @ `7ec2c52` (merge de #276). La identidad pública de GitHub Pages coincide con ese SHA. La auditoría de fiabilidad de fuentes está en [`DATA_RELIABILITY_V1.md`](DATA_RELIABILITY_V1.md) y seguimiento en [issue #277](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/277).
+Verificado el **5-dic-2026**. #279 integró los candidatos Data Reliability V1 en `main` @ `3df58bef529c39f8b4ee0e87962c55e70179287a` (historia conserva el head revisado `84a9de0`); Test y Deploy pasaron y la identidad pública de Pages coincide. #278 actualiza este estado y limita el schedule a hotelería INE y VUT, sin activar el cron. Detalle en [`DATA_RELIABILITY_V1.md`](DATA_RELIABILITY_V1.md); cierre de seguimiento en [issue #277](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/277).
 
 **Regla que conviene tener presente:** un merge en `main` despliega a GitHub Pages automáticamente (`.github/workflows/deploy-pages.yml`, `on: push: branches: [main]`). Fusionar es publicar.
 
@@ -47,9 +47,13 @@ Verificado el **4-dic-2026** sobre `main` @ `7ec2c52` (merge de #276). La identi
 
 ## Pendiente
 
+Data Reliability V1 está verificado en producción. `info` y `stay` quedan como mantenimiento externo; la ausencia de cobertura mantiene abstenciones y no equivale a cero. La política de frescura V1 y candidaturas INE/VUT/licencias están aprobadas. El cron no se activa y ninguna candidatura se aprueba ni publica automáticamente.
+
+
 | Qué | Bloquea | Quién decide |
 |---|---|---|
-| Avisar a Madrid Destino / al responsable del conjunto en datos.madrid.es (`dgtransparenciayc@madrid.es`) de que el enlace del feed de alojamientos está roto, o encontrar la ruta nueva si la publican | recuperar la capa `stay` con datos reales | propietario |
+| `stay`: esperar una ruta XML oficial vigente para `300032-0-turismo-alojamientos`; el enlace actual redirige a la portada HTML. La solicitud técnica está preparada, no enviada; la abstención continúa | recuperar la capa `stay` con procedencia oficial | mantenimiento externo; no bloquea Data Reliability V1 |
+| `info`: esperar recuperación/documentación oficial de cobertura para `201105-0-informacion-turismo`; se observa 1 punto frente al mínimo de 4 y se mantiene la abstención | restablecer cobertura suficiente sin relajar el mínimo | mantenimiento externo; no bloquea Data Reliability V1 |
 | Enviar la consulta al OSMF Licensing Working Group ([borrador](OSMF_LWG_CONSULTATION_DRAFT.md), sin enviar) | reactivar el dossier por punto; Compare con exportación | propietario |
 | Reconciliar #267 con PR #268: #267 continúa abierta como diseño P2.0 “sin implementación”; #268 añadió la shape al Evidence Registry, pero no la conectó a la app ni al explorador. La issue condiciona P2.1 a aprobación posterior del propietario; no asumir que el merge de #268 cerró esa decisión | claridad del alcance y de la aprobación antes de cualquier exposición en producto | propietario |
 | ~~Probar Compare Core con el grafo real~~ hecho en #255; ~~interfaz de Compare~~ hecha en T10 ([`NETWORK_COMPARE_V1.md`](NETWORK_COMPARE_V1.md) §7) | — | — |
@@ -57,7 +61,7 @@ Verificado el **4-dic-2026** sobre `main` @ `7ec2c52` (merge de #276). La identi
 | Revisión visual humana de los tres recorridos de #200 (dibujar y editar, comparar A/B, consultar histórico y volver) | cerrar #200 | propietario, nadie más puede hacerla |
 | Validación con personas de #153 (abierta): protocolo, reclutamiento y sesiones. No la cubre #200 | cualquier afirmación de accesibilidad validada | propietario |
 | Decidir si se ejecuta la propuesta de etiqueta `v1.0.0` ([propuesta](RELEASE_V1_0_0_PROPOSAL.md)); el ORCID ya está presente en `CITATION.cff` desde #266 | publicar una versión citable | propietario |
-| Resolver los resultados del `dry_run` 46534459220 (dos guardas de VUT, una de INE y fallo no diagnosticado de `urban_licences`); después decidir si se activa el cron. El 4-dic la variable `REFRESH_SOURCES_ENABLED` no existe, así que sigue inerte | actualización automática segura de instantáneas periódicas | propietario |
+| Decidir en una operación posterior si se configura `REFRESH_SOURCES_ENABLED=true`. Sigue ausente; #278 deja el schedule limitado a `hotel_demand` y `vut_licences`, mientras `urban_licences` permanece manual y requiere reconstrucción/revisión del crosswalk | iniciar generación periódica de candidatos revisables | propietario; no forma parte del cierre técnico |
 
 Ninguna lectura de licencias de este proyecto ha sido revisada por un jurista. Separar archivos y declarar licencias es una decisión de diseño, no una garantía jurídica.
 

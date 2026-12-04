@@ -110,7 +110,15 @@ jobs:
         continue-on-error: true
         run: |
           ARGS=""
-          if [ -n "${{ inputs.sources }}" ]; then ARGS="$ARGS --only ${{ inputs.sources }}"; fi
+          # A scheduled run is deliberately limited to the two sources with
+          # stable, builder-validated candidate generation. Urban licences stay
+          # available to explicit manual runs because each new edition needs a
+          # separately rebuilt and reviewed callejero crosswalk.
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            ARGS="$ARGS --only hotel_demand,vut_licences"
+          elif [ -n "${{ inputs.sources }}" ]; then
+            ARGS="$ARGS --only ${{ inputs.sources }}"
+          fi
           if [ "${{ inputs.dry_run }}" = "true" ]; then ARGS="$ARGS --dry-run"; fi
           node scripts/refresh_sources.mjs $ARGS --report refresh-report.md --changed-paths-out refresh-paths.txt
 

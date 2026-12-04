@@ -214,29 +214,35 @@ ejecución, así que el log —que es donde se lee un fallo— decía únicament
 «builder exited 1». Ahora el informe se escribe también en la salida de error
 cuando la ejecución falla.
 
-## 12. Revisión Data Reliability V1 (4-dic-2026)
+## 12. Cierre Data Reliability V1 (5-dic-2026)
 
-El workflow sigue `active` en Actions y expone ejecución manual. La variable de
-repositorio `REFRESH_SOURCES_ENABLED` no existe en la lectura comprobada el
-4-dic-2026, por lo que la condición del job deja inertes las ejecuciones
-programadas. No se hallaron runs con evento `schedule`. No se activó la
-variable.
+El diagnóstico posterior resolvió el fallo del builder urbanístico: el fallo de
+la ejecución inicial no demostró un HTTP 403. La comprobación separada confirmó
+`package_show` y el CSV oficial, redirecciones y contenido recibidos, y las
+dependencias locales; la ejecución integral posterior completó el builder
+urbano. No se excluye `urban_licences` por bloqueo de runner. Cada nueva edición
+requiere reconstrucción y revisión manual del crosswalk con las versiones
+actual e histórica del callejero.
 
-No se encontró una ejecución de refresco posterior que completara el
-`dry_run` 46534459220. Ese resultado sigue abierto para revisión:
-`hotel_demand` presentó contenido
-nuevo y 1 valor fijado contradicho; `vut_licences`, contenido nuevo y 2 valores
-fijados contradichos; `urban_licences`, fallo del builder sin causa demostrada.
-La evidencia no permite atribuir ese último error al 403 del CKAN DataStore:
-el builder usa `package_show` y una descarga CSV distinta. Por tanto no se
-clasifica la fuente como no automatizable; requiere una ejecución diagnóstica
-manual.
+La [validación integral de refresco](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47434232417)
+corrió los tres IDs correctos. Los builders reportaron `unchanged`, no hubo
+pins contradichos y el manifiesto terminó con cero errores y dos advertencias
+explícitas, `info` y `stay`. El `dry_run` restaura los artefactos al terminar;
+la ejecución normal conserva los artefactos cambiados y genera una rama/PR de
+candidato para revisión. Ningún flujo aprueba ni publica automáticamente los
+cambios científicos. La continuidad de VUT incorpora la advertencia de
+revisiones históricas; los cambios netos no identifican altas o bajas
+individuales.
 
-La única ejecución manual posterior encontrada es 46679459945 (1-dic,
-`dry_run=true`, `sources=stay`), que terminó antes de ejecutar un builder:
-`stay` no está en la lista de tres IDs admitidos. Node y Python suites de esa
-ejecución terminaron en verde; el fallo fue de la entrada seleccionada, no de
-la disponibilidad de una fuente.
+El ajuste mínimo del workflow programa solo `hotel_demand` y `vut_licences` en
+eventos `schedule`. `urban_licences` sigue seleccionable mediante despacho
+manual. La variable `REFRESH_SOURCES_ENABLED` permanece sin configurar, por lo
+que no se activa el cron en este cierre.
 
-El procedimiento, coste, criterios de validación y decisiones del propietario
-quedan consolidados en [`DATA_RELIABILITY_V1.md`](DATA_RELIABILITY_V1.md) § P2–P5.
+El propietario aprobó los pins/candidaturas, guardas estructurales y política
+de frescura V1. `info` permanece en abstención mientras el catálogo entregue
+menos de cuatro registros válidos; `stay` permanece en abstención mientras la
+URL XML oficial entregue la portada HTML. Ambas dependencias quedan registradas
+como mantenimiento pendiente, sin bloquear el cierre técnico. Ver
+[`DATA_RELIABILITY_V1.md`](DATA_RELIABILITY_V1.md) y el estado de producción en
+[`STATUS.md`](STATUS.md).
