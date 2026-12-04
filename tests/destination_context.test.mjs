@@ -718,7 +718,7 @@ test("the disclosure states the source geography and the interpretation ceiling"
   assert.match(joined, /Encuesta de Ocupación Hotelera/);
   assert.match(joined, /Source geography:/);
   assert.match(joined, /municipality code 28079/);
-  assert.match(joined, /Observation period: August 2026/);
+  assert.match(joined, /Observation period: October 2026/);
   // The ceiling is last and never omitted.
   assert.equal(lines[lines.length - 1], HOTEL_SCOPE_CAVEAT);
 });

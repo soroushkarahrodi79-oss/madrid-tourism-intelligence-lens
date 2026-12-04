@@ -44,10 +44,12 @@ const MIME = {
 
 const artifact = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "planning", "madrid_urban_licences.json"), "utf8"));
 
-// Fixtures verified against the committed artifact.
-const HISTORICAL_ID = "k9-00017"; // crosswalk_state NDP_FOUND_HISTORICAL_ONLY
-const DISAGREEMENT_ID = "k9-00010"; // address_text_agrees === false
-const EXTENT = artifact.date_extent; // { min: "2023-01-13", max: "2026-09-30" }
+// Select provenance examples from this committed edition: NDP matches and
+// address agreement can legitimately change when the official callejero is
+// republished.
+const HISTORICAL_ID = artifact.records.find((record) => record.crosswalk_state === "NDP_FOUND_HISTORICAL_ONLY")?.id;
+const DISAGREEMENT_ID = artifact.records.find((record) => record.address_text_agrees === false)?.id;
+const EXTENT = artifact.date_extent; // bounds declared by this pinned register edition
 
 // A runtime request to an official source host is forbidden: K9 reads the
 // committed artifact only. (Mirrors the planning K6 contract, for licence hosts.)
@@ -204,11 +206,12 @@ test("K9 6: resolved coverage and the unmatched residual are disclosed with the 
   const { page } = await newPage();
   await enableLicences(page);
   const coverage = await page.locator("#licCoverage").textContent();
-  assert.match(coverage, /97\.97/);
-  assert.match(coverage, /11,265/);
-  assert.match(coverage, /11,498/);
+  const { row_match_rate, resolved_rows, total_rows, unresolved_rows } = artifact.coverage;
+  assert.ok(coverage.includes((row_match_rate * 100).toFixed(2)));
+  assert.ok(coverage.includes(resolved_rows.toLocaleString("en-US")));
+  assert.ok(coverage.includes(total_rows.toLocaleString("en-US")));
   const unmatched = await page.locator("#licUnmatched").textContent();
-  assert.match(unmatched, /233/);
+  assert.ok(unmatched.includes(unresolved_rows.toLocaleString("en-US")));
   // Residual classes are listed, not hidden.
   const residuals = await page.locator("#licResidualList li").count();
   assert.ok(residuals >= 3, "residual classes are enumerated");
@@ -306,6 +309,8 @@ test("K9 11: the evidence drawer carries ADDRESS_POINT provenance for both sourc
 test("K9 12: per-record historical-only and address-text-disagreement are inspectable", async () => {
   const { page } = await newPage();
   await enableLicences(page);
+  assert.ok(HISTORICAL_ID, "the pinned edition retains historical-only recovery records");
+  assert.ok(DISAGREEMENT_ID, "the pinned edition retains address-text disagreements");
   const hist = await page.evaluate((id) => window.__HALO_REGRESSION__.licencePopup(id), HISTORICAL_ID);
   assert.match(hist, /Historical-only recovery|polygon-derived/i);
   assert.match(hist, /not evidence of construction/i);

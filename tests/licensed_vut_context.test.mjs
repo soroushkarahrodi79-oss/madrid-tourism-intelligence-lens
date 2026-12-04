@@ -341,8 +341,8 @@ test("licences and units stay separate figures with separate names", () => {
       `${record.geography_level} ${record.official_id}: ${record.vut_units} units for ${record.vut_licences} licences`
     );
   }
-  assert.equal(VUT.counts.licences, 1025);
-  assert.equal(VUT.counts.vut_units, 1483);
+  assert.equal(VUT.counts.licences, 1031);
+  assert.equal(VUT.counts.vut_units, 1490);
 });
 
 test("nothing in the product calls a licence a dwelling, or a licence operating", () => {
@@ -432,9 +432,9 @@ test("this is descriptive context: no rank, no band, no percentile, no score", (
 
 test("the numerator's source state never becomes a reference date", () => {
   const state = vut.sourceState;
-  assert.equal(state.fileLastModified, "Mon, 07 Sep 2026 10:11:03 GMT");
-  assert.equal(state.fileStateLabel, "7 Sep 2026");
-  assert.equal(state.fileStateCompact, "Sep 2026");
+  assert.equal(state.fileLastModified, "Wed, 04 Nov 2026 12:16:27 GMT");
+  assert.equal(state.fileStateLabel, "4 Nov 2026");
+  assert.equal(state.fileStateCompact, "Nov 2026");
   assert.equal(state.publisherDeclaredReferenceDate, false);
 
   // There is no field on the model that a consumer could read as a period.
@@ -463,7 +463,7 @@ test("the two periods are exposed separately and never collapsed into one", () =
   assert.equal(profile.period.label, "1 Jan 2026");
 
   // The numerator carries a file state, and it is a different string.
-  assert.equal(profile.vut.sourceState.fileStateLabel, "7 Sep 2026");
+  assert.equal(profile.vut.sourceState.fileStateLabel, "4 Nov 2026");
   assert.notEqual(profile.vut.sourceState.fileStateLabel, profile.period.label);
 
   // Nothing anywhere merges them into one label.
@@ -492,9 +492,9 @@ test("an HTTP date is parsed as a file state, and anything else is left out", ()
 test("the grant-date span is exposed as a property of the records", () => {
   const span = vut.sourceState.grantDateSpan;
   assert.equal(span.earliest, "2019-03-06");
-  assert.equal(span.latest, "2026-09-02");
+  assert.equal(span.latest, "2026-10-20");
   assert.equal(span.earliestLabel, "6 Mar 2019");
-  assert.equal(span.latestLabel, "2 Sep 2026");
+  assert.equal(span.latestLabel, "20 Oct 2026");
 });
 
 // ------------------------------------------------------------------- comparison
@@ -647,9 +647,9 @@ test("the licensed-VUT disclosure is read from the committed sidecar", () => {
   assert.match(text, /Agencia de Actividades/);
   assert.match(text, /Administrative licence/);
   assert.match(text, /number of tourist-dwelling units included in each activity licence/);
-  assert.match(text, /HTTP Last-Modified observed on the resource file, 7 Sep 2026/);
+  assert.match(text, /HTTP Last-Modified observed on the resource file, 4 Nov 2026/);
   assert.match(text, /declares no reference or effective date, so this is not one/);
-  assert.match(text, /grant dates in this extract span 6 Mar 2019 to 2 Sep 2026/);
+  assert.match(text, /grant dates in this extract span 6 Mar 2019 to 20 Oct 2026/);
 
   // The operation caveat is the product's own sentence, and the committed
   // sidecar has to say the same thing, so the two cannot drift apart.

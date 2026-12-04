@@ -233,26 +233,26 @@ class CommittedCrosswalkRegression(unittest.TestCase):
 
     def test_pinned_counts(self):
         c = self.cov
-        self.assertEqual(c["licence_rows"], 11498)
-        self.assertEqual(c["distinct_licence_ndps"], 7938)
-        self.assertEqual(c["resolved_rows"], 11265)
-        self.assertEqual(c["unresolved_rows"], 233)
-        self.assertEqual(c["resolved_distinct_ndps"], 7795)
-        self.assertEqual(c["unresolved_distinct_ndps"], 143)
-        self.assertEqual(c["current_only_resolved_rows"], 11179)
-        self.assertEqual(c["historical_only_recovered_rows"], 86)
-        self.assertEqual(c["address_text_disagreement_rows"], 517)
+        self.assertEqual(c["licence_rows"], 11823)
+        self.assertEqual(c["distinct_licence_ndps"], 8138)
+        self.assertEqual(c["resolved_rows"], 11581)
+        self.assertEqual(c["unresolved_rows"], 242)
+        self.assertEqual(c["resolved_distinct_ndps"], 7991)
+        self.assertEqual(c["unresolved_distinct_ndps"], 147)
+        self.assertEqual(c["current_only_resolved_rows"], 11483)
+        self.assertEqual(c["historical_only_recovered_rows"], 98)
+        self.assertEqual(c["address_text_disagreement_rows"], 538)
 
     def test_residual_taxonomy_exhaustive_and_pinned(self):
         self.assertTrue(self.cov["residual_taxonomy_is_exhaustive"])
         self.assertEqual(
             self.cov["residual_taxonomy"],
             {
-                "ADDRESS_TEXT_DISAGREEMENT": 517,
-                "CAUSE_UNRESOLVED": 117,
-                "NDP_ABSENT_CURRENT_CALLEJERO": 116,
-                "NDP_FOUND_HISTORICAL_ONLY": 86,
-                "RESOLVED": 10662,
+                "ADDRESS_TEXT_DISAGREEMENT": 538,
+                "CAUSE_UNRESOLVED": 122,
+                "NDP_ABSENT_CURRENT_CALLEJERO": 120,
+                "NDP_FOUND_HISTORICAL_ONLY": 98,
+                "RESOLVED": 10945,
             },
         )
 
@@ -276,30 +276,30 @@ class CommittedLicenceRegression(unittest.TestCase):
 
     def test_three_family_counts(self):
         fc = self.meta["tipo_taxonomy"]["family_counts"]
-        self.assertEqual(fc["BUILDING_URBANISTIC_LICENCE_FAMILY"], 5938)
-        self.assertEqual(fc["ACTIVITY_LICENCE_FAMILY"], 5385)
-        self.assertEqual(fc["TEMPORARY_ACTIVITY_FAMILY"], 175)
+        self.assertEqual(fc["BUILDING_URBANISTIC_LICENCE_FAMILY"], 6104)
+        self.assertEqual(fc["ACTIVITY_LICENCE_FAMILY"], 5528)
+        self.assertEqual(fc["TEMPORARY_ACTIVITY_FAMILY"], 191)
         self.assertEqual(self.meta["tipo_taxonomy"]["unclassified_tipo_rows"], 0)
 
     def test_nivel_proteccion_three_absence_states(self):
         counts = self.meta["nivel_proteccion"]["counts"]
-        self.assertEqual(counts["EMPTY"], 2507)
-        self.assertEqual(counts["Sin Catalogar"], 5340)
-        self.assertEqual(counts["Sin protección"], 1040)
+        self.assertEqual(counts["EMPTY"], 2593)
+        self.assertEqual(counts["Sin Catalogar"], 5432)
+        self.assertEqual(counts["Sin protección"], 1119)
 
     def test_norma_zonal_missingness(self):
         nz = self.meta["norma_zonal_missingness"]
-        self.assertEqual(nz["missing"], 2505)
-        self.assertEqual(nz["both_protection_and_norma_missing"], 2505)
-        self.assertEqual(nz["only_protection_missing"], 2)
+        self.assertEqual(nz["missing"], 2587)
+        self.assertEqual(nz["both_protection_and_norma_missing"], 2587)
+        self.assertEqual(nz["only_protection_missing"], 6)
         self.assertEqual(nz["only_norma_missing"], 0)
 
     def test_coverage_and_granted_only(self):
         self.assertTrue(self.artifact["granted_only"])
-        self.assertEqual(self.artifact["coverage"]["resolved_rows"], 11265)
-        self.assertEqual(self.artifact["coverage"]["unresolved_rows"], 233)
-        self.assertEqual(self.artifact["coverage"]["current_only_resolved_rows"], 11179)
-        self.assertEqual(self.artifact["coverage"]["historical_only_recovered_rows"], 86)
+        self.assertEqual(self.artifact["coverage"]["resolved_rows"], 11581)
+        self.assertEqual(self.artifact["coverage"]["unresolved_rows"], 242)
+        self.assertEqual(self.artifact["coverage"]["current_only_resolved_rows"], 11483)
+        self.assertEqual(self.artifact["coverage"]["historical_only_recovered_rows"], 98)
 
     def test_responsible_declarations_excluded(self):
         self.assertEqual(self.meta["excluded"]["declaraciones_responsables_dataset"], "133556-0-declaraciones-responsables")

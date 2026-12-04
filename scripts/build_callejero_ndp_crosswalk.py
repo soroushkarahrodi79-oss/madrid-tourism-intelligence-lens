@@ -113,28 +113,28 @@ GEOGRAPHY_ARTIFACT = "data/geography/madrid_admin.geojson"
 # the engineering guardrails below are set far from them to pass legitimate source
 # change and fail only a material collapse.
 BASELINE = {
-    "licence_rows": 11498,
-    "distinct_licence_ndps": 7938,
-    "resolved_rows": 11265,
-    "resolved_distinct_ndps": 7795,
-    "unresolved_rows": 233,
-    "unresolved_distinct_ndps": 143,
-    "current_only_resolved_rows": 11179,
-    "historical_only_recovered_rows": 86,
-    "row_match_rate": 0.979736,
-    "ndp_match_rate": 0.981985,
+    "licence_rows": 11823,
+    "distinct_licence_ndps": 8138,
+    "resolved_rows": 11581,
+    "resolved_distinct_ndps": 7991,
+    "unresolved_rows": 242,
+    "unresolved_distinct_ndps": 147,
+    "current_only_resolved_rows": 11483,
+    "historical_only_recovered_rows": 98,
+    "row_match_rate": 0.979531,
+    "ndp_match_rate": 0.981937,
     "residual_taxonomy": {
-        "RESOLVED": 10662,
-        "ADDRESS_TEXT_DISAGREEMENT": 517,
-        "NDP_FOUND_HISTORICAL_ONLY": 86,
-        "CAUSE_UNRESOLVED": 117,
-        "NDP_ABSENT_CURRENT_CALLEJERO": 116,
+        "RESOLVED": 10945,
+        "ADDRESS_TEXT_DISAGREEMENT": 538,
+        "NDP_FOUND_HISTORICAL_ONLY": 98,
+        "CAUSE_UNRESOLVED": 122,
+        "NDP_ABSENT_CURRENT_CALLEJERO": 120,
     },
-    "calibrated_on": "2026-10-06",
+    "calibrated_on": "2026-12-04",
     "source_shas": {
-        "licence": "0f1009e3cfab7f3d02e180d9bda07e50b5539ffdccae70b941672f1046d0a8a0",
-        "current": "28b2ca7db810e23c0d5921ea2d3f79dceab3cad2d8d3947743476068960fbb28",
-        "historical": "5e67975fdf066f76521308e702bab98620122b497133eda72526eaed80bebea5",
+        "licence": "94f58ac60a335ac14ea80393faf714e6a53a52dea7133ba342f1027ded2fb108",
+        "current": "dc063f6021f221237e4998261825b066e92590085de0592fa89ff87045b31da0",
+        "historical": "e40132e57ace907302b39552afa9ab16d226149cab3d5e5c20c229ae1595845e",
     },
 }
 
@@ -144,7 +144,7 @@ BASELINE = {
 # unreachable) falls far below it while a small legitimate source update passes.
 # The historical-recovery floor ensures the historical route stays present and
 # functioning: an accidental regression that stopped using the historical file
-# would drop the ~86 recovered rows toward zero.
+# would drop the 98 recovered rows toward zero.
 MIN_ROW_MATCH_RATE = 0.90
 MIN_HISTORICAL_RECOVERED = 20
 MIN_RESOLVED_ROWS = 9000

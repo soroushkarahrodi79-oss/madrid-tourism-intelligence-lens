@@ -1,28 +1,28 @@
 {
   "contract_version": "1.0.0",
   "source_state": {
-    "xlsx_http_last_modified": "Mon, 07 Sep 2026 10:11:03 GMT",
-    "shp_http_last_modified": "Mon, 07 Sep 2026 10:09:10 GMT",
+    "xlsx_http_last_modified": "Wed, 04 Nov 2026 12:16:27 GMT",
+    "shp_http_last_modified": "Wed, 04 Nov 2026 12:12:52 GMT",
     "http_last_modified_is_not_a_reference_date": "These are the HTTP Last-Modified headers observed on the resource files when this build fetched them. They describe the state of the file served, not a publisher-declared publication, effective or reference date. The source declares none.",
     "grant_date_span": {
-      "records_with_grant_date": 1025,
+      "records_with_grant_date": 1031,
       "earliest_grant_date": "2019-03-06",
-      "latest_grant_date": "2026-09-02",
+      "latest_grant_date": "2026-10-20",
       "by_year": {
         "2019": 4,
         "2020": 56,
         "2021": 80,
-        "2022": 133,
-        "2023": 371,
+        "2022": 132,
+        "2023": 370,
         "2024": 180,
         "2025": 145,
-        "2026": 56
+        "2026": 64
       }
     }
   },
   "counts": {
-    "licences": 1025,
-    "vut_units": 1483,
+    "licences": 1031,
+    "vut_units": 1490,
     "barrios_with_at_least_one_licence": 106,
     "barrios": 131
   },
@@ -39,8 +39,8 @@
       "geography_level": "barrio",
       "official_id": "012",
       "parent_id": "01",
-      "vut_licences": 69,
-      "vut_units": 80,
+      "vut_licences": 68,
+      "vut_units": 79,
       "value_provenance": "DERIVED_FROM_LICENCE_RECORDS"
     },
     {
@@ -207,8 +207,8 @@
       "geography_level": "barrio",
       "official_id": "044",
       "parent_id": "04",
-      "vut_licences": 27,
-      "vut_units": 48,
+      "vut_licences": 28,
+      "vut_units": 50,
       "value_provenance": "DERIVED_FROM_LICENCE_RECORDS"
     },
     {
@@ -311,8 +311,8 @@
       "geography_level": "barrio",
       "official_id": "065",
       "parent_id": "06",
-      "vut_licences": 26,
-      "vut_units": 39,
+      "vut_licences": 25,
+      "vut_units": 38,
       "value_provenance": "DERIVED_FROM_LICENCE_RECORDS"
     },
     {
@@ -551,8 +551,8 @@
       "geography_level": "barrio",
       "official_id": "111",
       "parent_id": "11",
-      "vut_licences": 17,
-      "vut_units": 18,
+      "vut_licences": 18,
+      "vut_units": 19,
       "value_provenance": "DERIVED_FROM_LICENCE_RECORDS"
     },
     {
@@ -703,8 +703,8 @@
       "geography_level": "barrio",
       "official_id": "136",
       "parent_id": "13",
-      "vut_licences": 15,
-      "vut_units": 20,
+      "vut_licences": 19,
+      "vut_units": 24,
       "value_provenance": "DERIVED_FROM_LICENCE_RECORDS"
     },
     {
@@ -767,8 +767,8 @@
       "geography_level": "barrio",
       "official_id": "152",
       "parent_id": "15",
-      "vut_licences": 43,
-      "vut_units": 59,
+      "vut_licences": 44,
+      "vut_units": 60,
       "value_provenance": "DERIVED_FROM_LICENCE_RECORDS"
     },
     {
@@ -879,8 +879,8 @@
       "geography_level": "barrio",
       "official_id": "171",
       "parent_id": "17",
-      "vut_licences": 8,
-      "vut_units": 8,
+      "vut_licences": 9,
+      "vut_units": 9,
       "value_provenance": "DERIVED_FROM_LICENCE_RECORDS"
     },
     {
@@ -1079,8 +1079,8 @@
       "geography_level": "district",
       "official_id": "01",
       "parent_id": "28079",
-      "vut_licences": 176,
-      "vut_units": 222,
+      "vut_licences": 175,
+      "vut_units": 221,
       "value_provenance": "DERIVED_FROM_BARRIO_TOTALS"
     },
     {
@@ -1103,8 +1103,8 @@
       "geography_level": "district",
       "official_id": "04",
       "parent_id": "28079",
-      "vut_licences": 49,
-      "vut_units": 80,
+      "vut_licences": 50,
+      "vut_units": 82,
       "value_provenance": "DERIVED_FROM_BARRIO_TOTALS"
     },
     {
@@ -1119,8 +1119,8 @@
       "geography_level": "district",
       "official_id": "06",
       "parent_id": "28079",
-      "vut_licences": 127,
-      "vut_units": 182,
+      "vut_licences": 126,
+      "vut_units": 181,
       "value_provenance": "DERIVED_FROM_BARRIO_TOTALS"
     },
     {
@@ -1159,8 +1159,8 @@
       "geography_level": "district",
       "official_id": "11",
       "parent_id": "28079",
-      "vut_licences": 62,
-      "vut_units": 88,
+      "vut_licences": 63,
+      "vut_units": 89,
       "value_provenance": "DERIVED_FROM_BARRIO_TOTALS"
     },
     {
@@ -1175,8 +1175,8 @@
       "geography_level": "district",
       "official_id": "13",
       "parent_id": "28079",
-      "vut_licences": 56,
-      "vut_units": 82,
+      "vut_licences": 60,
+      "vut_units": 86,
       "value_provenance": "DERIVED_FROM_BARRIO_TOTALS"
     },
     {
@@ -1191,8 +1191,8 @@
       "geography_level": "district",
       "official_id": "15",
       "parent_id": "28079",
-      "vut_licences": 105,
-      "vut_units": 135,
+      "vut_licences": 106,
+      "vut_units": 136,
       "value_provenance": "DERIVED_FROM_BARRIO_TOTALS"
     },
     {
@@ -1207,8 +1207,8 @@
       "geography_level": "district",
       "official_id": "17",
       "parent_id": "28079",
-      "vut_licences": 16,
-      "vut_units": 17,
+      "vut_licences": 17,
+      "vut_units": 18,
       "value_provenance": "DERIVED_FROM_BARRIO_TOTALS"
     },
     {
@@ -1247,8 +1247,8 @@
       "geography_level": "municipality",
       "official_id": "28079",
       "parent_id": null,
-      "vut_licences": 1025,
-      "vut_units": 1483,
+      "vut_licences": 1031,
+      "vut_units": 1490,
       "value_provenance": "DERIVED_FROM_BARRIO_TOTALS"
     }
   ]

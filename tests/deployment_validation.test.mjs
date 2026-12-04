@@ -1407,6 +1407,71 @@ test("accommodation collapsing to unclassified fails the build", () => {
   assert.match(errorText(result), /classified as "other".*above the .*guardrail/s);
 });
 
+test("the official info catalogue may abstain only for a valid response below its unchanged floor", () => {
+  const registry = testRegistry();
+  const info = registry.sources.find((source) => source.id === "info");
+  info.integrity_guardrail.min_count = 4;
+  info.integrity_guardrail.baseline_count = 10;
+  info.unavailable_under_guardrail_is_allowed = true;
+
+  const artifacts = healthyArtifacts();
+  artifacts["runtime_poi.json"].layers.info = [];
+  artifacts["runtime_poi.json"].status.info = {
+    ok: false,
+    count: 0,
+    error: "official catalogue coverage below structural floor: 1 valid record(s), minimum 4; withheld as unavailable",
+    degradation_reason: "below_integrity_floor",
+    observed_count: 1,
+  };
+
+  const result = run(artifacts, registry);
+  assert.equal(errorText(result), "");
+  assert.equal(result.ok, true);
+  assert.match(result.warnings.join(" | "), /Tourist information points: unavailable in this build/);
+  assert.match(result.warnings.join(" | "), /1 valid record\(s\), minimum 4/);
+  assert.equal(info.integrity_guardrail.min_count, 4);
+  assert.equal(info.integrity_guardrail.baseline_count, 10);
+});
+
+test("info HTTP/schema failures and malformed under-floor declarations still block", () => {
+  const registry = testRegistry();
+  const info = registry.sources.find((source) => source.id === "info");
+  info.integrity_guardrail.min_count = 4;
+  info.unavailable_under_guardrail_is_allowed = true;
+
+  const cases = [
+    { error: "HTTP 403" },
+    { error: "official catalogue coverage below structural floor: 4 valid record(s), minimum 4", degradation_reason: "below_integrity_floor", observed_count: 4 },
+    { error: "official catalogue coverage below structural floor: 1 valid record(s), minimum 4", degradation_reason: "below_integrity_floor", observed_count: 1, keepRecord: true },
+  ];
+  for (const testCase of cases) {
+    const artifacts = healthyArtifacts();
+    artifacts["runtime_poi.json"].layers.info = testCase.keepRecord ? poiRecords("info", 1) : [];
+    artifacts["runtime_poi.json"].status.info = {
+      ok: false,
+      count: 0,
+      error: testCase.error,
+      ...(testCase.degradation_reason ? { degradation_reason: testCase.degradation_reason } : {}),
+      ...(testCase.observed_count ? { observed_count: testCase.observed_count } : {}),
+    };
+    assert.equal(run(artifacts, registry).ok, false, testCase.error);
+  }
+});
+
+test("an info response marked available still fails the unchanged structural floor", () => {
+  const registry = testRegistry();
+  const info = registry.sources.find((source) => source.id === "info");
+  info.integrity_guardrail.min_count = 4;
+  info.unavailable_under_guardrail_is_allowed = true;
+  const artifacts = healthyArtifacts();
+  artifacts["runtime_poi.json"].layers.info = poiRecords("info", 1);
+  artifacts["runtime_poi.json"].status.info.count = 1;
+
+  const result = run(artifacts, registry);
+  assert.equal(result.ok, false);
+  assert.match(errorText(result), /Tourist information points: 1 record\(s\) is below the integrity guardrail of 4/);
+});
+
 // The 2026-12-01 case: Madrid Destino migrated its portal and the published
 // accommodation XML route died. A vanished publisher must not be treated as a
 // corrupt build, because that froze the whole site; but it must not weaken any
@@ -2450,6 +2515,12 @@ test("the manifest cannot present the packaged fallback as authoritative Madrid 
 test("source registry is internally coherent", () => {
   const ids = REAL_REGISTRY.sources.map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length, "source ids must be unique");
+  const info = REAL_REGISTRY.sources.find((source) => source.id === "info");
+  assert.equal(info.integrity_guardrail.min_count, 4, "info structural floor stays unchanged");
+  assert.equal(info.integrity_guardrail.baseline_count, 10, "info historical baseline stays unchanged");
+  assert.equal(info.update_frequency, "DAILY", "the publisher declares a daily update cadence");
+  assert.equal(info.unavailable_under_guardrail_is_allowed, true);
+  assert.match(info.unavailable_under_guardrail_note, /unknown coverage, not a citywide count or zero/);
 
   for (const source of REAL_REGISTRY.sources) {
     assert.ok(source.display_name, `${source.id} needs a display_name`);
@@ -2839,7 +2910,7 @@ test("the licensed-VUT registry entry states its ceiling and refuses the forbidd
   // The period contract, which is the delicate part: no invented reference date.
   assert.equal(vut.source_period_exposed_by_source, false);
   assert.match(vut.source_period_semantics, /declares NO reference date and NO effective date/);
-  assert.match(vut.source_period_semantics, /NOT a publisher-declared publication, effective or reference date/);
+  assert.match(vut.source_period_semantics, /not publication or reference/);
   assert.match(vut.source_period_semantics, /never shown as one shared period/);
 
   // The zero is a real zero, and a failure is never degraded into one.

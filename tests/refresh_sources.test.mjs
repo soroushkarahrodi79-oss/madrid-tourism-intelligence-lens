@@ -21,6 +21,7 @@ import test from "node:test";
 import {
   REFRESHABLE,
   stripClocks,
+  stripDerivedArtifactFingerprint,
   observeHotelDemandReferenceDate,
   replaceRetrievedAt,
 } from "../scripts/refresh_sources.mjs";
@@ -63,6 +64,22 @@ test("clock stripping reaches nested objects and arrays, not just the top level"
     editions: [{ generated_at: "2026-09-30T14:04:49Z", rows: 12 }],
   });
   assert.deepEqual(stripped, { source: { authority: "INE" }, editions: [{ rows: 12 }] });
+});
+
+test("urban licence refresh ignores only its clock-derived sidecar fingerprint", () => {
+  const before = {
+    fingerprint: { algorithm: "sha256", scope: "canonical JSON of the artifact object", value: "old" },
+    coverage: { resolved_rows: 11581 },
+  };
+  const after = {
+    fingerprint: { algorithm: "sha256", scope: "canonical JSON of the artifact object", value: "new" },
+    coverage: { resolved_rows: 11581 },
+  };
+  assert.equal(REFRESHABLE.find((entry) => entry.id === "urban_licences").ignoreDerivedArtifactFingerprint, true);
+  assert.deepEqual(stripDerivedArtifactFingerprint(before), stripDerivedArtifactFingerprint(after));
+  assert.ok(orchestrator.includes("ignoreDerivedArtifactFingerprint"));
+  const changed = { ...after, coverage: { resolved_rows: 11580 } };
+  assert.notDeepEqual(stripDerivedArtifactFingerprint(changed), stripDerivedArtifactFingerprint(before));
 });
 
 test("the latest hotel-demand month is read from the observations, never inferred", () => {
@@ -151,6 +168,13 @@ test("the refresh prebuilds exactly what the Pages deploy prebuilds", () => {
       []);
   assert.deepEqual(commands(workflow), commands(deploy));
   assert.equal(commands(workflow).length, 3);
+});
+
+test("prebuild-only pedestrian output is restored before committed-artifact tests", () => {
+  const restore = workflow.indexOf("name: Restore prebuild-only pedestrian snapshot before tests");
+  const suites = workflow.indexOf("name: Node data and deployment suites");
+  assert.ok(restore >= 0 && restore < suites);
+  assert.match(workflow.slice(restore, suites), /git restore -- data\/pedestrian_activity\.json/);
 });
 
 test("only the paths the orchestrator listed are committed", () => {

@@ -16,6 +16,14 @@ const SOURCES = {
 // with the browser fallback in js/data.js and with the Lens eligibility test. It
 // is an extraction query boundary, not evidence of complete source coverage.
 const CENTRAL_MADRID_ENVELOPE = extraction.envelopeParam(extraction.RAIL_EXTRACTION_BOUNDS);
+const sourceRegistry = JSON.parse(await fs.readFile(new URL("../data/source_registry.json", import.meta.url), "utf8"));
+const infoSource = sourceRegistry.sources.find((source) => source.id === "info");
+const infoFloor = infoSource?.integrity_guardrail?.min_count;
+const infoScope = sourceRegistry.spatial_scopes?.[infoSource?.expected_spatial_scope];
+
+if (!Number.isInteger(infoFloor) || !infoScope) {
+  throw new Error("info integrity guardrail or scope is missing from data/source_registry.json");
+}
 
 function cleanText(v) {
   return String(v || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -115,6 +123,47 @@ async function tryLayer(name, loader) {
   }
 }
 
+async function tryInfoLayer() {
+  try {
+    const data = await fetchJson(SOURCES.info);
+    if (!Array.isArray(data?.["@graph"])) throw new Error("official info JSON is missing its @graph array");
+    const rawRecords = data["@graph"];
+    const malformed = rawRecords.find((record) => {
+      const location = record?.location ?? {};
+      return !record || !String(record.id ?? "").trim()
+        || !String(record.title ?? record.name ?? record.organization?.["organization-name"] ?? "").trim()
+        || !Number.isFinite(Number(location.latitude ?? record.latitude))
+        || !Number.isFinite(Number(location.longitude ?? record.longitude));
+    });
+    if (malformed) throw new Error("official info JSON contains a row without an id, name or finite coordinates");
+
+    const points = parseMadridOpenData(data, "info");
+    if (points.length !== rawRecords.length) {
+      throw new Error(`official info JSON parsed ${points.length} of ${rawRecords.length} rows`);
+    }
+    const ids = new Set(points.map((point) => point.id));
+    if (ids.size !== points.length) throw new Error("official info JSON contains duplicate ids");
+    const outside = points.find((point) => point.lat < infoScope.lat_min || point.lat > infoScope.lat_max
+      || point.lon < infoScope.lon_min || point.lon > infoScope.lon_max);
+    if (outside) throw new Error(`official info JSON contains an out-of-scope point (${outside.id})`);
+    if (!points.length) throw new Error("official info JSON contains no records");
+
+    if (points.length < infoFloor) {
+      return {
+        name: "info",
+        points: [],
+        ok: false,
+        error: `official catalogue coverage below structural floor: ${points.length} valid record(s), minimum ${infoFloor}; withheld as unavailable`,
+        degradationReason: "below_integrity_floor",
+        observedCount: points.length,
+      };
+    }
+    return { name: "info", points, ok: true, error: null };
+  } catch (error) {
+    return { name: "info", points: [], ok: false, error: error.message };
+  }
+}
+
 // F-02: every CRTM response is published only after it has been reconciled with an
 // independent count, OBJECTID list and OBJECTID enumeration for the SAME query (the
 // URL built by crtmStationQuery above is the single source of the predicate). A
@@ -136,7 +185,7 @@ let bikeRetrieval = null;
 
 const results = await Promise.all([
   tryLayer("museum", () => fetchJson(SOURCES.museums).then((d) => parseMadridOpenData(d, "museum"))),
-  tryLayer("info", () => fetchJson(SOURCES.info).then((d) => parseMadridOpenData(d, "info"))),
+  tryInfoLayer(),
   tryLayer("bike", async () => {
     const parsed = lensData.parseBiciMadCsv(await fetchJson(SOURCES.bikes, 15000, "text"), "published");
     bikeRetrieval = parsed.report;
@@ -171,6 +220,8 @@ const output = {
         ok: r.ok,
         count: r.points.length,
         error: r.error,
+        ...(r.degradationReason ? { degradation_reason: r.degradationReason } : {}),
+        ...(Number.isInteger(r.observedCount) ? { observed_count: r.observedCount } : {}),
         // The rectangle the rail query used, recorded so the browser can verify
         // it interprets the same contract (and fail closed when it does not).
         ...(r.name === "rail" ? { extraction: extraction.RAIL_EXTRACTION_RECORD, retrieval: buildRetrievalRecord(railRetrievalEvidence) } : {}),
