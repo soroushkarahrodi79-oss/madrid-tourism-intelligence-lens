@@ -22,6 +22,7 @@ import { VERIFIABLE, gitProvider, buildVerificationRecord } from "../scripts/dos
 const ROOT = process.env.QX_ROOT
   ? path.resolve(process.env.QX_ROOT)
   : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const urbanLicenceArtifact = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "planning", "madrid_urban_licences.json"), "utf8"));
 const ENGINE = process.env.QX_BROWSER === "webkit" ? webkit : chromium;
 const ENGINE_NAME = process.env.QX_BROWSER === "webkit" ? "webkit" : "chromium";
 const CAPTURE_DIR = process.env.QX_CAPTURE_DIR || null;
@@ -70,6 +71,13 @@ async function pageFor({ viewport = { width: 1280, height: 900 }, colorScheme = 
 }
 
 const snap = (page) => page.evaluate(() => window.__QUESTION_EXPLORER_TEST__.snapshot());
+async function prepareLicenceWindow(page, from, to) {
+  await page.evaluate(async () => {
+    await window.__HALO_REGRESSION__.enableLicences();
+    window.__HALO_REGRESSION__.disableLicences();
+  });
+  await page.evaluate(({ from, to }) => window.__HALO_REGRESSION__.setLicenceWindow(from, to), { from, to });
+}
 const answerState = (page) => page.evaluate(() => {
   const answer = document.querySelector("#qxAnswer");
   return answer.hidden ? null : {
@@ -325,11 +333,14 @@ test("a licence answer states the applied window and the register's unlocated ro
   t.after(() => context.close());
   await openExplorer(page);
   await selectAndAnalyze(page, "APR.02.09");
+  await prepareLicenceWindow(page, "2025-10-01", "2026-09-30");
   await askQuestion(page, "LICENCES_IN_LENS");
   // The result block only: the source's own ceiling (shown verbatim, in a disclosure) says "never summed into a cross-family total".
   const text = await page.locator("#qxAnswer .qx-section-result").textContent();
   assert.match(text, /1 Oct 2025 – 30 Sep 2026/);
-  assert.match(text, /233 \/ 11,498/);
+  const { unresolved_rows, total_rows } = urbanLicenceArtifact.coverage;
+  const grouped = (value) => value.toLocaleString("en-US");
+  assert.ok(text.includes(`${grouped(unresolved_rows)} / ${grouped(total_rows)}`));
   assert.doesNotMatch(text, /\btotal\b/i);
   const counts = await page.locator("#qxAnswer .qx-section-result .qx-facts dt").allTextContents();
   assert.equal(counts.filter((label) => /licences/i.test(label)).length, 3);
@@ -454,6 +465,7 @@ test("changing the grant-date window marks the licence answer out of date and re
   t.after(() => context.close());
   await openExplorer(page);
   await selectAndAnalyze(page, "APR.02.09");
+  await prepareLicenceWindow(page, "2025-10-01", "2026-09-30");
   await askQuestion(page, "LICENCES_IN_LENS");
   await settled(page);
   assert.match(await page.locator("#qxAnswer .qx-headline").textContent(), /1 Oct 2025 – 30 Sep 2026/);
