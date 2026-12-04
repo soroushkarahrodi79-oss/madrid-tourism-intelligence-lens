@@ -690,6 +690,18 @@ endpoint of the new portal is used in its place: the app routes under
 data distribution, and reading them would be scraping an unpublished source
 without licence or provenance.
 
+**Recomprobación, 4-dic-2026:** el portal municipal aún enumera siete recursos
+por idioma; el XML español mantiene metadato `application/xml`, pero su URL de
+descarga siguió redirigiendo al HTML de `madridcitytourism.com` (HTTP 200,
+`text/html`, raíz `html` y cero campos de latitud). La misma ruta bajo el dominio
+nuevo devolvió 404. La comunicación municipal confirma la sustitución de
+esMADRID.com por el portal nuevo, sin anunciar en ella una nueva ruta de
+exportación del dataset. El `runtime_poi.json` servido en Pages sigue declarando
+`stay.ok=false`, cero puntos y el error de contenido, no un cero de alojamientos.
+No apareció una candidata oficial que permitiera comparar cobertura o esquema.
+Reproducibilidad, URLs y dictamen: [`DATA_RELIABILITY_V1.md`](DATA_RELIABILITY_V1.md)
+§ P1.
+
 ### Accommodation feed coverage
 
 The accommodation feed is published as **"Alojamientos de la ciudad de Madrid"**,

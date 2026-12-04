@@ -86,6 +86,7 @@ Optional tests: unit tests use the Node built-in runner (`node --test tests/<nam
 | Read this | For |
 |---|---|
 | [`docs/STATUS.md`](docs/STATUS.md) | **one page: what is public, what is local only, what is decided and what is pending** |
+| [`docs/DATA_RELIABILITY_V1.md`](docs/DATA_RELIABILITY_V1.md) | audited source availability, refresh safety, known gaps and operating procedure |
 | [`docs/PRODUCT_SEMANTICS.md`](docs/PRODUCT_SEMANTICS.md) | the vocabulary that keeps the citizen and analyst readings honest |
 | [`docs/CLAIMS_AND_LIMITATIONS.md`](docs/CLAIMS_AND_LIMITATIONS.md) | what the project does and does not claim |
 | [`docs/DATA_PROVENANCE.md`](docs/DATA_PROVENANCE.md) | every dataset's source, licence and vintage |
