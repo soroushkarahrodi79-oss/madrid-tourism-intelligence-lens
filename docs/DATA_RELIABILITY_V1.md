@@ -233,7 +233,7 @@ referencias observadas que requieren aprobación del propietario.
 |---|---|---|---|---|
 | `hotel_demand` | El pin `reference_date` 2026-08 contradijo la serie publicada hasta 2026-10. | Artefacto 104→106 meses; pin 2026-08→2026-10. Sin cambios en los 104 meses compartidos. | Mismo municipio 28079, operación INE 238 y series fijadas. Septiembre y octubre son provisionales. El calendario INE lista octubre el 23-nov y la nota oficial confirma esa publicación. | Apto para generar candidatos automáticos; propietario debe aprobar el pin y el artefacto. |
 | `vut_licences` | Los pins `expected_source_totals.licences` 1.025→1.031 y `units` 1.483→1.490. El XLSX pasa de Last-Modified 7-sep a 4-nov; el extracto llega hasta concesiones de 20-oct. | Actualizados artefacto, sidecar y ambos pins. Se conservan 131 barrios y 106 con licencias. | 15 barrios cambiaron; los recuentos por año también revisan datos anteriores (2022: 133→132; 2023: 371→370). No se conservó el XLSX previo, así que los cambios no se pueden clasificar expediente por expediente. 30 pruebas Python y pruebas de despliegue/clientes cubren reconciliación y procedencia. | Apto para generar candidatos automáticos; revisión humana de aumentos, reducciones y pins. Referencia/publicación siguen indeterminadas. |
-| `urban_licences` | El builder paró con SHA del registro `0f1009e3cfab7f3d` frente a `94f58ac60a335ac1` fijado por el crosswalk. Era una edición del CSV distinta, no un 403 demostrado ni un cambio de esquema. | Reconstruido el crosswalk oficial antes del builder. CSV: 11.498→11.823 filas (+325 netas), 21 columnas sin cambio; 11.478 identidades NDP/fecha se mantienen, 20 dejan de aparecer y 345 aparecen. Crosswalk: 11.265→11.581 resueltas; 242 quedan fuera del mapa. Actualizados artefactos, fingerprints y baselines observados. | `RESOLUCION=Conceder` en todas las filas; cero `TIPO` nuevos sin clasificar. Cobertura espacial 97,97%→97,95%; histórico 86→98. Familias separadas 6.104/5.528/191; los umbrales 0,90, 9.000 y 20 no cambian. API y CSV oficiales dieron 200 en comprobaciones posteriores al 403 transitorio. | Candidatura válida con crosswalk exacto. Los cambios de edición requieren regenerar y revisar el crosswalk manualmente antes de aceptar el artefacto. No se ha probado bloqueo de runners GitHub. |
+| `urban_licences` | El builder paró por contradicción SHA: crosswalk guardaba `0f1009e3cfab7f3d02e180d9bda07e50b5539ffdccae70b941672f1046d0a8a0`; CSV recibido fue `94f58ac60a335ac14ea80393faf714e6a53a52dea7133ba342f1027ded2fb108`. Era otra edición de datos, no cambio de esquema. No fue un 403: `package_show` respondió 200 (JSON, 8.719 bytes), el recurso CSV 200 (`text/csv`, 3.004.516 bytes) con 21 columnas esperadas. Una descarga local posterior a varias peticiones dio 403 transitorio; un `package_show`, `HEAD` y `GET` posterior volvió a dar 200. | Reconstruidos crosswalk y artefacto en la misma candidatura. CSV: 11.498→11.823 filas (+325 netas); identidad NDP/fecha: 11.478 permanecen, 20 se retiran y 345 aparecen. Crosswalk: 11.265→11.581 resueltas; 242 no resueltas. Actualizados artefactos, fingerprints y baselines observados. | `RESOLUCION=Conceder` en todas las filas; cero `TIPO` nuevos sin clasificar. Cobertura 97,97%→97,95%; histórico 86→98. Familias separadas 6.104/5.528/191; umbrales 0,90, 9.000 y 20 intactos. El run real del runner completó la descarga y los tres builders: no hay evidencia de bloqueo de GitHub. Builder urbano con stdlib; entorno local Python 3.12, Shapely 2.1.2 y pyproj 3.7.2 para VUT. | Candidatura válida. Toda edición exige crosswalk de la misma edición y revisión humana; no se cambia la guarda SHA para hacerla pasar. Automatizable como candidato mientras el portal responda. Plan manual reproducible si solo se bloquea la descarga: guardar el CSV oficial intacto como `640505-1-licencias-urbanisticas-otorgadas.csv` en un cache privado con su `Last-Modified`, `ETag` y `Content-Length` en el sidecar `.headers.json`; ejecutar `build_callejero_ndp_crosswalk.py --cache-dir <cache> --out-dir data/callejero`, luego `build_urban_licences.py --cache-dir <cache> --out-dir data/planning`, y revisar huellas, esquema, cobertura y diff. El `package_show` sigue siendo requisito para resolver URL/recurso; si también falla, detenerse. La automatización actual no consume ese cache; como el runner descargó correctamente, no se excluye ahora la fuente. |
 | `stay` (alojamientos) | El catálogo `300032-0-turismo-alojamientos` sigue enlazando una ruta antigua. Esa ruta devuelve HTTP 200 tras redirigir a la portada HTML de Madrid City Tourism; la misma ruta bajo el dominio nuevo devuelve 404. | Se conserva `status.stay.ok=false` y la abstención. No se activó fallback ni se buscó otra ruta. | Catálogo municipal 200; XML antiguo termina en `https://www.madridcitytourism.com/`, `text/html`, raíz HTML y cero nodos de latitud; ruta nueva 404. El enlace PDF estructural de la documentación devuelve 200 `application/pdf`. | Sigue manual/no disponible hasta recibir del organismo la URL XML oficial. Correo preparado abajo, no enviado. |
 
 ### Reconciliación, fallos y reversibilidad
@@ -252,15 +252,24 @@ bytes y SHA-256 `94f58ac60a335ac14ea80393faf714e6a53a52dea7133ba342f1027ded2fb10
 No se atribuye el evento a un runner de GitHub.
 
 El validador global del dry-run no quedó verde: `info` produjo 1 punto frente a
-su mínimo 4, una guardia independiente de estas tres fuentes. Se conserva el
-mínimo. `stay` declaró su ausencia permitida; la capa peatonal optativa quedó
-no disponible por un 403 del DataStore en ese prebuild y no bloqueó. El dry-run
-restauró las fuentes después de comparar; los artefactos funcionales preparados
-son reversibles con un revert del PR sin tocar otras fuentes.
+su mínimo 4 (basal 10 a 29-sep), una guarda independiente de estas tres fuentes.
+Se conserva el mínimo. `stay` declaró su ausencia permitida; la capa peatonal
+optativa quedó no disponible por un 403 del DataStore en ese prebuild y no
+bloqueó. El run de Actions también terminó fallido por esta guarda, aunque el
+paso de refresco individual terminó correctamente con las tres fuentes sin
+fallos ni pins contradichos: 0 cambios de contenido y 3 fuentes `unchanged`.
+En ese run Node pasó 1.588/1.591 (3 omitidas) y Python 646 (42 omitidas). El
+resumen del workflow es [ejecución 47429778687](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47429778687).
+El dry-run restauró las fuentes después de comparar; los artefactos funcionales
+preparados son reversibles con un revert del PR sin tocar otras fuentes.
 
-Las pruebas dirigidas terminaron con 251/251 casos Node y 30/30 casos Python.
-Esto no sustituye al dry-run, cuyo estado de fuentes fue satisfactorio, ni al
-validador integral, que sigue bloqueado por `info`.
+La primera suite integral Node tuvo una prueba inestable en un checkout macOS:
+el CLI no reconocía su propia ruta cuando `/tmp` y `/private/tmp` eran alias.
+Se corrigió la detección de entrada mediante ruta real. La suite Node pasó
+1.588/1.591 (3 omitidas) y las suites Python 646 (42 omitidas en Actions; 51
+omitidas localmente). La prueba aislada del CLI pasó 9/9. Esto no sustituye al
+dry-run, cuyo estado de fuentes fue satisfactorio, ni al validador integral,
+que sigue bloqueado por `info`.
 
 ### Propuesta de frescura por fuente — para revisión humana
 
