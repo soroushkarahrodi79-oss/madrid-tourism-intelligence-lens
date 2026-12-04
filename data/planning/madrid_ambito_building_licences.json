@@ -8,8 +8,8 @@
   "derived_from": {
     "licences": {
       "artifact": "planning/madrid_urban_licences.json",
-      "sha256": "0c1498472e09b5e64daf554380679067f79813bb9c7268c438af749faba18d97",
-      "generated_at": "2026-10-06T21:18:08Z"
+      "sha256": "78bec3f94bfe7d0f4d1089f096301b10a1c4f482265110ede19e3b0ab0f8f683",
+      "generated_at": "2026-12-04T21:09:07Z"
     },
     "geometry": {
       "artifact": "planning/madrid_ambitos.geojson",
@@ -24,7 +24,7 @@
   "family": "BUILDING_URBANISTIC_LICENCE_FAMILY",
   "licence_period": {
     "min": "2023-01-13",
-    "max": "2026-09-30",
+    "max": "2026-10-30",
     "semantics": "Grant-date extent of the building-family records in the register; a property of the records, not a publication date and not the date of the planning state."
   },
   "proximity_flag": {
@@ -32,21 +32,21 @@
     "semantics": "Geometric proximity of the official address point to the boundary of its containing ámbito. It is NOT a positional error bound, a confidence interval or a minimum or maximum count."
   },
   "groups": {
-    "resolved_building_licences": 5812,
-    "inside_published_ambito": 939,
-    "inside_not_published_ambito": 341,
-    "outside_all_ambitos": 4532,
-    "unresolved_geolocation": 126,
-    "inside_published_ambito_within_10m_of_boundary": 125
+    "resolved_building_licences": 5974,
+    "inside_published_ambito": 967,
+    "inside_not_published_ambito": 354,
+    "outside_all_ambitos": 4653,
+    "unresolved_geolocation": 130,
+    "inside_published_ambito_within_10m_of_boundary": 127
   },
   "ambitos": {
     "S1:2026-01:585db074c122:AOE.00.02-RP": {
-      "building_licences": 5,
+      "building_licences": 6,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:AOE.00.07": {
-      "building_licences": 18,
-      "within_10m_of_boundary": 1
+      "building_licences": 19,
+      "within_10m_of_boundary": 2
     },
     "S1:2026-01:585db074c122:AOE.00.10": {
       "building_licences": 2,
@@ -97,7 +97,7 @@
       "within_10m_of_boundary": 1
     },
     "S1:2026-01:585db074c122:APE.05.31": {
-      "building_licences": 8,
+      "building_licences": 9,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:APE.08.06-RP": {
@@ -229,7 +229,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:APE.16.11-RP": {
-      "building_licences": 36,
+      "building_licences": 38,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:APE.16.12": {
@@ -385,7 +385,7 @@
       "within_10m_of_boundary": 3
     },
     "S1:2026-01:585db074c122:API.08.01": {
-      "building_licences": 12,
+      "building_licences": 13,
       "within_10m_of_boundary": 2
     },
     "S1:2026-01:585db074c122:API.08.02": {
@@ -409,7 +409,7 @@
       "within_10m_of_boundary": 1
     },
     "S1:2026-01:585db074c122:API.08.09": {
-      "building_licences": 3,
+      "building_licences": 4,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.08.13": {
@@ -445,7 +445,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.09.11": {
-      "building_licences": 3,
+      "building_licences": 4,
       "within_10m_of_boundary": 2
     },
     "S1:2026-01:585db074c122:API.09.12": {
@@ -485,7 +485,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.11.09": {
-      "building_licences": 1,
+      "building_licences": 3,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.11.10": {
@@ -549,7 +549,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.13.10": {
-      "building_licences": 10,
+      "building_licences": 12,
       "within_10m_of_boundary": 1
     },
     "S1:2026-01:585db074c122:API.13.11": {
@@ -613,15 +613,15 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.16.10": {
-      "building_licences": 1,
-      "within_10m_of_boundary": 0
+      "building_licences": 2,
+      "within_10m_of_boundary": 1
     },
     "S1:2026-01:585db074c122:API.16.11": {
       "building_licences": 1,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.16.15": {
-      "building_licences": 5,
+      "building_licences": 6,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.16.17": {
@@ -637,7 +637,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.16.24": {
-      "building_licences": 1,
+      "building_licences": 2,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.17.01": {
@@ -645,7 +645,7 @@
       "within_10m_of_boundary": 1
     },
     "S1:2026-01:585db074c122:API.17.02": {
-      "building_licences": 2,
+      "building_licences": 3,
       "within_10m_of_boundary": 1
     },
     "S1:2026-01:585db074c122:API.17.03": {
@@ -693,7 +693,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.19.04": {
-      "building_licences": 2,
+      "building_licences": 3,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.20.01": {
@@ -705,19 +705,15 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.20.07": {
-      "building_licences": 6,
+      "building_licences": 7,
       "within_10m_of_boundary": 1
     },
     "S1:2026-01:585db074c122:API.20.08": {
-      "building_licences": 2,
+      "building_licences": 3,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.20.09": {
       "building_licences": 3,
-      "within_10m_of_boundary": 0
-    },
-    "S1:2026-01:585db074c122:API.20.12": {
-      "building_licences": 1,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.20.16": {
@@ -730,6 +726,10 @@
     },
     "S1:2026-01:585db074c122:API.21.02": {
       "building_licences": 2,
+      "within_10m_of_boundary": 0
+    },
+    "S1:2026-01:585db074c122:API.21.06": {
+      "building_licences": 1,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.21.07": {
@@ -837,7 +837,7 @@
       "within_10m_of_boundary": 2
     },
     "S1:2026-01:585db074c122:APR.12.02": {
-      "building_licences": 1,
+      "building_licences": 2,
       "within_10m_of_boundary": 1
     },
     "S1:2026-01:585db074c122:APR.12.03": {
@@ -893,7 +893,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:APR.17.11": {
-      "building_licences": 5,
+      "building_licences": 6,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:APR.18.02/M": {
@@ -929,7 +929,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:UZI.0.07": {
-      "building_licences": 12,
+      "building_licences": 13,
       "within_10m_of_boundary": 1
     },
     "S1:2026-01:585db074c122:UZI.0.08": {
@@ -941,7 +941,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:UZI.0.10": {
-      "building_licences": 20,
+      "building_licences": 21,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:UZP.1.01": {
@@ -953,7 +953,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:UZP.1.03": {
-      "building_licences": 80,
+      "building_licences": 82,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:UZP.1.05": {
@@ -961,7 +961,7 @@
       "within_10m_of_boundary": 2
     },
     "S1:2026-01:585db074c122:UZP.2.01": {
-      "building_licences": 34,
+      "building_licences": 35,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:UZPp.02.03-RP": {
@@ -969,7 +969,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:UZPp.02.04-RP": {
-      "building_licences": 39,
+      "building_licences": 41,
       "within_10m_of_boundary": 1
     }
   },

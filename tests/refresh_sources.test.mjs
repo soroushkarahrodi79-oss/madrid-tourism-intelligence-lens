@@ -170,6 +170,13 @@ test("the refresh prebuilds exactly what the Pages deploy prebuilds", () => {
   assert.equal(commands(workflow).length, 3);
 });
 
+test("prebuild-only pedestrian output is restored before committed-artifact tests", () => {
+  const restore = workflow.indexOf("name: Restore prebuild-only pedestrian snapshot before tests");
+  const suites = workflow.indexOf("name: Node data and deployment suites");
+  assert.ok(restore >= 0 && restore < suites);
+  assert.match(workflow.slice(restore, suites), /git restore -- data\/pedestrian_activity\.json/);
+});
+
 test("only the paths the orchestrator listed are committed", () => {
   // A blanket `git add -- data` would commit the deploy-time snapshots the
   // prebuild above overwrites, including the committed no-evidence stub.

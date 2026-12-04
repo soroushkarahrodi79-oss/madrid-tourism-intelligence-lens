@@ -118,6 +118,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: cat refresh-report.md >> "$GITHUB_STEP_SUMMARY" || echo "no report produced" >> "$GITHUB_STEP_SUMMARY"
 
+      # The deployment prebuild may successfully fetch the optional pedestrian
+      # source and rewrite its tracked snapshot. The refresh above validates that
+      # freshly built deployment; tests must then read the committed snapshot, so
+      # restore only that unrelated tracked file before running the suites.
+      - name: Restore prebuild-only pedestrian snapshot before tests
+        if: ${{ !cancelled() }}
+        run: git restore -- data/pedestrian_activity.json
+
       # The suites that assert the data contracts. A pull request opened with
       # GITHUB_TOKEN does not trigger other workflows, so this is the only place
       # these run for an automated refresh; without them the pull request would
