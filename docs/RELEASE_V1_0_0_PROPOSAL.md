@@ -118,7 +118,9 @@ Desde un checkout de desarrollo, generar el ZIP del candidato con Python
 python3 scripts/prepare_scientific_release.py <commit-aprobado> /ruta/a/salida
 ```
 
-Desde la descarga del ZIP y su checksum, en macOS o Linux:
+Desde la descarga del ZIP científico y su checksum, en macOS o Linux. Los
+archivos automáticos de GitHub contienen el código fuente, y el ZIP adjunto
+aporta además los manifiestos de integridad y de datos de referencia.
 
 ```sh
 shasum -a 256 -c madrid-urban-evidence-lens-1.0.0.zip.sha256
@@ -146,8 +148,9 @@ npm ci
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Abrir `http://127.0.0.1:8000/`. El visor usa Leaflet local y no requiere
-compilación. `npm ci` instala las dependencias de desarrollo del lockfile
+Abrir `http://127.0.0.1:8000/?lg=es` para entrar directamente al visor.
+La portada `discover/` y sus imágenes quedan en el repositorio. El visor usa
+Leaflet local y no requiere compilación. `npm ci` instala las dependencias de desarrollo del lockfile
 (Playwright 1.63.0 y su núcleo). Los navegadores de Playwright se recuperan por
 separado con `npx --no-install playwright install chromium`. Las pruebas de
 integración completas se ejecutan en el checkout de desarrollo en CI.
