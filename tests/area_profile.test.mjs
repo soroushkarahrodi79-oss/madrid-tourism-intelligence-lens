@@ -578,7 +578,7 @@ test("the population is never interpolated into the lens", () => {
   assert.doesNotMatch(app, /residents\s*[*/]/);
   assert.doesNotMatch(app, /populationIndex[\s\S]{0,80}radius/);
   assert.doesNotMatch(app, /radius[\s\S]{0,80}residents/);
-  const statsBody = app.match(/function statsFor\(which\) \{([\s\S]*?)^\}/m)[1];
+  const statsBody = app.match(/function statsFor\([^)]*\) \{([\s\S]*?)^\}/m)[1];
   assert.doesNotMatch(statsBody, /population|residents|barrio/i);
 });
 

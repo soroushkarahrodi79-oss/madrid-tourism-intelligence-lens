@@ -390,7 +390,7 @@ test("the figure is a whole-barrio statistic and is never put in the circle", ()
   assert.doesNotMatch(app, /vut_units\s*[*/]/);
   assert.doesNotMatch(app, /vutIndex[\s\S]{0,80}radius/);
   assert.doesNotMatch(app, /radius[\s\S]{0,80}vut/i);
-  const statsBody = app.match(/function statsFor\(which\) \{([\s\S]*?)^\}/m)[1];
+  const statsBody = app.match(/function statsFor\([^)]*\) \{([\s\S]*?)^\}/m)[1];
   assert.doesNotMatch(statsBody, /vut|licence|licensed/i);
 
   // The pure module computes the ratio; the DOM layer never does arithmetic on
