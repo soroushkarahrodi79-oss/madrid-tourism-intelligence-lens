@@ -30,7 +30,7 @@ its open questions, is in [`docs/RELEASE_V1_0_0_PROPOSAL.md`](docs/RELEASE_V1_0_
 
 Place, Compare and City present urban development, tourism and mobility
 evidence with source provenance and interpretation limits. Spatial Comparison
-V2 covers circles, planning areas and mixed pairs. Network Evidence reports
+V2 covers circles, drawn polygons and mixed pairs. Network Evidence reports
 aggregates for five neighbourhoods. Network Reach and its A/B interface cover
 San Isidro. The PNOA Time Machine is a visual comparison of IGN orthophotos.
 Data Reliability V1 and Professional GIS UX V1 are public. The `info` and

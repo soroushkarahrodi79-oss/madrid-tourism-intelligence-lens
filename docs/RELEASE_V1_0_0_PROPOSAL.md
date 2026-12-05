@@ -35,8 +35,9 @@ La activación local sigue pendiente y queda fuera de esta versión del visor.
 - **Place, Compare y City** presentan evidencia documentada de urbanismo, turismo
   y movilidad en las unidades espaciales de cada fuente, con procedencia, ámbito,
   periodo y límites de interpretación.
-- **Spatial Comparison V2** permite comparar círculos, ámbitos de planeamiento
-  y pares mixtos. La comparación declara las diferencias de soporte espacial.
+- **Spatial Comparison V2** permite comparar círculos, polígonos dibujados y
+  pares mixtos. La comparación declara las diferencias de soporte espacial.
+  Compare ofrece además un recorrido separado para dos ámbitos oficiales.
 - **Network Evidence** presenta resultados agregados en cinco barrios. **Network
   Reach y Dynamic Network Compare** se limitan a San Isidro. A/B compara dos
   orígenes en el mismo barrio, para el mismo umbral y la misma categoría de
@@ -103,6 +104,7 @@ GitHub y controlar su descripción y licencias.
 [GitHub source archives](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives) ·
 [Git export-ignore](https://git-scm.com/docs/git-archive) ·
 [Conexión automática de Zenodo](https://help.zenodo.org/docs/github/enable-repository/) ·
+[Ingestión del ZIP fuente](https://github.com/inveniosoftware/invenio-github/blob/master/invenio_github/api.py) ·
 [Manual de Zenodo para software](https://help.zenodo.org/docs/vcs/archive-software/manual-upload/)
 
 ## 4. Reproducibilidad
@@ -207,6 +209,7 @@ encuentran en [el segundo depósito de datos](https://doi.org/10.5281/zenodo.246
 | Editor y fecha | Zenodo. Introducir la fecha efectiva de primera publicación del paquete aprobado y reflejarla en la cita. |
 | Licencias y acceso | MIT para código y documentación originales, BSD-2-Clause para Leaflet y OFL-1.1 para Inter y Source Serif 4. Registrar las licencias y su alcance en la descripción. Acceso público al ZIP validado tras aprobación. |
 | Idiomas | Inglés y español. |
+| Software | Aplicación web estática en JavaScript, con herramientas de preparación y reconstrucción en Python. Repositorio y URL de la versión en los campos específicos de software. |
 | Palabras clave | Geographic information systems, spatial comparison, urban evidence, Madrid, tourism, data provenance, pedestrian networks, OpenStreetMap, reproducibility. |
 | Repositorio y web | [Repositorio](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens) · [Aplicación pública](https://soroushkarahrodi79-oss.github.io/madrid-tourism-intelligence-lens/) |
 | Relaciones | `Requires` con `10.5281/zenodo.24288645` para reconstrucción y `References` con `10.5281/zenodo.24664797`. `IsIdenticalTo` con el URL del ZIP adjunto a GitHub cuando se confirme igualdad. Incluir URL de la etiqueta, SHA completo y SHA-256 del archivo en las notas. |
@@ -219,7 +222,8 @@ Madrid Urban Evidence Lens is bilingual, browser-based research software for
 examining documented urban development, tourism and mobility evidence in Madrid.
 Place, Compare and City expose the provenance, geographic scope, reference
 periods and interpretation limits of the source data. Spatial Comparison V2
-supports circle, planning-area and mixed comparisons. Network Evidence reports
+supports circles, drawn polygons and mixed pairs. Compare also offers a
+separate workflow for two official planning areas. Network Evidence reports
 aggregates for five neighbourhoods. Modelled pedestrian reach and A/B network
 comparison cover San Isidro only. The PNOA Time Machine compares IGN historical
 orthophotos as visual reference. The release includes the Data Reliability V1
@@ -241,7 +245,8 @@ Madrid Urban Evidence Lens es software científico bilingüe que funciona en el
 navegador para examinar evidencia documentada de urbanismo, turismo y movilidad
 en Madrid. Place, Compare y City exponen la procedencia, el ámbito, los periodos
 de referencia y los límites de interpretación de las fuentes. Spatial Comparison
-V2 admite círculos, ámbitos de planeamiento y pares mixtos. Network Evidence
+V2 admite círculos, polígonos dibujados y pares mixtos. Compare ofrece también
+un recorrido separado para dos ámbitos oficiales. Network Evidence
 publica resultados agregados para cinco barrios. El alcance peatonal modelizado
 y la comparación A/B de red se limitan a San Isidro. PNOA Time Machine contrasta
 ortofotos históricas del IGN como referencia visual. La versión incorpora los
@@ -294,6 +299,7 @@ sus condiciones.
 
 [CFF 1.2.0](https://github.com/citation-file-format/citation-file-format/blob/1.2.0/schema.json) ·
 [Crear depósito](https://help.zenodo.org/docs/deposit/create-new-upload/) ·
+[Licencias múltiples en Zenodo](https://help.zenodo.org/docs/deposit/describe-records/licenses/) ·
 [Reserva de DOI](https://help.zenodo.org/docs/deposit/describe-records/reserve-doi/) ·
 [DOI de versión y de concepto](https://zenodo.org/help/versioning)
 

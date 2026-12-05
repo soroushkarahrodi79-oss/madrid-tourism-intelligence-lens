@@ -72,6 +72,12 @@ A mode changes how existing evidence is read; it never flies the camera, switche
 
 ## Quick start
 
+If you downloaded the v1.0.0 scientific ZIP or a GitHub source archive,
+follow the [archive instructions](docs/RELEASE_V1_0_0_PROPOSAL.md#4-reproducibilidad)
+to recover the inputs needed to boot the viewer. The scientific ZIP includes
+the pinned input hashes. Screenshots and extended documentation are in
+[the GitHub repository](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens).
+
 No build step, no dependencies. Any static file server works:
 
 ```bash
