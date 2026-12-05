@@ -190,6 +190,37 @@ test("Barajas at 500 m, 900 m and 2 km: withheld at every radius, never the one 
   } finally { await close(page); }
 });
 
+test("Place recovers official category readings without turning them into totals, shares or exports", async () => {
+  const fixture = structuredClone(FIXTURE);
+  fixture.layers.museum = [{ id: "museum-1", lat: 40.4171, lon: -3.7031, name: "Municipal museum" }];
+  fixture.layers.info = [];
+  fixture.status.museum = { ok: true, count: 1 };
+  fixture.status.info = { ok: false, count: 0 };
+  const page = await openPage({ fixture });
+  try {
+    await place(page, "A", SOL, 900);
+    assert.equal(await text(page, "#tourismValue"), "Partial coverage");
+    assert.match(await text(page, "#tourismComponent"), /Museums · 1 catalogue record · 2026-10-23/);
+    assert.equal(await text(page, "#tourismComponent"), await text(page, "#placeCircleTourismComponent"));
+    assert.equal(await text(page, "#pctInfo"), "N/A");
+    await page.waitForFunction(() => /Madrid|Barajas/.test(document.querySelector("#areaContext").textContent));
+    await place(page, "A", BARAJAS, 500);
+    assert.match(await text(page, "#tourismComponent"), /Museums · 0 catalogue records/);
+    assert.equal(await text(page, "#mobilityValue"), "Withheld");
+    assert.match(await text(page, "#mobilityComponent"), /BiciMAD · 1 station record/);
+    assert.equal(await text(page, "#pctBike"), "—");
+    const values = await page.evaluate(() => window.__HALO_REGRESSION__.k11Projection().values);
+    assert.deepEqual(values.filter((value) => ["tourism", "mobility"].includes(value.id))
+      .map(({ id, value, state }) => [id, value, state]), [["tourism", null, "UNAVAILABLE"], ["mobility", null, "WITHHELD"]]);
+    await page.locator("#languageSelect").selectOption("es");
+    assert.match(await text(page, "#tourismComponent"), /Museos · 0 fichas del catálogo/);
+    assert.match(await text(page, "#mobilityComponent"), /BiciMAD · 1 registro de estación/);
+    await place(page, "A", [40.3, -3.2], 500);
+    assert.doesNotMatch(await text(page, "#tourismComponent"), /0 fichas/);
+    assert.equal(await text(page, "#mobilityComponent"), "");
+  } finally { await close(page); }
+});
+
 test("a genuine observed zero inside the queried area is a zero, not Withheld and not No data", async () => {
   const page = await openPage();
   try {

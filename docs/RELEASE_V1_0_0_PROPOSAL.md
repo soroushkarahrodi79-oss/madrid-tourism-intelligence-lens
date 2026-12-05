@@ -50,6 +50,9 @@ La activación local sigue pendiente y queda fuera de esta versión del visor.
 - **PNOA Time Machine** permite contrastar coberturas históricas del IGN como
   referencia visual. Los mosaicos dependen del servicio WMS.
 - **Data Reliability V1** documenta la frescura y las abstenciones de las fuentes.
+  El [candidato Core Indicator Coverage V1](CORE_INDICATOR_COVERAGE_V1.md)
+  muestra las fichas de museos y los registros BiciMAD por separado cuando
+  el total queda indisponible o retenido.
   **Professional GIS UX V1** consolida jerarquía, paneles, controles cartográficos
   y legibilidad. Los recorridos automatizados en producción son evidencia
   técnica sobre esos recorridos.
@@ -239,7 +242,8 @@ source and abstention contracts and the Professional GIS UX V1 interface.
 
 The application uses sources with different spatial and temporal coverage.
 Unavailable evidence is reported as an abstention and the `info` and `stay`
-layers abstain pending source recovery. It handles dated editions and does
+layers abstain pending source recovery. Place can expose museum and BiciMAD
+records as separately named partial evidence. It handles dated editions and does
 not provide real-time monitoring or causal inference. Modelled reach does not
 certify physical walkability. Formal user accessibility validation remains
 pending. Urban What-If and restricted exports are outside the public release.
@@ -262,7 +266,8 @@ contratos de Data Reliability V1 y la interfaz de Professional GIS UX V1.
 
 Las fuentes tienen coberturas y periodos distintos. La ausencia de evidencia se
 expresa mediante abstención, nunca como cero observado. Las capas `info` y
-`stay` siguen en abstención a la espera de recuperar sus fuentes. El visor usa
+`stay` siguen en abstención a la espera de recuperar sus fuentes. Place puede mostrar
+registros de museos y BiciMAD como evidencia parcial identificada. El visor usa
 ediciones con fecha, carece de monitorización en tiempo real y no realiza
 inferencias causales. El alcance modelizado carece de certificación de
 transitabilidad física. Queda pendiente la validación formal de accesibilidad

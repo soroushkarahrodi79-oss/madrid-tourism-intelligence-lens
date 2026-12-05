@@ -43,7 +43,7 @@
 })();
 </script>
 <link rel="stylesheet" href="assets/leaflet/leaflet.css">
-<link rel="stylesheet" href="css/app.css?v=20261205-gis-ux">
+<link rel="stylesheet" href="css/app.css?v=20261205-core-indicators">
 </head>
 <body>
 <a class="sr-only skip-link" href="#analysisPanel" data-i18n="a11y.skipToPanel">Skip to the analysis panel</a>
@@ -536,9 +536,9 @@
         <button type="button" class="evidence-link" data-evidence-prefix="place.metric." data-evidence-name="place.circleSummary" aria-haspopup="dialog"><span aria-hidden="true">i</span></button>
       </div>
       <div class="place-circle-summary-grid">
-        <div class="place-circle-reading"><span data-i18n="metric.tourism">Tourism POIs</span><strong id="placeCircleTourismValue">—</strong><small id="placeCircleTourismState">—</small></div>
+        <div class="place-circle-reading"><span data-i18n="metric.tourism">Tourism POIs</span><strong id="placeCircleTourismValue">—</strong><small id="placeCircleTourismState">—</small><small id="placeCircleTourismComponent" hidden></small></div>
         <div class="place-circle-reading"><span data-i18n="metric.stays">Hotels &amp; stays</span><strong id="placeCircleStayValue">—</strong><small id="placeCircleStayState">—</small></div>
-        <div class="place-circle-reading"><span data-i18n="metric.mobility">Mobility nodes</span><strong id="placeCircleMobilityValue">—</strong><small id="placeCircleMobilityState">—</small></div>
+        <div class="place-circle-reading"><span data-i18n="metric.mobility">Mobility nodes</span><strong id="placeCircleMobilityValue">—</strong><small id="placeCircleMobilityState">—</small><small id="placeCircleMobilityComponent" hidden></small></div>
         <div class="place-circle-reading"><span data-i18n="metric.utci">Mean UTCI</span><strong id="placeCircleHeatValue">—</strong><small id="placeCircleHeatState">—</small></div>
       </div>
     </section>
@@ -852,9 +852,9 @@
     <!-- SUPPORTING EVIDENCE: at most four Lens-circle figures. -->
   <div class="section-head" id="withinLensHead"><span>Within the Lens</span><small id="lensScopeHint">—</small><button type="button" class="evidence-link" data-evidence-prefix="place.metric." data-evidence-name="sec.withinLens" aria-haspopup="dialog"><span aria-hidden="true">i</span></button></div>
   <div class="metrics">
-    <div class="metric"><div class="metric-head"><i class="dot dot-museum"></i><span data-i18n="metric.tourism">Tourism POIs</span></div><div id="tourismValue" class="metric-value">—</div><div id="tourismFoot" class="metric-foot">within lens</div></div>
+    <div class="metric"><div class="metric-head"><i class="dot dot-museum"></i><span data-i18n="metric.tourism">Tourism POIs</span></div><div id="tourismValue" class="metric-value">—</div><div id="tourismFoot" class="metric-foot">within lens</div><div id="tourismComponent" class="metric-foot" hidden></div></div>
     <div class="metric"><div class="metric-head"><i class="dot dot-stay"></i><span data-i18n="metric.stays">Hotels & stays</span></div><div id="stayValue" class="metric-value">—</div><div id="stayFoot" class="metric-foot">within lens</div></div>
-    <div class="metric"><div class="metric-head"><i class="dot dot-bike"></i><span data-i18n="metric.mobility">Mobility nodes</span></div><div id="mobilityValue" class="metric-value">—</div><div id="mobilityFoot" class="metric-foot">BiciMAD + rail stations</div></div>
+    <div class="metric"><div class="metric-head"><i class="dot dot-bike"></i><span data-i18n="metric.mobility">Mobility nodes</span></div><div id="mobilityValue" class="metric-value">—</div><div id="mobilityFoot" class="metric-foot">BiciMAD + rail stations</div><div id="mobilityComponent" class="metric-foot" hidden></div></div>
     <div class="metric"><div class="metric-head"><i class="dot dot-heat"></i><span data-i18n="metric.utci">Mean UTCI</span> <span class="badge model">model</span></div><div id="heatValue" class="metric-value abstain">—</div><div id="heatFoot" class="metric-foot">HATI outdoor samples</div></div>
   </div>
 
@@ -874,6 +874,7 @@
     </div>
     <div class="card">
       <div class="card-title" data-i18n="mix.nearest">Nearest in active lens</div>
+      <p id="nearestCoverage" class="metric-foot" data-i18n="coverage.nearest" hidden>Available mapped records only.</p>
       <ul id="nearestList" class="nearest"><li>Loading…</li></ul>
     </div>
     <!-- LENS_INTERSECT_AMBITO: a MEMBERSHIP list, computed only while this
@@ -1306,11 +1307,11 @@
 <script src="js/historical-url.js?v=20261202-what-if"></script>
 <script src="js/temporal-manifest.js?v=20261202-what-if"></script>
 <script src="js/evidence-export.js?v=20261017-1"></script>
-<script src="js/scope-rail.js?v=20261205-gis-ux"></script>
-<script src="js/shell-copy.js?v=20261205-gis-ux"></script>
+<script src="js/scope-rail.js?v=20261205-core-indicators"></script>
+<script src="js/shell-copy.js?v=20261205-core-indicators"></script>
 <script src="js/appearance.js?v=20261020-1"></script>
 <script src="js/text-size.js?v=20261202-what-if"></script>
-<script src="js/legacy-copy.js?v=20261205-gis-ux"></script>
+<script src="js/legacy-copy.js?v=20261205-core-indicators"></script>
 <script src="js/data.js?v=20261129-1"></script>
 <script src="js/clustering.js?v=20260928-9"></script>
 <script src="js/marker-shapes.js?v=20261102-1"></script>
@@ -1319,8 +1320,8 @@
 <script src="js/spatial-command.js?v=20261202-what-if"></script>
 <script src="js/nl-command.js?v=20261202-what-if"></script>
 <script src="js/voice-input.js?v=20261124-1"></script>
-<script src="js/app.js?v=20261205-gis-ux"></script>
-<script src="js/tutorial.js?v=20261205-gis-ux"></script>
+<script src="js/app.js?v=20261205-core-indicators"></script>
+<script src="js/tutorial.js?v=20261205-core-indicators"></script>
 <script>
 /* The case is opt-in. Keep its DOM, styles and controller off the ordinary app
    path so existing scroll and appearance performance remain unchanged. */

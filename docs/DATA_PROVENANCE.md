@@ -598,6 +598,11 @@ impossible by construction rather than merely avoided by the interface.
   and periodicities, and the observation field names). Drift is a failing diff
   rather than a silent reinterpretation.
 
+The [Core Indicator Coverage V1 audit](CORE_INDICATOR_COVERAGE_V1.md) records
+the museum and BiciMAD component readings and the separately reviewed regional
+lodging register and municipal rail candidate. The latter two remain outside
+the operational source registry.
+
 ## Tourism & mobility POIs (`data/runtime_poi.json` + packaged fallback)
 
 On GitHub Pages the app is **deployment-snapshot first** so markers render immediately without waiting on third-party browser requests. The deployment snapshot is rebuilt from the public sources during Pages deployment. Per layer:

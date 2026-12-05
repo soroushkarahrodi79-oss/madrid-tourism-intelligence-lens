@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261205-gis-ux";
-const AREA_PROFILE_MODULE_VERSION = "20261205-gis-ux";
-const REGISTRY_ASSET_VERSION = "20261205-gis-ux";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261205-core-indicators";
+const AREA_PROFILE_MODULE_VERSION = "20261205-core-indicators";
+const REGISTRY_ASSET_VERSION = "20261205-core-indicators";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -1789,6 +1789,7 @@ let parkPoints = [];
 let parkStatus = "unavailable";
 let hatiAssets = [];
 let hatiStudyArea = null;
+let hatiStudyDate = null;
 let layerStatus = {};
 // The rectangle the loaded rail layer says it was extracted with (null when the
 // loaded layer states none). It is verified against the extraction contract in
@@ -4263,11 +4264,12 @@ function mobilityEligibilityFor(which) {
 // without the bike/rail components it is made of), so no renderer downstream can
 // display, compare, export or re-derive the truncated sum. Records and map
 // markers are untouched.
-function statsFor(which) {
-  return LensExtractionBounds.applyMobilitySafety(
-    poiStatsInGeometry(visiblePoiPoints(), activeAnalysisGeometry(which)),
-    mobilityEligibilityFor(which),
-  );
+function statsFor(which, includePlaceComponents = false) {
+  const points = poiStatsInGeometry(visiblePoiPoints(), activeAnalysisGeometry(which));
+  const stats = LensExtractionBounds.applyMobilitySafety(points, mobilityEligibilityFor(which));
+  // The comparison and export inputs keep their existing coverage gates. Place
+  // can describe BiciMAD independently without recovering the suppressed sum.
+  return includePlaceComponents ? { ...stats, observedBikeRecords: points.bike } : stats;
 }
 
 // One side of the Mobility count metric, as the halo/compare builders consume it.
@@ -4405,7 +4407,21 @@ function renderDeploymentPoiCount() {
   note.textContent = shellT("drawer.operationalPoiRecords").replace("{count}", count);
 }
 
-function renderHeatMetric(h) {
+function outsideHatiPilot(geometry) {
+  const bounds = hatiStudyArea?.bounds;
+  if (!bounds || !geometry) return false;
+  const rectangle = { south: bounds.lat_min, north: bounds.lat_max, west: bounds.lon_min, east: bounds.lon_max };
+  if (geometry.kind === ANALYSIS_GEOMETRY.CIRCLE) {
+    return LensExtractionBounds.eligibility(geometry.center, geometry.radiusM, rectangle).state === LensExtractionBounds.STATE.OUTSIDE;
+  }
+  // An enclosing box can prove disjointness. An overlap is inconclusive, so
+  // the card then reports only that the geometry has no admissible samples.
+  const { ring } = geometry;
+  return ring.every((p) => p.lat < rectangle.south) || ring.every((p) => p.lat > rectangle.north)
+    || ring.every((p) => p.lon < rectangle.west) || ring.every((p) => p.lon > rectangle.east);
+}
+
+function renderHeatMetric(h, geometry) {
   const hv = document.getElementById("heatValue");
   const hf = document.getElementById("heatFoot");
   hv.style.color = "";
@@ -4420,12 +4436,13 @@ function renderHeatMetric(h) {
   if (h.evidence === "NONE") {
     hv.textContent = "No evidence";
     hv.className = "metric-value abstain";
-    hf.textContent = "no HATI samples in lens";
+    hf.textContent = shellT(outsideHatiPilot(geometry) ? "coverage.hatiOutside" : "coverage.hatiNoSamples");
   } else {
     hv.textContent = h.mean.toFixed(1) + "°C";
     hv.className = "metric-value";
     hv.style.color = utciCategoryColor(h.mean);
-    hf.textContent = `${h.count} HATI sample${h.count !== 1 ? "s" : ""} · ${timestep}`;
+    const samples = shellTemplate(h.count === 1 ? "coverage.hatiSample" : "coverage.hatiSamples", { n: h.count });
+    hf.textContent = [samples, hatiStudyDate, timestep].filter(Boolean).join(" · ");
   }
   // K11 (#73): return the drawn projection so refresh() captures the SAME object
   // it rendered — the stats are computed once, never recomputed for the export.
@@ -7109,6 +7126,8 @@ async function loadAreaContext() {
 
   lastAreaRenderKey = null;
   updateAreaContext();
+  renderPlaceComponents(statsFor(active, true), activeAnalysisGeometry(active));
+  renderCircleSummary();
   renderCompare(); // AOI readiness can change comparison eligibility.
   renderScopeRail();
   // Same for the official administrative universe.
@@ -7921,9 +7940,35 @@ function mobilityExtractionNote(evidence) {
     : "Metro and Cercanías stations were queried only inside a central rectangle of Madrid. This Lens fits inside it, but completeness of the source within it is not verified.";
 }
 
-function refresh() {
-  for (const which of ["A", "B"]) lenses[which].circle.setRadius(radiusFor(which)).setLatLng(lenses[which].marker.getLatLng());
-  const s = statsFor(active);
+function renderPlaceComponents(stats, geometry) {
+  const canShow = (count, status) => Number.isInteger(count)
+    && status === "published"
+    && (count > 0 || SpatialComparison.areaProfile(geometry, geographyIndex).coverage === "covered");
+  const tourismPartial = deploymentPoiRecordsReady && layerStatus.info === "unavailable";
+  const mobilityPartial = stats.mobilityEvidence.withheld || layerStatus.rail === "unavailable";
+  const date = typeof loadedPoiVersion === "string" ? loadedPoiVersion.match(/^\d{4}-\d{2}-\d{2}/)?.[0] : null;
+  const describe = (key, n) => [shellTemplate(n === 1 ? `${key}One` : key, { n }), date].filter(Boolean).join(" · ");
+  const tourism = document.getElementById("tourismComponent");
+  const mobility = document.getElementById("mobilityComponent");
+  const museumAvailable = tourismPartial && canShow(stats.museum, layerStatus.museums);
+  tourism.textContent = museumAvailable ? describe("coverage.museum", stats.museum) : "";
+  if (museumAvailable) {
+    document.getElementById("tourismValue").textContent = shellT("coverage.partial");
+    document.getElementById("tourismFoot").textContent = shellT("coverage.infoMissing");
+  }
+  mobility.textContent = mobilityPartial && canShow(stats.observedBikeRecords, layerStatus.bikes)
+    ? describe("coverage.bike", stats.observedBikeRecords) : "";
+  tourism.hidden = !tourism.textContent;
+  mobility.hidden = !mobility.textContent;
+  document.getElementById("nearestCoverage").hidden = !tourismPartial && !mobilityPartial && layerStatus.stays !== "unavailable";
+  for (const [component, id] of [[tourism, "placeCircleTourismComponent"], [mobility, "placeCircleMobilityComponent"]]) {
+    const compact = document.getElementById(id);
+    compact.textContent = component.textContent;
+    compact.hidden = component.hidden;
+  }
+}
+
+function renderPlaceIndicators(s, geometry, heat) {
   renderCountMetric({
     valueId: "tourismValue",
     footId: "tourismFoot",
@@ -7942,7 +7987,7 @@ function refresh() {
     liveFoot: `${stayFilterLabel()} · within lens`,
     publishedFoot: `${stayFilterLabel()} · deployment snapshot`,
     snapshotFoot: `${stayFilterLabel()} · sample, not exhaustive`,
-    unavailableFoot: "source unavailable",
+    unavailableFoot: shellT("coverage.stayUnavailable"),
   });
   renderCountMetric({
     valueId: "mobilityValue",
@@ -7956,17 +8001,21 @@ function refresh() {
     withheldFoot: s.mobilityEvidence.withheld ? mobilityWithheldFoot(s.mobilityEvidence.extractionState) : null,
     note: mobilityExtractionNote(s.mobilityEvidence),
   });
-  // K11 (#73, no-recomputation invariant): heatStatsFor / pedestrianStatsFor /
-  // categoryMixState are each evaluated ONCE here. The render functions return the
-  // very projection they drew, so the PLACE capture below reuses those objects
-  // instead of recomputing them. The export never recomputes a displayed figure.
-  const activeHeat = heatStatsFor(active);
-  const heat = renderHeatMetric(activeHeat);
+  renderHeatMetric(heat, geometry);
+  renderPlaceComponents(s, geometry);
   renderCircleSummary();
+}
+
+function refresh() {
+  for (const which of ["A", "B"]) lenses[which].circle.setRadius(radiusFor(which)).setLatLng(lenses[which].marker.getLatLng());
+  const s = statsFor(active, true);
+  // Compute once and reuse the exact projections for display and export.
+  const heat = heatStatsFor(active);
+  renderPlaceIndicators(s, activeAnalysisGeometry(active), heat);
   const pedestrian = renderPedestrianMetric(pedestrianStatsFor(active));
   const mix = renderMix(s);
   renderNearest(s);
-  renderCompare({ stats: s, heat: activeHeat, pedestrian });
+  renderCompare({ stats: s, heat, pedestrian });
   updateAreaContext();
   renderPlanningContext();
   renderUrbanLicences();
@@ -8168,12 +8217,12 @@ function renderRadiusLabels() {
   radiusSlider.setAttribute("aria-label", `${lensName} radius`);
   // The lens section states its own geometry, so "within the lens" can never be
   // read as the administrative area above it.
-  document.getElementById("lensScopeHint").textContent = `${text} circle`;
+  const polygonActive = typeof polygonIsActiveGeometry === "function" && polygonIsActiveGeometry();
+  document.getElementById("lensScopeHint").textContent = polygonActive ? shellT("toolbar.polygon") : `${text} circle`;
   // The compact band's own heading and chip are CIRCLE claims. With a polygon as
   // the active geometry they would state a radius the reading does not have, so
   // they say what the geometry actually is. One place, on the refresh path, so a
   // later render cannot put the circle wording back.
-  const polygonActive = typeof polygonIsActiveGeometry === "function" && polygonIsActiveGeometry();
   const summaryRadius = document.getElementById("placeCircleSummaryRadius");
   if (summaryRadius) {
     summaryRadius.querySelector("use")?.setAttribute("href", polygonActive ? "#gis-lens-polygon" : "#gis-lens-circle");
@@ -8256,6 +8305,7 @@ document.getElementById("languageSelect").onchange = (event) => {
   // official codes and denominations inside it are never translated.
   renderGeoSearch();
   if (document.getElementById("evidenceDrawer").open) renderDrawerBody();
+  renderPlaceIndicators(statsFor(active, true), activeAnalysisGeometry(active), heatStatsFor(active));
   applyCopyLanguage();
   refreshClusterCopy();
   k11ApplyCopy();
@@ -9985,6 +10035,7 @@ async function boot() {
   hatiAssets = hatiAssetsData;
   hatiSourceVersion = hatiProvenance.source_commit_sha ?? null;
   hatiStudyArea = hatiProvenance.study_area || null;
+  hatiStudyDate = hatiProvenance.study_date || null;
   drawHatiStudyArea();
   hatiAssets.forEach((a) => addMarker(hatiPointFor(a, timestep)));
 
@@ -10951,7 +11002,10 @@ function k11ApplyLensRestore(which, lens) {
     lenses[which].circle.setLatLng([lens.lat, lens.lon]);
     setLensRadius(which, lens.radiusM); // the app's standard clamp+step applies to all radii
     lenses[which].circle.setRadius(radiusFor(which));
-    if (which === active && typeof radiusSlider !== "undefined") radiusSlider.value = radiusFor(which);
+    if (which === active && typeof radiusSlider !== "undefined") {
+      radiusSlider.value = radiusFor(which);
+      renderRadiusLabels();
+    }
   } catch (error) { /* a single lens failure never aborts the whole restore */ }
 }
 

@@ -40,6 +40,12 @@ remain outside the published scope.
 
 [Release scope, notes and archive procedure](docs/RELEASE_V1_0_0_PROPOSAL.md)
 
+### Changed in the Core Indicator Coverage candidate
+
+- Place shows separate museum and BiciMAD records when their combined reading
+  is unavailable or withheld. HATI labels the modelled date, time and samples.
+  [Coverage and source audit](docs/CORE_INDICATOR_COVERAGE_V1.md)
+
 ### Added
 
 - Evidence Registry shape `AMBITO_BUILDING_LICENCES`: for one exact ámbito code, the two

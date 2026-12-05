@@ -391,7 +391,7 @@ test("the panel separates the administrative area from the lens circle", () => {
 });
 
 test("the lens section states its own geometry so the two are never conflated", () => {
-  assert.match(app, /lensScopeHint"\)\.textContent = `\$\{text\} circle`/);
+  assert.match(app, /lensScopeHint"\)\.textContent = polygonActive \? shellT\("toolbar\.polygon"\) : `\$\{text\} circle`/);
 });
 
 test("the interface says 'official register', not the internal enum", () => {
@@ -578,7 +578,7 @@ test("the population is never interpolated into the lens", () => {
   assert.doesNotMatch(app, /residents\s*[*/]/);
   assert.doesNotMatch(app, /populationIndex[\s\S]{0,80}radius/);
   assert.doesNotMatch(app, /radius[\s\S]{0,80}residents/);
-  const statsBody = app.match(/function statsFor\(which\) \{([\s\S]*?)^\}/m)[1];
+  const statsBody = app.match(/function statsFor\([^)]*\) \{([\s\S]*?)^\}/m)[1];
   assert.doesNotMatch(statsBody, /population|residents|barrio/i);
 });
 

@@ -127,6 +127,8 @@ test("a configured Lens reading round-trips into a fresh browser context", async
       assert.equal(target.lensBEnabled, true);
       assert.equal(target.lensA.radiusM, 1200);
       assert.equal(target.lensB.radiusM, 800);
+      assert.equal(target.activeLens, "B");
+      assert.equal(await restored.locator("#lensScopeHint").textContent(), "800 m circle");
       assert.ok(Math.abs(target.lensA.lat - source.lensA.lat) < 1e-4, "Lens A lat restored");
       assert.ok(Math.abs(target.lensA.lon - source.lensA.lon) < 1e-4, "Lens A lon restored");
       assert.ok(Math.abs(target.lensB.lat - source.lensB.lat) < 1e-4, "Lens B lat restored");

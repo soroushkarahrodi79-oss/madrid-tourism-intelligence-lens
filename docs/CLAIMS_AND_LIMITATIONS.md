@@ -56,6 +56,13 @@
   [Planning-ámbito evidence V1](PLANNING_AMBITO_EVIDENCE_V1.md) and
   [Official edition change detection V1](AMBITO_CHANGE_DETECTION_V1.md).
 
+**Partial evidence in Place.** If the tourism or mobility total is withheld or
+unavailable, the candidate can show museum catalogue or BiciMAD station records
+under the name of the available source. These records do not supply a combined
+total or a comparison delta. Historical HATI readings refer only to the point
+samples at the stated model date and time.
+[Core Indicator Coverage V1](CORE_INDICATOR_COVERAGE_V1.md)
+
 ## What this application does NOT claim or establish
 
 This is a deliberate ceiling, not an oversight. The application does **not**
