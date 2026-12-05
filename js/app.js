@@ -8049,7 +8049,7 @@ if (P0A_ENABLED) {
 map.on("click", (e) => {
   // While sketching, map clicks belong to the geometry tool. Editing its draft
   // must never move the Lens centre or change the official area being read.
-  if (polygonDrawing || polygonEditing) return;
+  if (polygonSketchActive()) return;
   // In COMPARE + ámbito scope a map click SELECTS an official ámbito (A then B)
   // instead of moving a Lens; otherwise the Lens-move behaviour is unchanged.
   if (!handleAmbitoCompareMapClick(e.latlng)) {
@@ -8509,6 +8509,10 @@ function polygonToolbarState() {
   return { polygonMode, drawing: polygonDrawing, editing: polygonEditing, hasPolygon: Boolean(polygonGeometry) };
 }
 
+function polygonSketchActive() {
+  return spatialToolsOpen && (polygonDrawing || polygonEditing);
+}
+
 function renderSpatialToolbar() {
   const state = polygonToolbarState();
   const mode = shell.modes ? shell.modes.currentMode() : "PLACE";
@@ -8519,7 +8523,7 @@ function renderSpatialToolbar() {
   // Phone widths: while a polygon is being drawn or edited the bottom panel is
   // folded away (CSS, display:none, state intact) so the tools and the map get
   // the space. Leaving drawing/editing clears the class and the panel returns.
-  const sketching = spatialToolsOpen && (state.drawing || state.editing);
+  const sketching = polygonSketchActive();
   document.body.classList.toggle("polygon-drawing-active", sketching);
   // A vertex click must reach the map even when a cluster or thematic feature is underneath.
   for (const pane of polygonContextPanes) {
@@ -8823,7 +8827,7 @@ document.getElementById("polygonCancelButton")?.addEventListener("click", cancel
 document.getElementById("polygonDeleteButton")?.addEventListener("click", deletePolygon);
 
 map.on("click", (event) => {
-  if (!polygonDrawing) return;
+  if (!spatialToolsOpen || !polygonDrawing) return;
   addPolygonVertex({ lat: event.latlng.lat, lon: event.latlng.lng });
 });
 
@@ -8865,6 +8869,7 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     return;
   }
+  if (!polygonSketchActive()) return;
   if (event.key === "Escape" && polygonEditing) { cancelPolygonEditing(); event.preventDefault(); return; }
   if (!polygonDrawing) return;
   if (event.key === "Escape") { cancelPolygonDrawing(); event.preventDefault(); return; }

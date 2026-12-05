@@ -343,6 +343,16 @@ test("vertex edits stay in a draft until Apply and Cancel restores the committed
   const inside = points.filter((p) => lens.geometryContainsPoint(lens.createPolygonGeometry(applied.ring), p));
   assert.equal(Number(applied.readings.tourism),
     inside.filter((p) => p.type === "museum" || p.type === "info").length);
+  const committed = await readState(page);
+  await page.locator("#polygonEditButton").click();
+  await page.locator("#modeCityButton").click();
+  await page.locator("#modePlaceButton").click();
+  assert.equal(await page.locator("#spatialToolbar").isVisible(), false);
+  await page.mouse.click(825, 611);
+  assert.notDeepEqual(await lensCenters(), centers, "a suspended draft releases the map");
+  assert.deepEqual((await readState(page)).ring, committed.ring);
+  await page.locator("#spatialToolsToggle").click();
+  assert.equal(await page.locator("#polygonEditApplyButton").isVisible(), true, "the draft is available when tools reopen");
   await context.close();
 });
 

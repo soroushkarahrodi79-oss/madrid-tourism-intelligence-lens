@@ -167,7 +167,8 @@ test("Hospitality selection preserves the primary Lens click interaction", () =>
   // No layer may add a second early return that takes the primary Lens click.
   const earlyReturns = mapClickBody.match(/return;/g) || [];
   assert.equal(earlyReturns.length, 1, `only the polygon-drawing guard may return early: ${mapClickBody}`);
-  assert.match(mapClickBody, /if \(polygonDrawing \|\| polygonEditing\) return;/);
+  assert.match(mapClickBody, /if \(polygonSketchActive\(\)\) return;/);
+  assert.match(appSource, /function polygonSketchActive\(\) \{\s*return spatialToolsOpen && \(polygonDrawing \|\| polygonEditing\);/);
 });
 
 test("existing accommodation catalogue remains a separate layer", () => {
