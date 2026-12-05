@@ -87,7 +87,10 @@ def main():
     with ZipFile(target, "w") as archive:
         # Fixed ZIP metadata (writestr defaults to the current time).
         for name in sorted(contents):
-            archive.writestr(ZipInfo(f"{PACKAGE}/{name}"), contents[name])
+            member = ZipInfo(f"{PACKAGE}/{name}")
+            member.create_system = 3  # Unix file mode, including on Windows.
+            member.external_attr = 0o100644 << 16
+            archive.writestr(member, contents[name])
 
     digest = checksum(target.read_bytes(), target.name)
     target.with_suffix(".zip.sha256").write_text(digest, encoding="utf-8", newline="\n")

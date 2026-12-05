@@ -54,6 +54,9 @@
 /docs/RELEASE_V1_0_0_PROPOSAL.md !export-ignore
 /docs/SPATIAL_COMPARISON_V2.md !export-ignore
 /docs/TEMPORAL_MANIFEST.md !export-ignore
+/docs/examples !export-ignore
+/docs/examples/* export-ignore
+/docs/examples/temporal-manifest.example.json !export-ignore
 /docs/schemas !export-ignore
 /docs/schemas/* export-ignore
 /docs/schemas/temporal-manifest.v1.schema.json !export-ignore
