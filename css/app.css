@@ -192,6 +192,9 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
    Light / Dark / System without a rule of its own.
    Desktop: directly below the zoom cluster (zoom starts at 90px and is two 36px
    buttons tall, so 90 + 72 + 10 = 172px), on the same left edge. */
+.gis-symbols{position:absolute;pointer-events:none}
+.gis-icon{width:16px;height:16px;flex:none;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
 .spatial-tools-toggle{
   position:absolute;z-index:410;top:calc(172px + var(--safe-top));
   left:calc(var(--rail-offset,254px) + var(--safe-left));
@@ -199,7 +202,8 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
   border:1px solid var(--map-zoom-edge);border-radius:var(--r-small);
   background:var(--map-zoom-surface);color:var(--map-zoom-text);box-shadow:var(--map-zoom-shadow);cursor:pointer
 }
-.spatial-tools-toggle:hover,.spatial-tools-toggle[aria-expanded="true"]{background:var(--map-zoom-hover-surface)}
+.spatial-tools-toggle:hover{background:var(--map-zoom-hover-surface)}
+.spatial-tools-toggle[aria-expanded="true"]{background:var(--chrome-mobile-control-open-surface);border-color:var(--chrome-mobile-control-open-border);box-shadow:inset 0 -3px 0 var(--chrome-mobile-control-open-border),var(--map-zoom-shadow)}
 .spatial-tools-toggle:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:3px}
 .spatial-toolbar{
   position:absolute;z-index:410;
@@ -298,7 +302,9 @@ header{
 }
 .left[hidden]{display:none!important}
 .mobile-layers-button{display:none;position:absolute;z-index:1101;left:calc(10px + var(--safe-left));top:calc(var(--header-chrome-top) + 10px);min-height:44px;min-width:44px;box-sizing:border-box;align-items:center;justify-content:center;gap:var(--s-2);padding:0 var(--s-3);border:1px solid var(--chrome-mobile-control-border);border-radius:var(--r-small);background:var(--chrome-mobile-control-surface);color:var(--chrome-mobile-control-text);font-size:var(--t-label);font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.28);cursor:pointer}
-.mobile-layers-button[aria-expanded="true"]{border-color:var(--chrome-mobile-control-open-border);background:var(--chrome-mobile-control-open-surface)}
+.mobile-layers-button:hover,.mobile-layers-button[aria-expanded="true"]{border-color:var(--chrome-mobile-control-open-border)}
+.mobile-layers-button[aria-expanded="true"]{background:var(--chrome-mobile-control-open-surface);box-shadow:inset 0 -3px 0 var(--chrome-mobile-control-open-border),var(--map-zoom-shadow)}
+.mobile-layers-button:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:2px}
 .left h3,.panel h3{font-size:var(--t-micro);letter-spacing:.14em;text-transform:uppercase;color:var(--chrome-text-section);margin:0 0 var(--s-2)}
 .left h3~h3{margin-top:var(--s-3)}
 .rail-group{margin:0;border:0}
@@ -358,8 +364,12 @@ header{
 .layer-source-disclosure{min-width:0;border:1px solid var(--chrome-border);border-radius:var(--r-small);background:var(--chrome-form-surface)}
 .layer-source-disclosure>summary{position:relative;display:flex;flex-direction:column;justify-content:center;gap:var(--s-1);min-width:0;min-height:44px;padding:var(--s-2) var(--s-4) var(--s-2) var(--s-2);cursor:pointer;list-style:none}
 .layer-source-disclosure>summary::-webkit-details-marker{display:none}
-.layer-source-disclosure>summary:after{content:"▸";position:absolute;top:50%;right:var(--s-2);transform:translateY(-50%);color:var(--chrome-text-control-label)}
-.layer-source-disclosure[open]>summary:after{content:"▾"}
+.layer-source-disclosure>summary:after{position:absolute;top:50%;right:var(--s-2);translate:0 -50%;color:var(--chrome-text-control-label)}
+.layer-source-disclosure>summary:after,.detail-disclosure>summary:before,.nl-command-category>summary:before{
+  content:"";width:12px;height:12px;flex:none;background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m9 6 6 6-6 6' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat
+}
+.layer-source-disclosure[open]>summary:after,.detail-disclosure[open]>summary:before,.nl-command-category[open]>summary:before{rotate:90deg}
 .layer-source-disclosure>summary:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:2px;border-radius:var(--r-small)}
 .layer-source-heading{color:var(--chrome-text-control-value);font-weight:700;font-size:var(--t-label)}
 .layer-source-preview{color:var(--chrome-text-control-label);font-size:var(--t-micro);line-height:1.35;overflow-wrap:anywhere}
@@ -1120,6 +1130,8 @@ select,.smallbtn{width:100%;border:1px solid var(--line);background:#0c1826;colo
 .lens-boundary{filter:drop-shadow(0 0 1.5px rgba(0,0,0,.9)) drop-shadow(0 0 2.5px rgba(255,255,255,.5));stroke-linecap:round;stroke-linejoin:round}
 .lens-polygon-label{display:grid;place-items:center;border:2px solid #f7fbff;border-radius:var(--r-large);background:#132e44;color:#fff;font-weight:700;box-shadow:0 1px 5px #0009}
 .lens-polygon-label-b{border-style:dashed;border-color:#43d7ff}
+.polygon-drawing-active #map :is(.leaflet-marker-pane,.leaflet-overlay-pane,.leaflet-licence-pane,.leaflet-hospitality-pane,.leaflet-halo-pane){opacity:.42}
+.polygon-drawing-active #map :is(.leaflet-tooltip-pane,.leaflet-popup-pane){visibility:hidden}
 .lens-polygon-label::before{display:none}
 /* Administrative reference geometry: a quieter halo than the lens, so the
    containing barrio stays readable on imagery without competing with it. */
@@ -1344,6 +1356,7 @@ select,.smallbtn{width:100%;border:1px solid var(--line);background:#0c1826;colo
 .tutorial-help{display:inline-flex;align-items:center;gap:var(--s-1);min-height:44px;padding:var(--s-1) var(--s-2);border:1px solid var(--chrome-border);border-radius:var(--r-small);background:var(--chrome-control-group-surface);color:var(--chrome-text-control-value);font:inherit;font-size:var(--t-meta);font-weight:650;cursor:pointer}
 .tutorial-help>span:first-child{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border:1px solid currentColor;border-radius:var(--r-large);font-family:Georgia,serif}
 .tutorial-invite,.tutorial-guide{position:fixed;z-index:1800;width:min(360px,calc(100vw - 32px));max-height:calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom));overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;box-sizing:border-box;border:1px solid var(--chrome-drawer-border);border-radius:var(--r-large);background:var(--chrome-drawer-surface);color:var(--text);box-shadow:0 14px 38px rgba(0,0,0,.35)}
+body:is(.hist-compare-mode,.polygon-drawing-active) .tutorial-invite{display:none}
 .tutorial-invite{right:calc(18px + var(--safe-right));bottom:calc(18px + var(--safe-bottom));padding:var(--s-3)}
 .tutorial-invite strong,.tutorial-guide h2{display:block;margin:0;color:var(--text);font-size:var(--t-figure);line-height:1.25}.tutorial-invite p,.tutorial-guide p{margin:var(--s-2) 0 0;color:var(--muted);font-size:var(--t-body);line-height:1.45}
 .tutorial-guide{padding:var(--s-3);max-width:360px}.tutorial-guide-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)}.tutorial-progress{color:var(--chrome-text-brand-subtle);font-size:var(--t-micro);font-weight:700;letter-spacing:.08em;text-transform:uppercase}.tutorial-icon{flex:0 0 44px;width:44px;height:44px;border:1px solid var(--chrome-border);border-radius:var(--r-large);background:transparent;color:var(--text);font:inherit;font-size:var(--t-title);line-height:1;cursor:pointer}.tutorial-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s-2);margin-top:var(--s-3)}.tutorial-actions button{min-height:44px;padding:var(--s-2) var(--s-3);border:1px solid var(--chrome-drawer-border);border-radius:var(--r-small);background:#123b5f;color:#fff;font:inherit;font-size:var(--t-meta);font-weight:650;cursor:pointer}.tutorial-actions .tutorial-quiet,.tutorial-actions .tutorial-link{background:transparent;color:var(--text)}.tutorial-actions .tutorial-link{border-color:transparent;text-decoration:underline}.tutorial-actions button:disabled{opacity:.5;cursor:default}.tutorial-fallback{padding:var(--s-2);border-left:3px solid #c9a24a;background:var(--chrome-drawer-neutral-surface)}#tutorialHighlight{position:fixed;z-index:1750;box-sizing:border-box;border:3px solid var(--chrome-focus-ring-color);border-radius:var(--r-small);outline:2px solid var(--chrome-focus-separation-color);outline-offset:2px;pointer-events:none}.tutorial-help:focus-visible,.tutorial-guide:focus-visible,.tutorial-actions button:focus-visible,.tutorial-icon:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:2px}
@@ -1389,7 +1402,10 @@ select,.smallbtn{width:100%;border:1px solid var(--line);background:#0c1826;colo
 .scope-rail-freshness{display:block;width:100%;min-width:0;margin:var(--s-1) 0 0;padding:var(--s-1) var(--s-2) 0;border:0;border-top:1px solid var(--chrome-divider);background:transparent;color:var(--muted);font:inherit;font-size:var(--t-meta);line-height:1.35;text-align:left;cursor:pointer;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .scope-rail-freshness:hover,.scope-rail-item:hover{border-color:var(--chrome-border);background:var(--chrome-control-group-surface);color:var(--chrome-text-primary)}
 
-.scope-glyph{display:inline-block;margin-right:var(--s-1)}
+.scope-glyph{display:inline-flex;align-items:center;gap:var(--s-1);margin-right:var(--s-1)}
+.scope-glyph .gis-icon{width:12px;height:12px}
+#placeCircleSummaryRadius{display:inline-flex;align-items:center;gap:var(--s-1)}
+#placeCircleSummaryRadius .gis-icon{width:14px;height:14px}
 .metric .scope-glyph{color:#8ba0b7;font-size:var(--t-micro)}
 .section-head .evidence-link{margin-left:auto}
 .evidence-link{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:1px solid var(--line2);border-radius:50%;background:rgba(255,255,255,.04);color:#cfe0f0;font-family:Georgia,serif;font-style:italic;font-weight:700;font-size:var(--t-meta);cursor:pointer}
@@ -1400,8 +1416,6 @@ select,.smallbtn{width:100%;border:1px solid var(--line);background:#0c1826;colo
 .detail-disclosure{margin:var(--s-3) 0 0;border:1px solid var(--line);border-radius:var(--r-small);background:rgba(255,255,255,.02)}
 .detail-disclosure>summary{display:flex;align-items:center;gap:var(--s-2);min-height:34px;padding:var(--s-2) var(--s-3);cursor:pointer;font-size:var(--t-micro);letter-spacing:.14em;text-transform:uppercase;color:#a9bbcf;font-weight:620;list-style:none}
 .detail-disclosure>summary::-webkit-details-marker{display:none}
-.detail-disclosure>summary:before{content:"▸";font-size:var(--t-micro);letter-spacing:0}
-.detail-disclosure[open]>summary:before{content:"▾"}
 .detail-disclosure>*:not(summary){margin-left:var(--s-2);margin-right:var(--s-2)}
 .detail-disclosure>*:last-child{margin-bottom:var(--s-2)}
 .detail-disclosure .section-head{margin-top:var(--s-2)}
@@ -1573,7 +1587,9 @@ select,.hospitality-controls select,.header-tools select,.basemap-control select
 .compare-scope-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:var(--s-1);
   padding:var(--s-1) var(--s-2);min-height:34px;border:1px solid rgba(160,180,205,.35);border-radius:var(--r-small);
   background:rgba(20,32,48,.4);color:var(--muted);font:inherit;font-size:var(--t-meta);cursor:pointer}
-.compare-scope-btn[aria-pressed="true"]{color:var(--text);border-color:rgba(67,215,255,.6);background:rgba(30,52,74,.6)}
+.compare-scope-btn:hover,.evidence-route:hover{border-color:var(--chrome-mobile-control-open-border)}
+.compare-scope-btn:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:2px}
+.compare-scope-btn[aria-pressed="true"]{color:var(--text);border-color:rgba(67,215,255,.6);background:rgba(30,52,74,.6);font-weight:700;box-shadow:inset 0 -2px 0 currentColor}
 #compareLine[data-compare-scope="AMBITO"] .compare-lens-head,
 #compareLine[data-compare-scope="AMBITO"] #comparisonRadiusReadout,
 #compareLine[data-compare-scope="AMBITO"] #comparisonModeCue,
@@ -1971,7 +1987,7 @@ select,.hospitality-controls select,.header-tools select,.basemap-control select
   /* Layers is a compact map control on the same row as the zoom control, 10px
      below the header's real bottom edge; the opened rail hangs beneath it. */
   /* Leave the panel's outside-click edge reachable while the rail is open. */
-  .left{left:calc(30px + var(--safe-left));top:calc(var(--header-chrome-top) + 10px + 44px + var(--s-2));z-index:1100}
+  .left{left:calc(30px + var(--safe-left));top:calc(var(--header-chrome-top) + 98px + 2 * var(--s-2));z-index:1100}
 }
 @media(max-width:560px) and (min-height:481px){
   /* Portrait phones: the legal credits sit in the free band between the Layers
@@ -2341,7 +2357,28 @@ header:has(.geo-search[data-presentation="inline"]){justify-content:flex-start}
 /* Desktop: side panels are anchored to the screen edges (rounded only toward the
    map) and each can be hidden with its edge tab or the [ and ] keys. Below 851px
    the existing stacked/phone layouts apply unchanged and the tabs are not shown. */
-.edge-toggle{display:none}
+.edge-toggle,.mobile-analysis-icon,.mobile-analysis-label{display:none}
+.mobile-analysis-label{font-size:var(--t-label);font-weight:700}
+@media(max-width:560px){
+  #panelToggle{
+    display:inline-flex;align-items:center;justify-content:center;gap:var(--s-2);
+    position:absolute;z-index:1101;left:calc(10px + var(--safe-left));top:calc(var(--header-chrome-top) + 54px + var(--s-2));
+    min-height:44px;min-width:44px;padding:0 var(--s-3);
+    border:1px solid var(--chrome-mobile-control-border);border-radius:var(--r-small);
+    background:var(--chrome-mobile-control-surface);color:var(--chrome-mobile-control-text);
+    box-shadow:var(--map-zoom-shadow);font:inherit;cursor:pointer
+  }
+  #panelToggle[aria-expanded="true"]{
+    border-color:var(--chrome-mobile-control-open-border);background:var(--chrome-mobile-control-open-surface);
+    box-shadow:inset 0 -3px 0 var(--chrome-mobile-control-open-border),var(--map-zoom-shadow)
+  }
+  #panelToggle:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:2px}
+  #panelToggle .edge-toggle-icon{display:none}
+  .mobile-analysis-icon,.mobile-analysis-label{display:block}
+  body.panel-collapsed #analysisPanel,body:has(#mobileLayersButton[aria-expanded="true"]) #analysisPanel,
+  body.polygon-drawing-active #panelToggle{display:none}
+  body.panel-collapsed .spatial-toolbar{max-height:calc(100dvh - var(--header-chrome-top) - 140px - 12px - var(--safe-bottom))}
+}
 @media(min-width:851px){
   :root{--rail-offset:262px}
   body.rail-collapsed{--rail-offset:46px}
@@ -2355,7 +2392,7 @@ header:has(.geo-search[data-presentation="inline"]){justify-content:flex-start}
   .edge-toggle svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s ease}
   .edge-toggle-left{left:222px;border-left:0;border-radius:0 var(--r-small) var(--r-small) 0}
   body.rail-collapsed .edge-toggle-left{left:0}
-  body.rail-collapsed .edge-toggle-left svg,body.panel-collapsed .edge-toggle-right svg{transform:rotate(180deg)}
+  body.rail-collapsed .edge-toggle-left svg,body.panel-collapsed .edge-toggle-right .edge-toggle-icon{transform:rotate(180deg)}
   .edge-toggle-right{right:0;border-right:0;border-radius:var(--r-small) 0 0 var(--r-small)}
   .edge-toggle:hover{color:var(--chrome-text-primary);border-color:var(--chrome-focus-ring-subtle-color)}
   .edge-toggle:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:1px}
@@ -2397,7 +2434,7 @@ header:has(.geo-search[data-presentation="inline"]){justify-content:flex-start}
    is hidden (not removed), so no analytical layer can read as the state of 2006/2023. */
 .hist-compare-active .leaflet-pane:not(.leaflet-map-pane):not(.leaflet-tile-pane):not(.leaflet-pnoa-pane):not(.leaflet-histLeft-pane):not(.leaflet-histRight-pane){visibility:hidden}
 /* Uncluttered historical view: contemporary surfaces are collapsed with display:none (never removed), so their state returns intact on exit. */
-body.hist-compare-mode #analysisPanel,body.hist-compare-mode #spatialToolbar,body.hist-compare-mode #spatialToolsToggle,body.hist-compare-mode #geoSearchPanel,body.hist-compare-mode #geoSearchToggle,body.hist-compare-mode .rail-group:not([data-rail-group="map"]){display:none}
+body.hist-compare-mode :is(#analysisPanel,#panelToggle,#panelResizeHandle),body.hist-compare-mode #spatialToolbar,body.hist-compare-mode #spatialToolsToggle,body.hist-compare-mode #geoSearchPanel,body.hist-compare-mode #geoSearchToggle,body.hist-compare-mode .rail-group:not([data-rail-group="map"]){display:none}
 .hist-divider{position:absolute;z-index:450;top:0;bottom:0;width:28px;transform:translateX(-50%);cursor:ew-resize;touch-action:none;outline:none;-webkit-tap-highlight-color:transparent}
 .hist-divider::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:3px;transform:translateX(-50%);background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.55)}
 .hist-divider[hidden]{display:none}
@@ -2668,8 +2705,7 @@ body.hist-compare-mode .hist-entry-actions,body.hist-compare-mode #histEntryNote
 .nl-command-examples>summary:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:2px}
 .nl-command-example-list{display:grid;gap:var(--s-1)}
 .nl-command-category>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;padding:0 var(--s-2);border-bottom:1px solid var(--chrome-border);color:var(--chrome-text-control-strong);font-weight:650;font-size:var(--t-label)}
-.nl-command-category>summary::before{content:"▸ ";content:"▸ " / "";margin-right:var(--s-2)}
-.nl-command-category[open]>summary::before{content:"▾ ";content:"▾ " / ""}
+.nl-command-category>summary::before{margin-right:var(--s-2)}
 .nl-command-category>summary:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:-2px}
 .nl-command-category-list{list-style:none;margin:var(--s-2) 0 0;padding:0;display:grid;gap:var(--s-2)}
 .nl-command-example-list button{width:100%;min-height:44px;box-sizing:border-box;padding:var(--s-2) var(--s-3);text-align:left;border:1px dashed var(--chrome-border);border-radius:var(--r-small);background:var(--chrome-control-group-surface);color:var(--chrome-text-control-value);font:inherit;font-size:var(--t-label);cursor:pointer;overflow-wrap:anywhere}

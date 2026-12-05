@@ -226,7 +226,13 @@
     const help = byId("tutorialHelpButton"); if (!help) return;
     help.addEventListener("click", () => start(help));
     byId("languageSelect")?.addEventListener("change", () => { if (state.active) renderGuide(); else { translateInvite(); help.lastElementChild.textContent = t().help; help.setAttribute("aria-label", t().helpAria); } });
-    document.addEventListener("keydown", (event) => { if (event.key === "Escape" && (state.active || byId("tutorialInvite"))) { event.preventDefault(); finish("dismiss"); } });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (state.active || byId("tutorialInvite")?.getClientRects().length) {
+        event.preventDefault();
+        finish("dismiss");
+      }
+    });
     root.addEventListener("resize", schedulePlacement); document.addEventListener("scroll", schedulePlacement, true);
     const stored = safeRead(); const shared = /(?:\?|&)v=/.test(root.location.search);
     // Deterministic regression harnesses are not first visitors. Suppression is

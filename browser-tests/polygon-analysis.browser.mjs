@@ -304,6 +304,10 @@ test("vertex edits stay in a draft until Apply and Cancel restores the committed
   const before = await readState(page);
   await page.locator("#polygonEditButton").click();
   assert.equal(await page.locator("#polygonEditApplyButton").isVisible(), true);
+  const lensCenters = () => page.evaluate(() => window.__HALO_REGRESSION__.lensCenters());
+  const centers = await lensCenters();
+  await page.mouse.click(825, 611);
+  assert.deepEqual(await lensCenters(), centers, "the map background cannot move a Lens while editing");
   // A real pointer drag exercises the handle wiring and leaves readings intact.
   const handle = await page.evaluate(() => {
     const vertex = window.__ring()[0];
@@ -317,6 +321,7 @@ test("vertex edits stay in a draft until Apply and Cancel restores the committed
   assert.deepEqual(draft.ring, before.ring);
   assert.deepEqual(draft.readings, before.readings);
   assert.notEqual(draft.measure.area, before.measure.area);
+  assert.deepEqual(await lensCenters(), centers);
   await page.locator("#polygonEditCancelButton").click();
   const cancelled = await readState(page);
   assert.deepEqual(cancelled.ring, before.ring);
@@ -338,6 +343,16 @@ test("vertex edits stay in a draft until Apply and Cancel restores the committed
   const inside = points.filter((p) => lens.geometryContainsPoint(lens.createPolygonGeometry(applied.ring), p));
   assert.equal(Number(applied.readings.tourism),
     inside.filter((p) => p.type === "museum" || p.type === "info").length);
+  const committed = await readState(page);
+  await page.locator("#polygonEditButton").click();
+  await page.locator("#modeCityButton").click();
+  await page.locator("#modePlaceButton").click();
+  assert.equal(await page.locator("#spatialToolbar").isVisible(), false);
+  await page.mouse.click(825, 611);
+  assert.notDeepEqual(await lensCenters(), centers, "a suspended draft releases the map");
+  assert.deepEqual((await readState(page)).ring, committed.ring);
+  await page.locator("#spatialToolsToggle").click();
+  assert.equal(await page.locator("#polygonEditApplyButton").isVisible(), true, "the draft is available when tools reopen");
   await context.close();
 });
 
