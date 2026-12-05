@@ -391,7 +391,7 @@ test("the panel separates the administrative area from the lens circle", () => {
 });
 
 test("the lens section states its own geometry so the two are never conflated", () => {
-  assert.match(app, /lensScopeHint"\)\.textContent = `\$\{text\} circle`/);
+  assert.match(app, /lensScopeHint"\)\.textContent = polygonActive \? shellT\("toolbar\.polygon"\) : `\$\{text\} circle`/);
 });
 
 test("the interface says 'official register', not the internal enum", () => {

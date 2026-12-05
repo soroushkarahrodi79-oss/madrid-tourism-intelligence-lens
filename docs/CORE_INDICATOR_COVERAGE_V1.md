@@ -76,6 +76,19 @@ validarse. Los CSV y formatos GIS del portal son opciones de entrega de las
 capas. La auditoría usa GeoJSON del servicio porque permite reconciliar
 el conjunto de identidades directamente.
 
+Las descargas GTFS confirman el límite de la comparación. Metro trae 1.050
+filas de `stops.txt`: 240 con `location_type=1`, 290 con tipo 0 y 520
+entradas o salidas (tipo 2). Su último día de servicio declarado es
+27-may-2026. Cercanías trae 95 filas y no publica `location_type` ni
+`parent_station` en la descarga. Su calendario alcanza el 19-dic-2026.
+Esa vigencia programada no demuestra correspondencia con los 111 registros
+GIS ni servicio efectivo. Las dos descargas son trazables por SHA-256
+(`16e8e53ce16ab6d73efc2896be7aaeeb351a1f48f661ac7faa0a9e5b38204fb7` y
+`d07ceca4adf103c3f3b05eb39a4f60a07243a43181fca01fc83dd9b9ac912f74`,
+respectivamente). [GTFS Metro, descarga](https://www.arcgis.com/sharing/rest/content/items/5c7f2951962540d69ffe8f640d94c246/data) ·
+[GTFS Cercanías, descarga](https://www.arcgis.com/sharing/rest/content/items/1a25440bf66f499bae2657ec7fb40144/data)
+
+
 Para reconstruir el candidato fuera del repositorio, descargar una vez los
 campos de estaciones y sus recuentos e identificadores. Registrar la hora UTC
 de recuperación. El script valida los tres resultados en cada modo contra

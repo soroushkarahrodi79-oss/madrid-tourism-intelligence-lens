@@ -7986,7 +7986,7 @@ function refresh() {
     liveFoot: `${stayFilterLabel()} · within lens`,
     publishedFoot: `${stayFilterLabel()} · deployment snapshot`,
     snapshotFoot: `${stayFilterLabel()} · sample, not exhaustive`,
-    unavailableFoot: "source unavailable",
+    unavailableFoot: shellT("coverage.stayUnavailable"),
   });
   renderCountMetric({
     valueId: "mobilityValue",
