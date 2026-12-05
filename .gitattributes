@@ -23,3 +23,58 @@
 #
 # No file here requires CRLF: the repository has no .bat/.cmd/.ps1 scripts.
 * text=auto eol=lf
+
+# Source archives for the scientific release. Keep the checkout and Pages intact.
+# Start with top-level exclusions, then allow the reviewed software and documents.
+# The publication checklist compares the actual GitHub ZIP and tarball to this tree.
+/* export-ignore
+/.gitattributes !export-ignore
+/CHANGELOG.md !export-ignore
+/CITATION.cff !export-ignore
+/LICENSE !export-ignore
+/README.md !export-ignore
+/assets !export-ignore
+/assets/* export-ignore
+/assets/fonts !export-ignore
+/assets/leaflet !export-ignore
+/css !export-ignore
+/index.html !export-ignore
+/js !export-ignore
+/package-lock.json !export-ignore
+/package.json !export-ignore
+
+/docs !export-ignore
+/docs/* export-ignore
+/docs/CLAIMS_AND_LIMITATIONS.md !export-ignore
+/docs/DATA_PROVENANCE.md !export-ignore
+/docs/DATA_RELIABILITY_V1.md !export-ignore
+/docs/NETWORK_COMPARE_V1.md !export-ignore
+/docs/NETWORK_EVIDENCE_V1.md !export-ignore
+/docs/NETWORK_REACH_V1.md !export-ignore
+/docs/RELEASE_V1_0_0_PROPOSAL.md !export-ignore
+/docs/SPATIAL_COMPARISON_V2.md !export-ignore
+/docs/TEMPORAL_MANIFEST.md !export-ignore
+/docs/schemas !export-ignore
+/docs/schemas/* export-ignore
+/docs/schemas/temporal-manifest.v1.schema.json !export-ignore
+
+# The Reach builder imports these two original modules. Omit all pilot outputs.
+/research !export-ignore
+/research/* export-ignore
+/research/network_accessibility_pilot !export-ignore
+/research/network_accessibility_pilot/* export-ignore
+/research/network_accessibility_pilot/pilot_common.py !export-ignore
+/research/network_accessibility_pilot/run_pilot.py !export-ignore
+
+/scripts !export-ignore
+/scripts/* export-ignore
+/scripts/build_network_reach_graph.py !export-ignore
+/scripts/prepare_scientific_release.py !export-ignore
+/scripts/requirements-build.txt !export-ignore
+
+/tests !export-ignore
+/tests/* export-ignore
+/tests/evidence_scope.test.mjs !export-ignore
+/tests/historical_url.test.mjs !export-ignore
+/tests/spatial_comparison.test.mjs !export-ignore
+/tests/temporal_manifest.test.mjs !export-ignore

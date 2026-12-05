@@ -26,26 +26,18 @@ public today, which is the question a reader of a changelog usually has.
 Not tagged. Tagging requires the owner's authorisation; the proposal, with its checklist and
 its open questions, is in [`docs/RELEASE_V1_0_0_PROPOSAL.md`](docs/RELEASE_V1_0_0_PROPOSAL.md).
 
-### Public surface as of 1 December 2026
+### Public surface verified on 5 December 2026
 
-Verified against [`docs/STATUS.md`](docs/STATUS.md) and `main` @ `870dc1a`.
+Place, Compare and City present urban development, tourism and mobility
+evidence with source provenance and interpretation limits. Spatial Comparison
+V2 covers circles, planning areas and mixed pairs. Network Evidence reports
+aggregates for five neighbourhoods. Network Reach and its A/B interface cover
+San Isidro. The PNOA Time Machine is a visual comparison of IGN orthophotos.
+Data Reliability V1 and Professional GIS UX V1 are public. The `info` and
+`stay` layers show abstentions. Urban What-If and restricted network exports
+remain outside the published scope.
 
-- Base viewer: Place, Compare and City modes over official Madrid, INE, EMT and CRTM open
-  data, each figure shown with its source, unit, date and interpretation ceiling; unavailable
-  data rendered as an explicit abstention, never a zero.
-- Place search, guided tour, system / light / dark appearance, adjustable text size, English
-  and Spanish interface.
-- Network Evidence V1: aggregate pedestrian-network counts for five barrios. Counts only;
-  nothing per address.
-- Network Reach 2B: pedestrian reach from a dragged point, San Isidro only. Modelled distance
-  over OpenStreetMap, no field audit.
-- The San Isidro pedestrian graph itself, distributed under ODbL 1.0 in
-  `data/network/reach/network/` with its own `LICENSE.md`, `README.md` and `SHA256SUMS`.
-- 38 municipal sports facilities under CC BY 4.0 in `data/network/reach/municipal/`, kept in a
-  separate file; the browser joins them at runtime and they are never merged on disk.
-
-Not public: per-address Network Evidence results, the dynamic Reach dossier (export disabled),
-and Dynamic Network Compare, which has no interface yet.
+[Release scope, notes and archive procedure](docs/RELEASE_V1_0_0_PROPOSAL.md)
 
 ### Added
 
