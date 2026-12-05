@@ -1,64 +1,63 @@
-# Citation metadata for the source code of this repository (Citation File Format 1.2.0).
-# Scope: the software only. The datasets this software reads keep their own licences,
-# attribution and DOIs; see `docs/DATA_PROVENANCE.md` and the `references` block below.
-#
-# Pending, deliberately left out instead of guessed:
-#   - `version` and `date-released`: no release has been cut for the current state of the
-#     code. The last published tag, v0.1.0 (25 September 2026), predates everything in
-#     `CHANGELOG.md` after it, so citing it would misdescribe the software. Until a tag
-#     exists, cite the commit below. See `docs/RELEASE_V1_0_0_PROPOSAL.md`.
-#   - DOI of the software: [X] none. The code is not deposited in any archive.
 cff-version: 1.2.0
 title: Madrid Urban Evidence Lens
 message: >-
-  If you use this software, please cite it using the metadata in this file. Cite the
-  commit, because no release describes the current state of the code. The datasets it
-  reads are not covered by this citation and must be cited separately with their own
-  licence and DOI.
+  For an untagged checkout, the version is the intended release and the Git
+  commit identifies the code used. For a published release, cite its tag or
+  software DOI. Cite the source datasets separately.
 type: software
 authors:
   - family-names: Karahrodi
     given-names: Soroush
-    orcid: "https://orcid.org/0009-0003-8495-4601"
+    orcid: https://orcid.org/0009-0003-8495-4601
+version: 1.0.0
+# Record the effective publication date and the software DOI in release and
+# deposit metadata. The tag and archive manifest identify the frozen commit.
 abstract: >-
-  A static, browser-based map of central Madrid that reads official open data about a
-  place and states, next to every figure, which source backs it, what its interpretation
-  ceiling is and what it does not allow the reader to conclude. Unavailable data is
-  shown as an explicit abstention instead of a zero. It includes a pedestrian-network
-  reach view for the San Isidro barrio built from a pinned OpenStreetMap state, with
-  byte-for-byte reconstruction from an archived extract.
+  Madrid Urban Evidence Lens is a bilingual, browser-based geographic information
+  system for examining documented urban development, tourism and mobility
+  evidence in Madrid. Its Place, Compare and City views report the spatial
+  scope, provenance and interpretation limits of the available evidence.
+  It includes aggregate pedestrian-network evidence for five neighbourhoods,
+  modelled pedestrian reach and A/B network comparison in San Isidro, and
+  visual comparison of historical PNOA orthophotos. It records unavailable
+  evidence explicitly and supports descriptive spatial analysis.
 repository-code: https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens
 url: https://soroushkarahrodi79-oss.github.io/madrid-tourism-intelligence-lens/
-commit: ba099573712c0d4bcdb9688e0da2fb7923a7f6dc
 license: MIT
 keywords:
+  - geographic information systems
+  - spatial comparison
   - urban evidence
-  - open data
   - Madrid
-  - reproducibility
-  - provenance
-  - pedestrian accessibility
-  - OpenStreetMap
   - tourism
+  - data provenance
+  - pedestrian networks
+  - OpenStreetMap
+  - reproducibility
 references:
   - type: data
     title: >-
-      Madrid pedestrian network and barrier extracts from a pinned OpenStreetMap state
-      (version 1.0.0)
+      Madrid Urban Evidence Lens: Historical OpenStreetMap Network and Barrier
+      Extracts for Pedestrian Accessibility Research
     authors:
-      - name: OpenStreetMap contributors
+      - family-names: Karahrodi
+        given-names: Soroush
+        orcid: https://orcid.org/0009-0003-8495-4601
     doi: 10.5281/zenodo.24664797
     license: ODbL-1.0
     notes: >-
-      Source of the San Isidro pedestrian graph. Version DOI; the concept DOI
-      10.5281/zenodo.24664796 identifies the series and must not replace it when
-      reproducing results.
+      Version DOI. Four comparison-area road networks and five barrier extracts
+      including San Isidro barriers. Data attribution: OpenStreetMap contributors.
   - type: data
-    title: Madrid network accessibility pilot, archived OpenStreetMap extract
+    title: >-
+      OpenStreetMap pedestrian-network extract for the Madrid Network Accessibility
+      pilot (San Isidro, Madrid, 2026-11-16)
     authors:
-      - name: OpenStreetMap contributors
+      - family-names: Karahrodi
+        given-names: Soroush
+        orcid: https://orcid.org/0009-0003-8495-4601
     doi: 10.5281/zenodo.24288645
     license: ODbL-1.0
     notes: >-
-      Source of the network accessibility pilot in `research/`. Version DOI; concept DOI
-      10.5281/zenodo.24288644.
+      Version DOI. Source of the reconstructed San Isidro walking graph.
+      Data attribution: OpenStreetMap contributors.

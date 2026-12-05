@@ -20,7 +20,20 @@ Verificado el **5-dic-2026**. #279 integró los candidatos Data Reliability V1 e
 - **Urban What-If:** permanece desactivado; la decisión de publicación queda pendiente de orientación suficiente y decisión explícita del propietario. Las exportaciones restringidas siguen desactivadas.
 - **Historial y release:** el CSV histórico permanece en el repositorio y su historial Git no se reescribió. No se modificaron licencias. La release científica v1.0.0 y su DOI de software independiente en Zenodo quedan pendientes; no se publicó tag ni DOI.
 
-**Regla que conviene tener presente:** un merge en `main` despliega a GitHub Pages automáticamente (`.github/workflows/deploy-pages.yml`, `on: push: branches: [main]`). Fusionar es publicar.
+## Scientific Software Release v1.0.0
+
+**Estado de la fase: `SCIENTIFIC_RELEASE_V1_PREPARED / PUBLICATION_PENDING`.**
+El propietario aprobó el alcance del candidato y la estrategia de depósito
+manual en Zenodo. La publicación científica queda condicionada al resultado de
+**Core Indicator Coverage & Recovery V1**, con seguimiento en
+[#284](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/284).
+El ZIP de revisión y sus huellas se conservan como evidencia del candidato.
+Tras esa fase se fijará el SHA definitivo, se regenerará el paquete y se
+repetirán las verificaciones afectadas. La etiqueta, la GitHub Release y el
+DOI siguen pendientes de autorización.
+
+Un merge en `main` activa el despliegue habitual de Pages. La publicación de la
+versión científica sigue el [procedimiento de release](RELEASE_V1_0_0_PROPOSAL.md).
 
 **Spatial Comparison V2 · RELEASED / PRODUCTION_VERIFIED.** La [prueba de aceptación](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47161731412) aprobó 14 comprobaciones y el [despliegue de verificación](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47161731345) publicó `e164c8e`. El commit posterior `7ec2c52` (#276) volvió a desplegar correctamente: [Test](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47168505631) y [Deploy](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47168505747); se verificó la identidad pública de ese despliegue. Su manifiesto registra cero errores y un aviso por alojamientos no disponibles. Chromium automatizado comprobó polígono–polígono y los dos órdenes mixtos en el sitio público, con la tabla visible en Compare, el foco de POI operativo y los alcances A/B correctos. La pareja de prueba poligonal mostró 33 y 54 registros, con B−A de −3,22 registros/km². [Contrato y evidencia](SPATIAL_COMPARISON_V2.md) · [Backlog](GATE_K_URBAN_DECISION_WORKSPACE.md#backlog-de-spatial-comparison-v2).
 
@@ -76,7 +89,7 @@ Data Reliability V1 está verificado en producción. `info` y `stay` quedan como
 | Activación deliberada del runtime local MCP v0.5.1 en Claude Code. La reconciliación técnica ya se cerró en [#267](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/267) | usar el runtime v0.5.1 en la configuración activa local | propietario |
 | ~~Probar Compare Core con el grafo real~~ hecho en #255; ~~interfaz de Compare~~ hecha en T10 ([`NETWORK_COMPARE_V1.md`](NETWORK_COMPARE_V1.md) §7) | — | — |
 | Validación con personas de #153 (abierta): protocolo, reclutamiento y sesiones. No la cubre #200 | cualquier afirmación de accesibilidad validada | propietario |
-| Decidir si se ejecuta la propuesta de etiqueta `v1.0.0` ([propuesta](RELEASE_V1_0_0_PROPOSAL.md)); el ORCID ya está presente en `CITATION.cff` desde #266 | publicar una versión citable | propietario |
+| Registrar el resultado de Core Indicator Coverage & Recovery V1 en [#284](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/284) y revisar las verificaciones afectadas | congelar el SHA definitivo y autorizar la publicación de `v1.0.0` | propietario |
 | Decidir en una operación posterior si se configura `REFRESH_SOURCES_ENABLED=true`. Sigue ausente; #278 deja el schedule limitado a `hotel_demand` y `vut_licences`, mientras `urban_licences` permanece manual y requiere reconstrucción/revisión del crosswalk | iniciar generación periódica de candidatos revisables | propietario; no forma parte del cierre técnico |
 
 Ninguna lectura de licencias de este proyecto ha sido revisada por un jurista. Separar archivos y declarar licencias es una decisión de diseño, no una garantía jurídica.
