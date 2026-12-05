@@ -7946,10 +7946,12 @@ function renderPlaceComponents(stats, geometry) {
   const describe = (key, n) => [shellTemplate(n === 1 ? `${key}One` : key, { n }), date].filter(Boolean).join(" · ");
   const tourism = document.getElementById("tourismComponent");
   const mobility = document.getElementById("mobilityComponent");
-  tourism.textContent = tourismPartial
-    ? [canShow(stats.museum, layerStatus.museums) ? describe("coverage.museum", stats.museum) : null,
-      shellT("coverage.infoMissing")].filter(Boolean).join(" · ")
-    : "";
+  const museumAvailable = tourismPartial && canShow(stats.museum, layerStatus.museums);
+  tourism.textContent = museumAvailable ? describe("coverage.museum", stats.museum) : "";
+  if (museumAvailable) {
+    document.getElementById("tourismValue").textContent = shellT("coverage.partial");
+    document.getElementById("tourismFoot").textContent = shellT("coverage.infoMissing");
+  }
   mobility.textContent = mobilityPartial && canShow(stats.observedBikeRecords, layerStatus.bikes)
     ? describe("coverage.bike", stats.observedBikeRecords) : "";
   tourism.hidden = !tourism.textContent;
@@ -8211,12 +8213,12 @@ function renderRadiusLabels() {
   radiusSlider.setAttribute("aria-label", `${lensName} radius`);
   // The lens section states its own geometry, so "within the lens" can never be
   // read as the administrative area above it.
-  document.getElementById("lensScopeHint").textContent = `${text} circle`;
+  const polygonActive = typeof polygonIsActiveGeometry === "function" && polygonIsActiveGeometry();
+  document.getElementById("lensScopeHint").textContent = polygonActive ? shellT("toolbar.polygon") : `${text} circle`;
   // The compact band's own heading and chip are CIRCLE claims. With a polygon as
   // the active geometry they would state a radius the reading does not have, so
   // they say what the geometry actually is. One place, on the refresh path, so a
   // later render cannot put the circle wording back.
-  const polygonActive = typeof polygonIsActiveGeometry === "function" && polygonIsActiveGeometry();
   const summaryRadius = document.getElementById("placeCircleSummaryRadius");
   if (summaryRadius) {
     summaryRadius.querySelector("use")?.setAttribute("href", polygonActive ? "#gis-lens-polygon" : "#gis-lens-circle");
@@ -10996,7 +10998,10 @@ function k11ApplyLensRestore(which, lens) {
     lenses[which].circle.setLatLng([lens.lat, lens.lon]);
     setLensRadius(which, lens.radiusM); // the app's standard clamp+step applies to all radii
     lenses[which].circle.setRadius(radiusFor(which));
-    if (which === active && typeof radiusSlider !== "undefined") radiusSlider.value = radiusFor(which);
+    if (which === active && typeof radiusSlider !== "undefined") {
+      radiusSlider.value = radiusFor(which);
+      renderRadiusLabels();
+    }
   } catch (error) { /* a single lens failure never aborts the whole restore */ }
 }
 

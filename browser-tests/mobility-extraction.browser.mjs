@@ -199,7 +199,7 @@ test("Place recovers official category readings without turning them into totals
   const page = await openPage({ fixture });
   try {
     await place(page, "A", SOL, 900);
-    assert.equal(await text(page, "#tourismValue"), "No data");
+    assert.equal(await text(page, "#tourismValue"), "Partial coverage");
     assert.match(await text(page, "#tourismComponent"), /Museums · 1 catalogue record · 2026-10-23/);
     assert.equal(await text(page, "#tourismComponent"), await text(page, "#placeCircleTourismComponent"));
     assert.equal(await text(page, "#pctInfo"), "N/A");

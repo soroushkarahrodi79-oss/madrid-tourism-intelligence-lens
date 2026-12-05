@@ -223,6 +223,7 @@ test("readings that cannot be clipped are marked, never recomputed", async () =>
     aria: document.getElementById("placeCircleSummary").getAttribute("aria-label"),
   }));
   assert.equal(band.head, "In this polygon");
+  assert.match(await page.locator("#lensScopeHint").textContent(), /polygon/i);
   assert.doesNotMatch(band.chip, /radius/i, `the band must not state a radius: ${band.chip}`);
   assert.match(band.aria, /custom polygon/i);
   assert.deepEqual(state.markedUnsupported,

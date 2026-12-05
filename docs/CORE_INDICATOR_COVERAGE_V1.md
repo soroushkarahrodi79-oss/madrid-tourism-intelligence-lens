@@ -109,7 +109,8 @@ sus guardas actuales conservan su configuración.
   Un cero en la línea separada requiere una geometría íntegramente dentro
   del municipio y una fuente publicada. Se conservan recuentos positivos
   observados como registros dentro de una geometría, sin afirmar exhaustividad.
-- El resumen compacto refleja la misma lectura. HATI añade fecha, hora y
+- El resumen compacto refleja la misma lectura. El encabezado identifica el
+  radio restaurado o el polígono confirmado. HATI añade fecha, hora y
   muestras cuando hay datos. Cuando faltan, se declara «Fuera del ámbito
   piloto» solo si se puede demostrar disyunción. El estado apagado se conserva.
 - Category Mix usa las categorías admisibles del contrato existente y
