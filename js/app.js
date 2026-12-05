@@ -7125,7 +7125,11 @@ async function loadAreaContext() {
   }
 
   lastAreaRenderKey = null;
-  refresh(); // Municipal geometry resolves zero-count eligibility for partial evidence.
+  updateAreaContext();
+  renderPlaceComponents(statsFor(active, true), activeAnalysisGeometry(active));
+  renderCircleSummary();
+  renderCompare(); // AOI readiness can change comparison eligibility.
+  renderScopeRail();
   // Same for the official administrative universe.
   renderGeoSearch();
 }
@@ -7964,10 +7968,7 @@ function renderPlaceComponents(stats, geometry) {
   }
 }
 
-function refresh() {
-  for (const which of ["A", "B"]) lenses[which].circle.setRadius(radiusFor(which)).setLatLng(lenses[which].marker.getLatLng());
-  const s = statsFor(active, true);
-  const geometry = activeAnalysisGeometry(active);
+function renderPlaceIndicators(s, geometry, heat) {
   renderCountMetric({
     valueId: "tourismValue",
     footId: "tourismFoot",
@@ -8000,18 +8001,21 @@ function refresh() {
     withheldFoot: s.mobilityEvidence.withheld ? mobilityWithheldFoot(s.mobilityEvidence.extractionState) : null,
     note: mobilityExtractionNote(s.mobilityEvidence),
   });
-  // K11 (#73, no-recomputation invariant): heatStatsFor / pedestrianStatsFor /
-  // categoryMixState are each evaluated ONCE here. The render functions return the
-  // very projection they drew, so the PLACE capture below reuses those objects
-  // instead of recomputing them. The export never recomputes a displayed figure.
-  const activeHeat = heatStatsFor(active);
-  const heat = renderHeatMetric(activeHeat, geometry);
+  renderHeatMetric(heat, geometry);
   renderPlaceComponents(s, geometry);
   renderCircleSummary();
+}
+
+function refresh() {
+  for (const which of ["A", "B"]) lenses[which].circle.setRadius(radiusFor(which)).setLatLng(lenses[which].marker.getLatLng());
+  const s = statsFor(active, true);
+  // Compute once and reuse the exact projections for display and export.
+  const heat = heatStatsFor(active);
+  renderPlaceIndicators(s, activeAnalysisGeometry(active), heat);
   const pedestrian = renderPedestrianMetric(pedestrianStatsFor(active));
   const mix = renderMix(s);
   renderNearest(s);
-  renderCompare({ stats: s, heat: activeHeat, pedestrian });
+  renderCompare({ stats: s, heat, pedestrian });
   updateAreaContext();
   renderPlanningContext();
   renderUrbanLicences();
@@ -8301,7 +8305,7 @@ document.getElementById("languageSelect").onchange = (event) => {
   // official codes and denominations inside it are never translated.
   renderGeoSearch();
   if (document.getElementById("evidenceDrawer").open) renderDrawerBody();
-  refresh();
+  renderPlaceIndicators(statsFor(active, true), activeAnalysisGeometry(active), heatStatsFor(active));
   applyCopyLanguage();
   refreshClusterCopy();
   k11ApplyCopy();
