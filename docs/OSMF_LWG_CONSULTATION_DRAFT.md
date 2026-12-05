@@ -1,68 +1,33 @@
 # Draft consultation to the OSMF Licensing Working Group (NOT SENT)
 
-Status: consolidated 2026-12-02 and ready for owner review. The walking graph is already public and the proposed Urban What-If beta is disabled. The owner decides if and when to send.
-The [OSMF Licensing Working Group](https://osmfoundation.org/wiki/Licensing_Working_Group) lists `legal-questions@osmfoundation.org` for data-use and licensing questions.
+Status: revised 2026-12-05 for owner review. The OSM-derived walking graph is public. Network Reach and Dynamic Network Compare are public; Urban What-If remains disabled. No message has been sent. The [OSMF Licensing Working Group](https://osmfoundation.org/wiki/Licensing_Working_Group) lists `legal-questions@osmfoundation.org` for data-use and licensing questions.
 
 ---
 
 **To:** `legal-questions@osmfoundation.org`
 
-**Subject:** ODbL classification of a published walking graph and scenario outputs combining OSM and municipal open data
+**Subject:** ODbL classification of a published walking graph, derived outputs, and browser queries
 
 Dear members of the Licensing Working Group,
 
-We maintain *Madrid Urban Evidence Lens*, an open-source (MIT) static web application published from a public GitHub repository. We would like your view on how ODbL 1.0 applies to the outputs described below, so that we publish only what we are entitled to publish and meet the attribution and share-alike duties.
+We maintain *Madrid Urban Evidence Lens*, a static web application and public GitHub repository. We would appreciate your guidance on the ODbL 1.0 classification and obligations for the specific uses below. We understand that this is guidance from OSMF, not legal advice.
 
-We should be clear about the order of events. On 30 November 2026 we started distributing one of these outputs, an OSM-derived walking graph (question 3), under ODbL 1.0, before asking you. We did so on our own reading of the licence, and we are asking you to tell us whether that reading is wrong. If it is, we will withdraw the file or change how it is offered. We have read the Community Guidelines (Produced Work, Collective Database, Substantial, Trivial Transformations, Attribution). We understand that your answer is guidance, not legal advice.
+**Relevant facts**
 
-**Method.**
+- We publish a filtered pedestrian graph for San Isidro, derived only from a dated OpenStreetMap extract. The JSON contains projected node coordinates and edge pairs, with no OSM IDs or tags. It is offered as a separate ODbL 1.0 file in the public repository and on GitHub Pages, with attribution, licence, provenance and a reproducible build method. The underlying OSM extracts are archived under ODbL at [10.5281/zenodo.24288645](https://doi.org/10.5281/zenodo.24288645) and [10.5281/zenodo.24664797](https://doi.org/10.5281/zenodo.24664797). The repository's original code is MIT; its README excludes third-party data from that licence.
+- A separate City of Madrid sports-facility file is licensed CC BY 4.0. The browser reads it separately from the graph and combines them only during a query. Attribution is shown in the interface. The graph itself is downloadable; result exports are disabled.
+- Network Reach lets a user select one origin and displays reachable graph segments and municipal facilities with modelled distances. Dynamic Network Compare is also public: it compares two origins on the same graph and displays shared/unique network geometry and facility counts. Neither feature exports a combined result record.
+- Urban What-If is prepared but disabled. It would compare one fixed origin and graph with and without one hypothetical municipal facility, showing threshold counts, distances and differences in the browser. It has no export, shareable scenario URL, server-side join or saved result.
+- A historical pilot CSV has about 2,651 rows, each linking an official municipal address point and facility to straight-line and OSM-network distances. Its Pages URL now returns 404, but the file remains accessible in the public repository and Git history.
 
-1. We retrieve OSM `way[highway]` data for San Isidro and four comparison neighbourhoods, with surrounding buffers, using Overpass *attic* queries at a fixed date (`[date:"2026-11-16T17:20:19Z"]`). The San Isidro highway extract and the four comparison-area highway extracts are preserved in separate Zenodo records; five barrier extracts are preserved in the latter record.
-2. We filter it into a walking graph.
-3. On that graph we compute, for official City of Madrid address points in the study areas (municipal street register, CC BY 4.0), the shortest-path distance to the nearest municipal basic sports facility (municipal register, CC BY 4.0).
-4. Address points and facilities are not OSM data; only the graph and the distances depend on OSM.
+**Questions**
 
-**The walking graph (distributed since 30 November 2026).**
+1. Does the filtered graph itself qualify as a Derivative Database, and does offering the exact graph file under ODbL 1.0—alongside its source extract, build method and notices—satisfy the relevant public-use, notice and access-to-derivative-database requirements in §§4.2, 4.4 and 4.6? May that separate data file remain in a repository whose original software is MIT-licensed?
+2. How should the per-address CSV be classified: Produced Work, Derivative Database, or part of a Collective Database? Does linking municipal address/facility records to OSM-derived distances change the analysis? Given that the file remains in the public repository and its history, what compliant handling would you recommend for that existing distribution?
+3. For the on-screen outputs in public Network Reach and Dynamic Network Compare, and the proposed Urban What-If outputs, are the displayed measurements and geometries Produced Works or Derivative Database content? Does the ability to repeat browser queries, or the temporary in-memory association of OSM-derived distances with CC BY 4.0 municipal facilities, change that classification? If these are Produced Works, is offering the exact graph separately under ODbL with visible attribution and a link sufficient; if a result is a Derivative Database, what machine-readable offer or separation would be needed?
 
-- One JSON file for one neighbourhood (San Isidro) and its 1,600 m surroundings, built only from the San Isidro extract (DOI below): 66,181 nodes and 77,399 straight segments of 16,715 retained ways, 1,819,817 bytes (593,517 gzipped).
-- Contents: node coordinates as integer centimetres in ETRS89 / UTM 30N (EPSG:25830), and segments as pairs of node indices. No OpenStreetMap ids, names, tags, changesets or users. No data from any other source.
-- Filtering: pedestrian-relevant `highway` classes; motorway and trunk classes, indoor ways and `access`/`foot` = `no`/`private` excluded. No simplification and no added connections.
-- The file itself states ODbL 1.0 (contents: DbCL 1.0), the attribution, the source DOI, the extract's SHA-256, the historical state date and the Overpass query. It is rebuilt byte for byte from the deposited extract by the open-source script.
-- Where it is distributed: in the public repository at `data/network/reach/network/barrio-113-graph.json`, next to a `LICENSE.md` (ODbL 1.0 and DbCL 1.0) and a `README.md` (provenance, method, rebuild, limits), and at the [same path on GitHub Pages](https://soroushkarahrodi79-oss.github.io/madrid-tourism-intelligence-lens/data/network/reach/network/barrio-113-graph.json), verified on 2 December 2026. A `SHA256SUMS` file lists its fingerprint (SHA-256 `d348c376aa0183ccf863d2bb45b752cdcdf62e401eca1dbb987e55c58ef2600c`).
-- The repository's code is under MIT. The repository README states that MIT does not cover this file, which stays under ODbL 1.0.
-- A separate file holds 38 sports-facility points from the City of Madrid (CC BY 4.0), in `data/network/reach/municipal/` with its own README. The two files are never merged on disk or in distribution; the browser joins them at run time.
-- In the public application, the user picks a point in the neighbourhood and a distance; the map then draws the reachable segments and lists the facilities within that distance, with a visible attribution. When the basemap already credits OpenStreetMap, the Reach notice adds the walking-network licence link. Otherwise the notice links both OpenStreetMap copyright and ODbL. The public view offers source files and licences. Result export is disabled.
+We have kept the Urban What-If beta and all result exports disabled while these questions remain open. We have not removed the historical CSV from Git or changed any licence. Thank you for your guidance.
 
-**The dynamic dossier (generated by the user; disabled in the public application).**
-It exists only when the application runs locally; the public deployment has no export button or function. The user picks any point inside the neighbourhood (not necessarily an address) and a distance. The JSON export holds: that point's longitude and latitude, the distance, the total length of reachable network and of mapped network inside the straight-line circle, the distance from the point to the nearest segment, and for each facility within that distance (by straight line or by network) its municipal id and name, straight-line distance and network distance; plus file fingerprints, method and limits. It holds no network geometry, nodes or segments.
+Kind regards,
 
-**Proposed Urban What-If beta (prepared, publication disabled).**
-
-The beta would support one change in one neighbourhood. The user picks one analytical origin and one hypothetical municipal sports facility location. The browser snaps both points geometrically and uses the same walking graph in A (published municipal register) and B (the same register plus one in-memory hypothetical point). The origin is a point selection, not an address register or a population layer. A and B show the minimum modelled distance, counts at 300, 500 and 800 m, and their differences. The screen also shows the original points, snap markers and straight geometric connectors. It labels the hypothetical facility and distinguishes modelled distance from unverified physical access.
-
-The browser would fetch the already published ODbL graph, the separate CC BY 4.0 municipal sports inventory and the municipal boundary as separate static files. The map would credit OpenStreetMap and the City of Madrid on screen and provide a link to the exact machine-readable graph used. The scenario exists in one tab. There is no shared identifier, saved scenario table, server-side join, precalculated map, public scenario API, or combined result download. The user could repeat the query manually at other points and use ordinary browser tools to inspect the screen. There would be no restriction on downloading or reusing the underlying graph under ODbL.
-
-**Questions.**
-
-1. **Per-address distance table.** This is a CSV with one row per official address point, about 2,650 rows for one neighbourhood. Each row has: the municipal address id and address, the official coordinates, the id of the nearest facility, the straight-line distance, and the network distance computed over the OSM graph. No OSM ids or geometry. Is this a Produced Work, or a Derivative Database (or the OSM-derived part of a Collective Database)? Does the answer change because each row joins a non-OSM record with an OSM-derived value?
-2. **Aggregate statistics.** Counts per neighbourhood and threshold, for example "465 of 2,374 address points within 500 m by straight line are not within 500 m by the network". No coordinates, ids or per-record values. We read these as Produced Works. Is that correct? For ODbL 4.6, we now offer the OSM extracts under ODbL 1.0 on Zenodo (version DOIs below), as well as the exact attic queries, state date and open-source builder. Does this satisfy the relevant offer and attribution requirements for these aggregates?
-3. **Derived networks.** Since 30 November 2026 we distribute the walking graph described above so that a browser can compute distances. We treat it as a Derivative Database and offer it under ODbL 1.0. (a) Is serving the file itself, with its notice, from the application and from the public repository a sufficient offer under 4.6, given that the source extract is also deposited on Zenodo? (b) Is the licence URI and attribution inside the JSON file, plus the licence file beside it, a sufficient notice under 4.2? (c) Can the file stay in a repository whose code is MIT-licensed, on these terms? If the answer to any of these is no, what should we change?
-4. **Reproducible dossiers.** (a) An aggregate dossier (counts for one neighbourhood) or the record of one address point; (b) the dynamic dossier described above, for an arbitrary point the user chose. Is each of these a Produced Work, including when it pairs municipal facility records with distances computed over the graph? We keep (b) disabled in the public application until we have your view.
-5. **Combination with CC BY 4.0 data.** If the answer to question 1 is "Derivative Database", can a database that contains CC BY 4.0 municipal records be distributed under ODbL 1.0? Or must the municipal part be kept independent (Collective Database) and the OSM-derived values published separately?
-6. **Urban What-If live indicators and geometry.** (a) For one user-selected origin, should the on-screen A/B values, differences and counts be treated as a Produced Work under ODbL? Should the map of the fixed network, snap points and straight connectors be assessed separately, particularly where a snap references an OSM-derived edge and a municipal or user-entered point? (b) Do a reproducible browser calculation, internal graph and snap data structures, or repeated queries change the analysis under §§4.4–4.6 even though we publish no combined table or export? (c) If these screens are Produced Works, is offering the exact graph free of charge as an independent ODbL file alongside the separate CC BY 4.0 inputs, with visible attribution and links, sufficient under §§4.2, 4.3 and 4.6? If the transient combination is itself a Derivative Database, what machine-readable offer or change in separation would you expect before we release it?
-
-**Current handling, pending your answer.**
-
-- The per-address table from an earlier pilot has been withdrawn from our GitHub Pages deployment (its public URL returned HTTP 404 on 2 December 2026; the deployment workflow now fails if it would be served). It remains in the public repository and Git history.
-- New per-address results are kept local.
-- Aggregate statistics (question 2) are published since 30 November 2026, with "© OpenStreetMap contributors" linked to /copyright.
-- The walking graph (question 3) is distributed under ODbL 1.0 since 30 November 2026, as a separate file from the municipal facility points (CC BY 4.0).
-- The dynamic dossier (question 4b) is disabled in the public application. The Urban What-If beta (question 6) is disabled. The beta design excludes precalculated pilot outputs, private imagery and annotations, and all result exports.
-- The San Isidro highway extract is archived under ODbL 1.0 at version DOI https://doi.org/10.5281/zenodo.24288645.
-- The four comparison-area highway extracts and five barrier extracts are archived under ODbL 1.0 at version DOI https://doi.org/10.5281/zenodo.24664797. The latter record is a supplement, not a new version, of the former.
-
-Thank you for your time.
-
----
-
-*Owner's note: name, affiliation and contact details are to be added by the sender. No personal data is included in this draft.*
+[Name and affiliation]
