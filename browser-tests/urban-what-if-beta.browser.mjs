@@ -20,10 +20,10 @@ const mime = {
 };
 let temporary, server, browser, off, on;
 
-function preparePages(archive, mode, enabled) {
+function preparePages(checkoutEnv, mode, enabled) {
   const checkout = path.join(temporary, mode, site);
   mkdirSync(checkout, { recursive: true });
-  execFileSync("tar", ["-xf", archive, "-C", checkout]);
+  execFileSync("git", ["checkout-index", "--all", `--prefix=${checkout}${path.sep}`], { cwd: root, env: checkoutEnv });
   const flag = path.join(checkout, "js/urban-what-if-release.js");
   const source = readFileSync(flag, "utf8");
   const declaration = /export const URBAN_WHAT_IF_BETA_ENABLED = (?:true|false);/;
@@ -40,10 +40,11 @@ function preparePages(archive, mode, enabled) {
 
 test.before(async () => {
   temporary = mkdtempSync(path.join(realpathSync(tmpdir()), "lens-what-if-pages-"));
-  const archive = path.join(temporary, "head.tar");
-  execFileSync("git", ["archive", "--format=tar", "--output", archive, "HEAD"], { cwd: root });
-  preparePages(archive, "off", false);
-  preparePages(archive, "on", true);
+  // Pages builds from a full checkout. Source archives apply release exclusions.
+  const checkoutEnv = { ...process.env, GIT_INDEX_FILE: path.join(temporary, "head.index") };
+  execFileSync("git", ["read-tree", "HEAD"], { cwd: root, env: checkoutEnv });
+  preparePages(checkoutEnv, "off", false);
+  preparePages(checkoutEnv, "on", true);
   server = createServer(async (request, response) => {
     const url = new URL(request.url, "http://127.0.0.1");
     if (!/^\/(off|on)\/madrid-tourism-intelligence-lens\//.test(url.pathname)) return response.writeHead(404).end();
