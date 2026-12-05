@@ -23,8 +23,9 @@ public today, which is the question a reader of a changelog usually has.
 
 ## [Unreleased] — proposed as v1.0.0
 
-Not tagged. Tagging requires the owner's authorisation; the proposal, with its checklist and
-its open questions, is in [`docs/RELEASE_V1_0_0_PROPOSAL.md`](docs/RELEASE_V1_0_0_PROPOSAL.md).
+v1.0.0 is an unpublished candidate. Publication is pending the outcome of
+Core Indicator Coverage & Recovery V1 and the owner's authorisation.
+[Proposal and publication checklist](docs/RELEASE_V1_0_0_PROPOSAL.md).
 
 ### Public surface verified on 5 December 2026
 

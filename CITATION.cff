@@ -1,8 +1,9 @@
 cff-version: 1.2.0
 title: Madrid Urban Evidence Lens
 message: >-
-  Cite the software version you used. If you used an untagged checkout, record
-  its Git commit. Cite the source datasets separately.
+  For an untagged checkout, the version is the intended release and the Git
+  commit identifies the code used. For a published release, cite its tag or
+  software DOI. Cite the source datasets separately.
 type: software
 authors:
   - family-names: Karahrodi

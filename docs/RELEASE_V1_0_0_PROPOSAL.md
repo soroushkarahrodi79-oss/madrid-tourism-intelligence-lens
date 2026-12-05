@@ -1,15 +1,20 @@
 # Madrid Urban Evidence Lens v1.0.0
 
-Propuesta de primera versión científica estable. La referencia de producción
-verificada el 5 de diciembre de 2026 es `953a70eea8118ce5c5a4d6e117a7e24a4705d58a`.
-El paquete de revisión identifica su propio commit en `RELEASE_COMMIT`.
-Fecha efectiva, etiqueta y DOI de software se asignan al publicar.
+**Versión candidata sin publicar.** El alcance y el depósito manual en Zenodo
+están aprobados. La publicación queda condicionada al resultado de **Core
+Indicator Coverage & Recovery V1**, registrado en
+[#284](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/284).
+El ZIP de revisión identifica su commit en `RELEASE_COMMIT` y se conserva como
+evidencia. La fecha efectiva, la etiqueta y el DOI se asignarán al publicar.
+
+El despliegue de referencia para la verificación inicial del 5 de diciembre
+de 2026 fue `953a70eea8118ce5c5a4d6e117a7e24a4705d58a`.
 
 ## 1. Preparación y alcance
 
 | Requisito de la propuesta inicial | Estado y evidencia |
 | --- | --- |
-| Recuperar el despliegue | Data Reliability V1 se integró en #279 y se cerró #277. Pages sirve `953a70e`, con Test y Deploy verdes. El manifiesto declara abstenciones para `info` y `stay`. |
+| Recuperar el despliegue | Data Reliability V1 se integró en #279 y se cerró #277. La referencia `953a70e` pasó Test y Deploy. Su manifiesto declaró abstenciones para `info` y `stay`. |
 | Verificar paridad en producción | La consolidación documentada en [STATUS en GitHub](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/blob/main/docs/STATUS.md) cerró la paridad de Network Reach. #283 registra además la verificación de Professional GIS UX V1 y la comprobación de las 12 huellas del contrato MCP frente a `953a70e`. |
 | Desambiguar la autoría | El [registro público de ORCID](https://orcid.org/0009-0003-8495-4601) identifica a Soroush Karahrodi. Figura como autor del software y como creador de los dos depósitos de datos consultados. OpenStreetMap conserva la atribución de los datos. |
 | Resolver las consultas externas | La consulta al LWG está preparada y sigue pendiente de envío y respuesta. #153 sigue abierta para validación formal con personas. Ambos límites se declaran en la publicación. |
@@ -28,7 +33,7 @@ MCP v0.5.1 está integrado en SK Lab mediante
 en `a2db2465ed1b6633ae11dd773a164f2a9d286285`, y #267 está cerrada.
 La activación local sigue pendiente y queda fuera de esta versión del visor.
 
-## 2. Notas para GitHub Release
+## 2. Borrador de notas para GitHub Release
 
 ### Madrid Urban Evidence Lens v1.0.0
 
@@ -267,21 +272,23 @@ redistribución ODbL. El archivo contiene código, documentación y pruebas con
 huellas. Los datos y servicios dinámicos se consultan por separado conforme a
 sus condiciones.
 
-## 6. Publicación después de la aprobación
+## 6. Integración y publicación
 
-1. Revisar #283 y el PR científico. Integrar solo con autorización y
-   comprobaciones verdes. La integración en `main` publica Pages.
-2. Verificar Test, Deploy, `build-identity.json`, el manifiesto de fuentes y
-   las huellas pertinentes del `main` aprobado. Confirmar las abstenciones y
-   el alcance público. Registrar los resultados ligados al SHA completo.
-3. Congelar ese SHA como candidato y comprobar que la integración automática
+1. Integrar #283 y #285 tras la autorización técnica y con CI verde.
+   Verificar Test, Deploy, `build-identity.json` y el manifiesto de fuentes de
+   `main`. Registrar el resultado por SHA en #284.
+2. Mantener la publicación pendiente hasta registrar el resultado de Core
+   Indicator Coverage & Recovery V1 en #284. Revisar el alcance con ese
+   resultado y obtener autorización expresa para publicar.
+3. Fijar el SHA definitivo y comprobar que la integración automática
    del repositorio en Zenodo está desactivada. Verificar por SHA los archivos
    automáticos de GitHub frente al inventario autorizado. Si el CSV o algún
    contenido excluido aparece, detener la publicación de GitHub hasta contar
    con una ruta de etiqueta y archivos aprobada.
 4. Generar el ZIP científico dos veces desde el SHA congelado, comprobar la
-   igualdad, extraer en un entorno limpio y verificar huellas y pruebas
-   esenciales. Conservar el ZIP y su checksum fuera del árbol de Git.
+   igualdad, extraer en un entorno limpio y comprobar sus huellas. Repetir
+   las verificaciones afectadas por la fase de recuperación o por el cambio
+   de SHA. Conservar el ZIP y su checksum fuera del árbol de Git.
 5. Validar `CITATION.cff` con el esquema 1.2.0 y comprobar título, versión,
    autor, atribuciones y relaciones del depósito. Mantener la fecha efectiva
    en metadatos externos. La etiqueta y el manifiesto fijan el commit sin
