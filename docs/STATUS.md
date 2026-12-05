@@ -20,17 +20,23 @@ Verificado el **5-dic-2026**. #279 integró los candidatos Data Reliability V1 e
 - **Urban What-If:** permanece desactivado; la decisión de publicación queda pendiente de orientación suficiente y decisión explícita del propietario. Las exportaciones restringidas siguen desactivadas.
 - **Historial y release:** el CSV histórico permanece en el repositorio y su historial Git no se reescribió. No se modificaron licencias. La release científica v1.0.0 y su DOI de software independiente en Zenodo quedan pendientes; no se publicó tag ni DOI.
 
+## Core Indicator Coverage & Recovery V1 (5-dic-2026)
+
+**Estado `CORE_INDICATOR_COVERAGE_V1_PRODUCTION_VERIFIED`.** El [PR #287](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/pull/287) integró el head revisado `c43621d84fc71cf09f1e21417d23447d1e39cd39` en `afdb0fe0cadb885309e014a6990904e34fab2753`. [CI del PR](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47570867774) · [Test de main](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47572500122) · [Deploy](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47572500090) · [Seguimiento #286](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/286).
+
+En Pages, los recorridos ES/EN cubrieron Sol, Quintana, Timón y Los Jerónimos, Compare A/B y la exportación de evidencia. Place muestra fichas de museo y registros BiciMAD como lecturas separadas cuando corresponde. Los ceros válidos se limitan a fuentes y geometrías con cobertura. Continúan las abstenciones de `info` y `stay`, la guarda de extracción CRTM y el dominio del piloto HATI. Las comprobaciones de identidad incluyen el código afectado y el registro de fuentes. [Contrato y fuentes](CORE_INDICATOR_COVERAGE_V1.md).
+
 ## Scientific Software Release v1.0.0
 
-**Estado de la fase: `SCIENTIFIC_RELEASE_V1_PREPARED / PUBLICATION_PENDING`.**
-El propietario aprobó el alcance del candidato y la estrategia de depósito
-manual en Zenodo. La publicación científica queda condicionada al resultado de
-**Core Indicator Coverage & Recovery V1**, con seguimiento en
+**v1.0.0 sigue como candidata, pendiente de publicación.**
+El propietario aprobó el alcance y el depósito manual en Zenodo. Core
+Indicator Coverage & Recovery V1 está verificado en producción. La recuperación
+de las fuentes pendientes es mantenimiento independiente de v1.0.0. El candidato
+científico final se genera a partir del commit que incluye este cierre y sus
+metadatos. `RELEASE_COMMIT` fija ese SHA. El ZIP de revisión anterior y sus
+huellas se conservan. El resultado de la verificación y la autorización para la
+etiqueta, la GitHub Release y el DOI se registran en
 [#284](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/284).
-El ZIP de revisión y sus huellas se conservan como evidencia del candidato.
-Tras esa fase se fijará el SHA definitivo, se regenerará el paquete y se
-repetirán las verificaciones afectadas. La etiqueta, la GitHub Release y el
-DOI siguen pendientes de autorización.
 
 Un merge en `main` activa el despliegue habitual de Pages. La publicación de la
 versión científica sigue el [procedimiento de release](RELEASE_V1_0_0_PROPOSAL.md).
@@ -89,7 +95,11 @@ Data Reliability V1 está verificado en producción. `info` y `stay` quedan como
 | Activación deliberada del runtime local MCP v0.5.1 en Claude Code. La reconciliación técnica ya se cerró en [#267](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/267) | usar el runtime v0.5.1 en la configuración activa local | propietario |
 | ~~Probar Compare Core con el grafo real~~ hecho en #255; ~~interfaz de Compare~~ hecha en T10 ([`NETWORK_COMPARE_V1.md`](NETWORK_COMPARE_V1.md) §7) | — | — |
 | Validación con personas de #153 (abierta): protocolo, reclutamiento y sesiones. No la cubre #200 | cualquier afirmación de accesibilidad validada | propietario |
-| Registrar el resultado de Core Indicator Coverage & Recovery V1 en [#284](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/284) y revisar las verificaciones afectadas | congelar el SHA definitivo y autorizar la publicación de `v1.0.0` | propietario |
+| Autorizar la publicación científica de `v1.0.0` en [#284](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/284) tras verificar el ZIP final | etiqueta, GitHub Release y depósito manual de Software en Zenodo | propietario |
+| Geocodificación conservadora del registro autonómico de alojamientos mediante el Callejero Oficial | posible inventario independiente que conserve la unidad de registro y documente coincidencias y casos sin resolver | línea futura, fuera de v1.0.0 |
+| Integración municipal CRTM por modo tras corroborar la vigencia y la correspondencia operativa de Metro y Cercanías | ampliar la cobertura con procedencia y guardas por modo | línea futura, fuera de v1.0.0 |
+| Temperatura superficial municipal (LST) como producto independiente | evidencia de temperatura de superficie con resolución, hora de paso y máscara de nubes | línea futura, fuera de v1.0.0 |
+| UTCI urbano tras validación científica suficiente a la escala de la lectura | evidencia térmica modelizada con forzamiento meteorológico, MRT y validación independiente | línea futura, fuera de v1.0.0 |
 | Decidir en una operación posterior si se configura `REFRESH_SOURCES_ENABLED=true`. Sigue ausente; #278 deja el schedule limitado a `hotel_demand` y `vut_licences`, mientras `urban_licences` permanece manual y requiere reconstrucción/revisión del crosswalk | iniciar generación periódica de candidatos revisables | propietario; no forma parte del cierre técnico |
 
 Ninguna lectura de licencias de este proyecto ha sido revisada por un jurista. Separar archivos y declarar licencias es una decisión de diseño, no una garantía jurídica.

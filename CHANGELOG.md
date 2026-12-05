@@ -23,8 +23,8 @@ public today, which is the question a reader of a changelog usually has.
 
 ## [Unreleased] — proposed as v1.0.0
 
-v1.0.0 is an unpublished candidate. Publication is pending the outcome of
-Core Indicator Coverage & Recovery V1 and the owner's authorisation.
+v1.0.0 is an unpublished candidate. Core Indicator Coverage & Recovery V1
+is verified on Pages. Publication awaits the owner's authorisation.
 [Proposal and publication checklist](docs/RELEASE_V1_0_0_PROPOSAL.md).
 
 ### Public surface verified on 5 December 2026
@@ -40,7 +40,7 @@ remain outside the published scope.
 
 [Release scope, notes and archive procedure](docs/RELEASE_V1_0_0_PROPOSAL.md)
 
-### Changed in the Core Indicator Coverage candidate
+### Changed in Core Indicator Coverage & Recovery V1 (#287)
 
 - Place shows separate museum and BiciMAD records when their combined reading
   is unavailable or withheld. HATI labels the modelled date, time and samples.

@@ -1,11 +1,12 @@
 # Madrid Urban Evidence Lens v1.0.0
 
 **Versión candidata sin publicar.** El alcance y el depósito manual en Zenodo
-están aprobados. La publicación queda condicionada al resultado de **Core
-Indicator Coverage & Recovery V1**, registrado en
+están aprobados. **Core Indicator Coverage & Recovery V1** está verificado
+en producción y la recuperación de las fuentes pendientes sigue como trabajo
+independiente. El ZIP final de candidatura identifica su SHA en
+`RELEASE_COMMIT`. La fecha efectiva, la etiqueta y el DOI se asignarán al
+publicar con autorización expresa en
 [#284](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/284).
-El ZIP de revisión identifica su commit en `RELEASE_COMMIT` y se conserva como
-evidencia. La fecha efectiva, la etiqueta y el DOI se asignarán al publicar.
 
 El despliegue de referencia para la verificación inicial del 5 de diciembre
 de 2026 fue `953a70eea8118ce5c5a4d6e117a7e24a4705d58a`.
@@ -243,9 +244,10 @@ source and abstention contracts and the Professional GIS UX V1 interface.
 The application uses sources with different spatial and temporal coverage.
 Unavailable evidence is reported as an abstention and the `info` and `stay`
 layers abstain pending source recovery. Place can expose museum and BiciMAD
-records as separately named partial evidence. It handles dated editions and does
-not provide real-time monitoring or causal inference. Modelled reach does not
-certify physical walkability. Formal user accessibility validation remains
+records as separately named partial evidence. HATI provides modelled UTCI
+for sampled locations within its historical Madrid pilot. The viewer handles
+dated editions and does not provide real-time monitoring or causal inference.
+Modelled reach does not certify physical walkability. Formal user accessibility validation remains
 pending. Urban What-If and restricted exports are outside the public release.
 Specific ODbL classification and redistribution questions remain open. The
 software archive includes source, documentation and tests with a file manifest.
@@ -267,10 +269,11 @@ contratos de Data Reliability V1 y la interfaz de Professional GIS UX V1.
 Las fuentes tienen coberturas y periodos distintos. La ausencia de evidencia se
 expresa mediante abstención, nunca como cero observado. Las capas `info` y
 `stay` siguen en abstención a la espera de recuperar sus fuentes. Place puede mostrar
-registros de museos y BiciMAD como evidencia parcial identificada. El visor usa
-ediciones con fecha, carece de monitorización en tiempo real y no realiza
-inferencias causales. El alcance modelizado carece de certificación de
-transitabilidad física. Queda pendiente la validación formal de accesibilidad
+registros de museos y BiciMAD como evidencia parcial identificada. HATI aporta
+UTCI modelizado en las localizaciones muestreadas del piloto histórico de
+Madrid. El visor usa ediciones con fecha, carece de monitorización en tiempo
+real y no realiza inferencias causales. El alcance modelizado carece de
+certificación de transitabilidad física. Queda pendiente la validación formal de accesibilidad
 con usuarios. Urban What-If y las exportaciones restringidas quedan fuera de la
 publicación. Siguen abiertas cuestiones específicas de clasificación y
 redistribución ODbL. El archivo contiene código, documentación y pruebas con
@@ -279,12 +282,12 @@ sus condiciones.
 
 ## 6. Integración y publicación
 
-1. Integrar #283 y #285 tras la autorización técnica y con CI verde.
-   Verificar Test, Deploy, `build-identity.json` y el manifiesto de fuentes de
-   `main`. Registrar el resultado por SHA en #284.
-2. Mantener la publicación pendiente hasta registrar el resultado de Core
-   Indicator Coverage & Recovery V1 en #284. Revisar el alcance con ese
-   resultado y obtener autorización expresa para publicar.
+1. #283 y #285 cerraron la integración técnica de la propuesta. #287 cerró
+   Core Indicator Coverage & Recovery V1. Los resultados por SHA de Test,
+   Deploy, la identidad de Pages y los contratos afectados se registran en
+   #284.
+2. Revisar el candidato final y obtener autorización expresa en #284 para
+   la etiqueta, la GitHub Release y el depósito manual en Zenodo.
 3. Fijar el SHA definitivo y comprobar que la integración automática
    del repositorio en Zenodo está desactivada. Verificar por SHA los archivos
    automáticos de GitHub frente al inventario autorizado. Si el CSV o algún

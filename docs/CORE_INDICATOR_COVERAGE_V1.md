@@ -1,9 +1,11 @@
 # Core Indicator Coverage & Recovery V1
 
-Candidato para revisión en [#286](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/286).
-Referencia de producción `182542c86aeb4a106c86a219d7ef0ddea9d6b357`,
-verificada el 5 de diciembre de 2026. La decisión sobre v1.0.0 se sigue en
-[#284](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/284).
+**`CORE_INDICATOR_COVERAGE_V1_PRODUCTION_VERIFIED`.** El [PR #287](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/pull/287)
+integró el alcance aprobado en `afdb0fe0cadb885309e014a6990904e34fab2753`.
+La referencia anterior `182542c86aeb4a106c86a219d7ef0ddea9d6b357`
+corresponde al diagnóstico del 5 de diciembre de 2026. El cierre se sigue en
+[#286](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/286)
+y la publicación científica en [#284](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/284).
 
 ## Diagnóstico y decisiones
 
@@ -161,7 +163,8 @@ licencias se conservan. Se actualizan CHANGELOG, claims, atribuciones
 documentadas y el borrador de descripción de v1.0.0. La nota de esta fase
 entra en el archivo de software. El script experimental de auditoría y su
 candidato CRTM quedan fuera de ese archivo y de las instrucciones de
-recuperación del visor. Tras la integración, comprobar ZIP/tar.gz,
-inventario, huellas, la extracción limpia, escenarios afectados de Place y
-regresiones de comparación y exportación. Conservar el candidato científico
-anterior y regenerar sobre el SHA definitivo cuando se autorice.
+recuperación del visor. El cierre técnico fija el árbol del que se regenera
+el candidato final. La recuperación de las fuentes pendientes queda en el
+[backlog del proyecto](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/blob/main/docs/STATUS.md#pendiente)
+y deja de condicionar v1.0.0. La publicación del software sigue pendiente de
+autorización en #284.
