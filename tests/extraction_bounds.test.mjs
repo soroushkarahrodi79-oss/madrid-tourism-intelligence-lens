@@ -501,7 +501,7 @@ test("loadAllLayers reports the rectangle a published rail layer was built with,
 test("production wiring: every Mobility consumer reads the safe stats, never the raw sum", () => {
   const app = read("../js/app.js");
   // statsFor is the single producer and applies the safety.
-  assert.match(app, /function statsFor\(which\) \{\s*return LensExtractionBounds\.applyMobilitySafety\(/);
+  assert.match(app, /const stats = LensExtractionBounds\.applyMobilitySafety\(points, mobilityEligibilityFor\(which\)\)/);
   assert.match(app, /railExtractionRecord = extraction\?\.rail \?\? null/);
   // The two comparison builders and the single-Lens halo go through mobilitySide.
   assert.equal((app.match(/mobilitySide\(/g) || []).length >= 4, true);

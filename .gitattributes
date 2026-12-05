@@ -46,6 +46,7 @@
 /docs !export-ignore
 /docs/* export-ignore
 /docs/CLAIMS_AND_LIMITATIONS.md !export-ignore
+/docs/CORE_INDICATOR_COVERAGE_V1.md !export-ignore
 /docs/DATA_PROVENANCE.md !export-ignore
 /docs/DATA_RELIABILITY_V1.md !export-ignore
 /docs/NETWORK_COMPARE_V1.md !export-ignore

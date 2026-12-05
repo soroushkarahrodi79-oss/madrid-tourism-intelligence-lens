@@ -429,6 +429,7 @@ const LEGACY_COPY_ES = [
   ["Sample mix · not exhaustive · some categories unavailable", "Mezcla de muestra · no exhaustiva · algunas categorías no disponibles"],
   ["Sample mix · not exhaustive", "Mezcla de muestra · no exhaustiva"],
   ["Deployment snapshot · some categories unavailable", "Instantánea del despliegue · algunas categorías no disponibles"],
+  ["some categories unavailable", "algunas categorías no disponibles"],
   ["Deployment snapshot · not real-time", "Instantánea del despliegue · no en tiempo real"],
   ["Some categories unavailable", "Algunas categorías no disponibles"],
   ["valid value", "valor válido"],
