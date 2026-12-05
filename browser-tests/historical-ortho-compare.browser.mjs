@@ -117,7 +117,7 @@ test("default: off, no historical request, bar hidden, nothing attributed", asyn
   assert.equal(await page.locator(".leaflet-histLeft-pane img, .leaflet-histRight-pane img").count(), 0);
   assert.doesNotMatch(await page.locator("#map .leaflet-control-attribution").innerText(), /2006|2023/);
   assert.match(await page.locator("#histHint").innerText(), /no count, indicator or Lens result uses it/);
-  assert.equal(await page.locator("#histToggle").getAttribute("aria-describedby"), "histHint");
+  assert.equal(await page.locator("#histToggle").getAttribute("aria-describedby"), "histHint histEntryNote");
   await page.waitForTimeout(400);
   assert.equal(histRequests.length, 0, "nothing is requested from the historical service until the reader opts in");
   await context.close();
@@ -345,6 +345,8 @@ test("Spanish and a phone-width viewport: copy, reachable controls, bar inside t
   for (const preset of await page.locator(".hist-preset").all()) assert.ok((await preset.boundingBox()).height >= 44, "presets are touch targets");
   assert.match(await page.locator("#histDivider").getAttribute("aria-valuetext"), /El 50% del mapa muestra 2006/);
   assert.match(await page.locator("#histHint").textContent(), /^Activada\./, "the hint follows the effective state in Spanish");
+  await histAction(page, "histExit");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "mobileLayersButton");
   await context.close();
 });
 
@@ -667,14 +669,14 @@ test("compare here: keeps the chosen view and requests tiles for it (no jump to 
   await settled(page);
   await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
   const chosen = await view(page);
-  await page.locator("#histHere").click();
+  await toggleHist(page);
   await waitHist(page, "on");
   assert.deepEqual(await view(page), chosen);
   assert.ok(histRequests.length > 0);
   // The requested EPSG:3857 bbox is around lon -3.71 (x ~ -413000), not Matadero (x ~ -411800 at lat 40.39).
   const bbox = histRequests[0].searchParams.get("bbox").split(",").map(Number);
   assert.ok(bbox[0] < -412500 && bbox[0] > -414500, `bbox x ${bbox[0]} is at the chosen view`);
-  assert.equal(await page.locator("#histHere").isDisabled(), true, "already comparing: nothing left to do here");
+  assert.equal(await page.locator("#histToggle").isChecked(), true, "the only entry switch reflects active comparison");
   await context.close();
 });
 
@@ -683,7 +685,7 @@ test("compare here outside the covered area explains the limit first and moves n
   await settled(page);
   await page.evaluate(() => map.setView([41.65, -0.88], 15, { animate: false })); // Zaragoza
   const before = await view(page);
-  await page.locator("#histHere").click();
+  await toggleHist(page);
   const note = await page.locator("#histEntryNote").innerText();
   assert.match(note, /outside the Comunidad de Madrid frame/);
   assert.match(note, /Madrid Río \/ Matadero example/);
@@ -693,7 +695,7 @@ test("compare here outside the covered area explains the limit first and moves n
   assert.equal(histRequests.length, 0, "no imagery request for an uncovered view");
   // Too wide to compare: also stated, nothing moves.
   await page.evaluate(() => map.setView([40.4168, -3.7038], 8, { animate: false }));
-  await page.locator("#histHere").click();
+  await toggleHist(page);
   assert.match(await page.locator("#histEntryNote").innerText(), /too wide/);
   assert.equal(histRequests.length, 0);
   await context.close();
@@ -704,7 +706,7 @@ test("guided example and back to my view are explicit and reversible", async () 
   await settled(page);
   await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
   const mine = await view(page);
-  await page.locator("#histHere").click();
+  await toggleHist(page);
   await waitHist(page, "on");
   assert.equal(await page.locator("#histBack").isDisabled(), true, "nothing to return to before the example");
   await histAction(page, "histExample");
@@ -732,7 +734,7 @@ test("share: link carries only centre, zoom, pair and divider; a new page restor
   const { page, context } = await openPage();
   await settled(page);
   await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
-  await page.locator("#histHere").click();
+  await toggleHist(page);
   await waitHist(page, "on");
   await page.locator('[data-hist-fraction="1"]').click();
   const urlBefore = await page.evaluate(() => location.search);
@@ -802,7 +804,7 @@ test("old evidence links are untouched; invalid historical links say so and neve
 test("share is only offered for a view that would restore exactly", async () => {
   const { page, context } = await openPage();
   await settled(page);
-  await page.locator("#histHere").click();
+  await toggleHist(page);
   await waitHist(page, "on");
   assert.equal(await page.locator("#histCopy").isDisabled(), false);
   await page.evaluate(() => map.setView([41.65, -0.88], 15, { animate: false }));
@@ -825,7 +827,7 @@ test("repeated enter/exit with example, return and divider loses no state; A/B g
   const mine = await view(page);
   const urlBefore = await page.evaluate(() => location.search + location.hash);
   for (let i = 0; i < 3; i += 1) {
-    await page.locator("#histHere").click();
+    await toggleHist(page);
     await waitHist(page, "on");
     await histAction(page, "histExample");
     await page.locator('[data-hist-fraction="0"]').click();
@@ -844,7 +846,7 @@ test("repeated enter/exit with example, return and divider loses no state; A/B g
 
 test("observation guide is descriptive, in both languages, and claims no detection or cause", async () => {
   const { page, context } = await openPage();
-  await page.locator("#histHere").click();
+  await toggleHist(page);
   await waitHist(page, "on");
   await openHistInfo(page);
   await page.locator("#histGuide summary").click();
@@ -868,7 +870,7 @@ test("phone width: the new actions fit inside the screen and are 44px targets", 
   await settled(page);
   await dismissInvite(page);
   await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
-  await page.evaluate(() => document.getElementById("histHere").click());
+  await page.evaluate(() => document.getElementById("histToggle").click());
   await waitHist(page, "on");
   await openHistMenu(page);
   for (const id of ["histExample", "histBack", "histCopy", "histExit"]) {
@@ -1141,7 +1143,7 @@ test("#219 phone: compact bottom sheet, no free drag, 44px targets, exit reachab
     await settled(page);
     await dismissInvite(page);
     await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
-    await page.evaluate(() => document.getElementById("histHere").click());
+    await page.evaluate(() => document.getElementById("histToggle").click());
     await waitHist(page, "on");
     const box = await histBox(page);
     assert.ok(inside(box, viewport), `${viewport.width}x${viewport.height}: sheet fits the screen`);
@@ -1178,7 +1180,7 @@ test("#219 phone sheet never covers the map attribution, even with the info pane
   await settled(page);
   await dismissInvite(page);
   await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
-  await page.evaluate(() => document.getElementById("histHere").click());
+  await page.evaluate(() => document.getElementById("histToggle").click());
   await waitHist(page, "on");
   await openHistInfo(page);
   assert.equal(await overlapsAttribution(page), false);
@@ -1330,7 +1332,7 @@ test("time machine: Spanish copy, local number format and a phone-width date pan
   await dismissInvite(page);
   await page.selectOption("#languageSelect", "es");
   await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
-  await page.evaluate(() => document.getElementById("histHere").click());
+  await page.evaluate(() => document.getElementById("histToggle").click());
   await waitHist(page, "on");
   await openDates(page);
   await page.locator("#histPickLeft").selectOption("2009");
@@ -1385,7 +1387,7 @@ test("Gate 2: compare here works outside the city (Navalcarnero) and the link is
   await settled(page);
   await page.evaluate((c) => map.setView(c, 16, { animate: false }), NAVALCARNERO);
   const chosen = await view(page);
-  await page.locator("#histHere").click();
+  await toggleHist(page);
   await waitHist(page, "on");
   assert.deepEqual(await view(page), chosen, "the regional view is kept, not moved to Madrid");
   assert.equal(await page.locator("#histEntryNote").innerText(), "", "no limit note inside the frame");
@@ -1439,7 +1441,7 @@ test("Gate 2: 'whole Comunidad' frames the region, is reversible, and moves no L
   await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
   const mine = await view(page);
   const lensBefore = await lensSnapshot(page);
-  await page.locator("#histHere").click();
+  await toggleHist(page);
   await waitHist(page, "on");
   await histAction(page, "histRegion");
   const framed = await page.evaluate(() => {
@@ -1486,7 +1488,7 @@ test("Gate 2: Spanish copy for the regional action, link limit and exit note on 
   await page.waitForSelector("#histToggle", { state: "attached" });
   await settled(page);
   await dismissInvite(page);
-  await page.evaluate(() => document.getElementById("histHere").click()); // the rail is collapsed on a phone
+  await page.evaluate(() => document.getElementById("histToggle").click()); // the rail is collapsed on a phone
   await waitHist(page, "on");
   await openHistMenu(page);
   const item = page.locator("#histRegion");
@@ -1781,7 +1783,7 @@ test("Gate 3: Spanish copy and a phone-width playback panel with 44px targets an
   await page.waitForSelector("#histToggle", { state: "attached" });
   await settled(page);
   await dismissInvite(page);
-  await page.evaluate(() => document.getElementById("histHere").click());
+  await page.evaluate(() => document.getElementById("histToggle").click());
   await waitHist(page, "on");
   await page.locator("#histPlayBtn").click();
   assert.match(await page.locator("#histPlayStatus").innerText(), /Recorre 9 fechas oficiales en el lado derecho mientras 2006 queda fija/);
@@ -1924,7 +1926,7 @@ test("Gate 4A: the whole-Comunidad view exports at zoom 9; Spanish phone layout 
   await page.waitForSelector("#histToggle", { state: "attached" });
   await settled(page);
   await dismissInvite(page);
-  await page.evaluate(() => document.getElementById("histHere").click());
+  await page.evaluate(() => document.getElementById("histToggle").click());
   await waitHist(page, "on");
   await page.locator("#histPlayBtn").click();
   const button = page.locator("#histManifest");

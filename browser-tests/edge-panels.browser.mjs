@@ -58,7 +58,7 @@ test("desktop panels sit on the screen edges and hide/show without losing scroll
   } finally { await context.close(); }
 });
 
-test("[ and ] are ignored while typing, and phones do not show the edge tabs", async () => {
+test("[ and ] are ignored while typing, and phones share the analysis control", async () => {
   const { context, page } = await open(1440, 900);
   try {
     await page.locator("#geoSearchQuery").evaluate((el) => el.focus());
@@ -68,6 +68,21 @@ test("[ and ] are ignored while typing, and phones do not show the edge tabs", a
   const phone = await open(390, 844);
   try {
     assert.equal(await box(phone.page, "#railToggle"), null);
-    assert.equal(await box(phone.page, "#panelToggle"), null);
+    const analysis = phone.page.locator("#panelToggle");
+    assert.equal(await analysis.getAttribute("aria-expanded"), "true");
+    const panel = phone.page.locator("#analysisPanel");
+    await panel.evaluate((element) => { element.scrollTop = 90; });
+    await analysis.press("Enter");
+    assert.equal(await analysis.getAttribute("aria-expanded"), "false");
+    assert.equal(await panel.isVisible(), false);
+    await analysis.press("Enter");
+    assert.equal(await panel.evaluate((element) => element.scrollTop), 90);
+    await phone.page.locator("#mobileLayersButton").click();
+    assert.equal(await panel.isVisible(), false, "Layers use the foreground on a phone");
+    assert.equal(await analysis.getAttribute("aria-expanded"), "false");
+    await analysis.click();
+    assert.equal(await phone.page.locator("#layerRail").isVisible(), false);
+    assert.equal(await analysis.getAttribute("aria-expanded"), "true");
+    assert.equal(await panel.isVisible(), true);
   } finally { await phone.context.close(); }
 });

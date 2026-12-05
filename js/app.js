@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261203-spatial-v2";
-const AREA_PROFILE_MODULE_VERSION = "20261203-spatial-v2";
-const REGISTRY_ASSET_VERSION = "20261203-spatial-v2";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261205-gis-ux";
+const AREA_PROFILE_MODULE_VERSION = "20261205-gis-ux";
+const REGISTRY_ASSET_VERSION = "20261205-gis-ux";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -903,8 +903,6 @@ function histViewProblem(state) {
   return result.ok ? null : result.issues[0].dimension;
 }
 function renderHistActions() {
-  const here = document.getElementById("histHere");
-  if (here) here.disabled = histCompare.active;
   const back = document.getElementById("histBack");
   if (back) back.disabled = !histCompare.returnView;
   renderHistShare();
@@ -1519,17 +1517,35 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && his
 map.getContainer().addEventListener("click", (e) => {
   if (histCompare.active && !e.target.closest(".leaflet-control")) e.stopPropagation();
 }, true);
-document.getElementById("histToggle").onchange = (e) => { if (e.target.checked) histCompareHere(); else setHistCompare(false); };
-document.getElementById("histHere").onclick = () => histCompareHere();
-document.getElementById("histExampleAside").onclick = () => histShowExample();
+function focusHistoricalControls() {
+  if (!document.activeElement?.matches("#histToggle,#histExampleAside")) return;
+  setMobileRailOpen(false);
+  const target = document.querySelector("[data-hist-dates=left]");
+  (target.getClientRects().length ? target : document.getElementById("histCollapse")).focus({ preventScroll: true });
+}
+document.getElementById("histToggle").onchange = (event) => {
+  if (event.target.checked) {
+    if (histCompareHere()) focusHistoricalControls();
+  } else setHistCompare(false);
+};
+document.getElementById("histExampleAside").onclick = () => {
+  histShowExample();
+  focusHistoricalControls();
+};
 document.getElementById("histExample").onclick = () => histShowExample();
 // Absent from an index.html cached from before Gate 2 (Pages max-age 600 s): skip it, never throw.
 const histRegionBtn = document.getElementById("histRegion");
 if (histRegionBtn) histRegionBtn.onclick = () => histShowRegion();
 document.getElementById("histBack").onclick = () => histBackToMyView();
 document.getElementById("histCopy").onclick = () => histCopyLink();
-// Exiting (menu, or the restore pill while hidden) is the only control that ends the comparison.
-const histExitComparison = () => { setHistCompare(false); document.getElementById("histToggle").focus(); };
+// Return focus to the entry switch or to a visible control that opens its rail.
+const histExitComparison = () => {
+  setHistCompare(false);
+  const target = ["#histToggle", "#mobileLayersButton", "#railToggle", "[data-rail-group=map] > summary"]
+    .map((selector) => document.querySelector(selector))
+    .find((element) => element?.getClientRects().length);
+  target?.focus({ preventScroll: true });
+};
 document.getElementById("histExit").onclick = histExitComparison;
 document.getElementById("histExitHidden").onclick = histExitComparison;
 // #219 controller wiring: minimise/expand, hide/show, info, menu, drag. None of it changes the comparison.
@@ -1737,8 +1753,7 @@ let polygonEditDraft = [];
 let polygonEditSelected = null;
 let spatialToolsOpen = false;
 let polygonGeometry = null;     // frozen createPolygonGeometry() result, or null
-let polygonShape = null;
-let polygonDraftShape = null;
+let polygonDraftLayers = [];
 // Each lens owns its committed shape and any unfinished work. The scalar values
 // above are the active lens's editing workspace; switching lenses stores and
 // restores that workspace without changing the other lens.
@@ -1761,7 +1776,11 @@ function polygonStateFor(which) {
   if (which === active) savePolygonLens(which);
   return polygonLensState[which];
 }
+const polygonPane = map.createPane("lensPolygonPane");
+polygonPane.style.zIndex = "475";
 const polygonLayerGroup = L.layerGroup().addTo(map);
+const polygonContextPanes = ["overlayPane", "hospitalityPane", "licencePane", "markerPane", "tooltipPane", "popupPane"]
+  .map((name) => map.getPane(name));
 
 let pedestrianStations = [];
 let pedestrianStatus = "unavailable";
@@ -8158,8 +8177,10 @@ function renderRadiusLabels() {
   const polygonActive = typeof polygonIsActiveGeometry === "function" && polygonIsActiveGeometry();
   const summaryRadius = document.getElementById("placeCircleSummaryRadius");
   if (summaryRadius) {
-    summaryRadius.textContent = polygonActive
-      ? `⬟ ${formatAreaKm2(polygonAreaKm2(polygonGeometry.ring))}`
+    summaryRadius.querySelector("use")?.setAttribute("href", polygonActive ? "#gis-lens-polygon" : "#gis-lens-circle");
+    const summaryText = summaryRadius.querySelector("span") || summaryRadius;
+    summaryText.textContent = polygonActive
+      ? formatAreaKm2(polygonAreaKm2(polygonGeometry.ring))
       : shellTemplate("place.circleSummaryRadius", { n: text });
   }
   const summaryHead = document.querySelector('#placeCircleSummary [data-i18n="place.circleSummary"]');
@@ -8333,8 +8354,8 @@ document.querySelectorAll("[data-layer]").forEach((x) => (x.onchange = () => {
 //
 // Polygon membership is available to both lenses. Radial halo and sensitivity
 // remain circle-only and are explicitly withheld for mixed/shape comparisons.
-const POLYGON_PANE_STYLE = Object.freeze({ weight: 2, dashArray: null, fillOpacity: 0.08 });
-const POLYGON_DRAFT_STYLE = Object.freeze({ weight: 2, dashArray: "6 5", fillOpacity: 0.05 });
+const POLYGON_PANE_STYLE = Object.freeze({ pane: "lensPolygonPane", opacity: 1, interactive: false });
+const POLYGON_DRAFT_DASH = "6 5";
 // Committed A/B outlines need a stroke that survives the basemap they sit on: the
 // near-white/pale-cyan pair is right on dark and imagery but is ~1:1 against the
 // light OSM/CARTO tiles, where the official-area outline then outweighs the
@@ -8379,17 +8400,33 @@ function latLngsOf(vertices) {
   return vertices.map((vertex) => [vertex.lat, vertex.lon]);
 }
 
-function clearPolygonLayers() {
-  polygonLayerGroup.clearLayers();
-  polygonShape = null;
-  polygonDraftShape = null;
+// Contrasting casing guards the existing A/B hue on both bright and dark imagery.
+function polygonPathColors(which, casing) {
+  const palette = stylePaletteName(activeBasemapName);
+  const color = casing ? (palette === "light" ? "#f7fbff" : "#132e44") : polygonColorFor(which);
+  return { color, fillColor: color };
+}
+
+function addPolygonPaths(vertices, which, { draft = false } = {}) {
+  const weight = draft || which === active ? 3 : 2;
+  const dashArray = draft ? POLYGON_DRAFT_DASH : which === "B" ? "8 5" : null;
+  const style = { ...POLYGON_PANE_STYLE, dashArray };
+  const roles = draft ? "draft" : which.toLowerCase();
+  const coordinates = latLngsOf(vertices);
+  const casing = L.polygon(coordinates, { ...style, ...polygonPathColors(which, true),
+    weight: weight + 3, fill: false, className: `lens-polygon-${roles}-casing`, lensSide: which });
+  const outline = L.polygon(coordinates, { ...style, ...polygonPathColors(which, false),
+    weight, fillOpacity: draft ? 0.05 : 0.08, className: `lens-polygon lens-polygon-${roles}`, lensSide: which });
+  polygonLayerGroup.addLayer(casing).addLayer(outline);
+  return [casing, outline];
 }
 
 // Vertex handles change only the edit draft. Readings remain on the committed ring.
 function addVertexHandle(index) {
   const vertex = polygonEditDraft[index];
   const handle = L.circleMarker([vertex.lat, vertex.lon], {
-    radius: 7, weight: 2, color: polygonEditSelected === index ? "#132e44" : "#f7fbff", fillColor: polygonColorFor("B"), fillOpacity: 1, interactive: true,
+    pane: "lensPolygonPane", radius: 7, weight: 2, color: polygonEditSelected === index ? "#132e44" : "#f7fbff",
+    fillColor: polygonColorFor(active), fillOpacity: 1, interactive: true,
   });
   handle.on("click", (event) => {
     L.DomEvent.stopPropagation(event);
@@ -8403,7 +8440,7 @@ function addVertexHandle(index) {
     const move = (event) => {
       handle.setLatLng(event.latlng);
       polygonEditDraft[index] = { lat: event.latlng.lat, lon: event.latlng.lng };
-      if (polygonDraftShape) polygonDraftShape.setLatLngs(latLngsOf(polygonEditDraft));
+      for (const layer of polygonDraftLayers) layer.setLatLngs(latLngsOf(polygonEditDraft));
     };
     const up = () => {
       map.off("mousemove", move);
@@ -8419,36 +8456,29 @@ function addVertexHandle(index) {
 }
 
 function renderPolygonOnMap() {
-  clearPolygonLayers();
+  polygonLayerGroup.clearLayers();
+  polygonDraftLayers = [];
   // Both committed outlines stay visible in Compare; a draft never replaces
   // either reading until Finish or Apply.
-  for (const which of bEnabled ? ["A", "B"] : ["A"]) {
+  const sides = bEnabled ? (active === "A" ? ["B", "A"] : ["A", "B"]) : ["A"];
+  for (const which of sides) {
     const state = polygonStateFor(which);
     if (state.mode !== ANALYSIS_GEOMETRY.POLYGON || !state.geometry) continue;
-    const color = polygonColorFor(which);
-    const shape = L.polygon(latLngsOf(state.vertices), { ...POLYGON_PANE_STYLE,
-      color, fillColor: color, dashArray: which === "B" ? "8 5" : null,
-      className: `lens-polygon lens-polygon-${which.toLowerCase()}` });
-    polygonLayerGroup.addLayer(shape);
+    addPolygonPaths(state.vertices, which);
     const point = geometryReferencePoint(state.geometry);
-    polygonLayerGroup.addLayer(L.marker([point.lat, point.lon], { interactive: false,
+    polygonLayerGroup.addLayer(L.marker([point.lat, point.lon], { pane: "lensPolygonPane", interactive: false, keyboard: false,
+      zIndexOffset: which === active ? 500 : 0,
       icon: L.divIcon({ className: `lens-polygon-label lens-polygon-label-${which.toLowerCase()}`, html: which, iconSize: [24, 24], iconAnchor: [12, 12] }) }));
-    if (which === active) polygonShape = shape;
   }
   if (polygonEditing) {
-    polygonDraftShape = L.polygon(latLngsOf(polygonEditDraft), { ...POLYGON_DRAFT_STYLE, color: polygonColorFor("B"), fillColor: polygonColorFor("B") });
-    polygonLayerGroup.addLayer(polygonDraftShape);
+    polygonDraftLayers = addPolygonPaths(polygonEditDraft, active, { draft: true });
     polygonEditDraft.forEach((_, index) => addVertexHandle(index));
     return;
   }
   if (polygonDrawing) {
-    const style = { ...POLYGON_DRAFT_STYLE, color: polygonColorFor("B"), fillColor: polygonColorFor("B") };
-    polygonDraftShape = polygonDraft.length >= 2
-      ? L.polygon(latLngsOf(polygonDraft), style)
-      : null;
-    if (polygonDraftShape) polygonLayerGroup.addLayer(polygonDraftShape);
+    if (polygonDraft.length >= 2) addPolygonPaths(polygonDraft, active, { draft: true });
     polygonDraft.forEach((vertex) => polygonLayerGroup.addLayer(
-      L.circleMarker([vertex.lat, vertex.lon], { radius: 5, weight: 2, color: "#f7fbff", fillColor: polygonColorFor("B"), fillOpacity: 1, interactive: false }),
+      L.circleMarker([vertex.lat, vertex.lon], { pane: "lensPolygonPane", radius: 5, weight: 2, color: "#f7fbff", fillColor: polygonColorFor(active), fillOpacity: 1, interactive: false }),
     ));
     return;
   }
@@ -8458,11 +8488,8 @@ function renderPolygonOnMap() {
 // no re-render, so an open draft or edit session is untouched).
 polygonStyleController = () => {
   polygonLayerGroup.eachLayer((layer) => {
-    const names = String((layer.options && layer.options.className) || "").split(" ");
-    const which = names.includes("lens-polygon-a") ? "A" : names.includes("lens-polygon-b") ? "B" : null;
-    if (!which || typeof layer.setStyle !== "function") return;
-    const color = polygonColorFor(which);
-    layer.setStyle({ color, fillColor: color });
+    const { lensSide, className } = layer.options;
+    if (lensSide) layer.setStyle(polygonPathColors(lensSide, className.endsWith("-casing")));
   });
 };
 
@@ -8487,11 +8514,18 @@ function renderSpatialToolbar() {
   const state = polygonToolbarState();
   const mode = shell.modes ? shell.modes.currentMode() : "PLACE";
   if (mode === "CITY") spatialToolsOpen = false;
-  document.getElementById("spatialToolbar").hidden = !spatialToolsOpen;
+  const toolbar = document.getElementById("spatialToolbar");
+  const focused = toolbar.contains(document.activeElement) ? document.activeElement : null;
+  toolbar.hidden = !spatialToolsOpen;
   // Phone widths: while a polygon is being drawn or edited the bottom panel is
   // folded away (CSS, display:none, state intact) so the tools and the map get
   // the space. Leaving drawing/editing clears the class and the panel returns.
-  document.body.classList.toggle("polygon-drawing-active", spatialToolsOpen && (state.drawing || state.editing));
+  const sketching = spatialToolsOpen && (state.drawing || state.editing);
+  document.body.classList.toggle("polygon-drawing-active", sketching);
+  // A vertex click must reach the map even when a cluster or thematic feature is underneath.
+  for (const pane of polygonContextPanes) {
+    if (pane.inert !== sketching) pane.inert = sketching;
+  }
   const toggle = document.getElementById("spatialToolsToggle");
   toggle.setAttribute("aria-expanded", String(spatialToolsOpen));
   toggle.title = shellT("toolbar.open");
@@ -8554,6 +8588,12 @@ function renderSpatialToolbar() {
       document.getElementById("polygonArea").textContent = formatAreaKm2(polygonAreaKm2(ring));
       document.getElementById("polygonPerimeter").textContent = formatDistanceM(polygonPerimeterM(ring));
     }
+  }
+  if (spatialToolsOpen && focused?.hidden) {
+    const next = state.drawing ? "polygonAddVertexButton"
+      : state.editing ? "polygonEditAddButton"
+      : state.hasPolygon ? "polygonEditButton" : "polygonDrawButton";
+    document.getElementById(next).focus();
   }
 }
 
@@ -8798,7 +8838,7 @@ if (haloRegressionRequested && haloRegressionLocal) {
   window.__geometryKindFor = (which) => activeAnalysisGeometry(which).kind;
   window.__geometryFor = (which) => activeAnalysisGeometry(which);
   window.__polygonOutlines = () => polygonLayerGroup.getLayers()
-    .filter((layer) => layer instanceof L.Polygon && !layer.options.dashArray?.includes("6 5"))
+    .filter((layer) => /^lens-polygon lens-polygon-[ab]$/.test(layer.options.className || ""))
     .map((layer) => ({ className: layer.options.className, dashArray: layer.options.dashArray, color: layer.options.color }));
   window.__visiblePoints = () => visiblePoiPoints().map((p) => ({ type: p.type, lat: p.lat, lon: p.lon }));
   window.__geometryKind = () => activeAnalysisGeometry(active).kind;
@@ -8924,6 +8964,7 @@ function setMobileRailOpen(requestedOpen, restoreFocus = false) {
   mobileRail.hidden = mobileRailMedia.matches && !visible;
   mobileRailButton.setAttribute("aria-expanded", String(visible));
   mobileRailButton.setAttribute("aria-label", shellT(visible ? "aside.closeLayers" : "aside.openLayers"));
+  syncEdgeToggleLabels();
   if (restoreFocus && mobileRailMedia.matches) mobileRailButton.focus({ preventScroll: true });
 }
 setMobileRailOpen(false);
@@ -8935,7 +8976,7 @@ if (typeof mobileRailMedia.addEventListener === "function") {
 // dismissing the rail must never also select a new Lens centre.
 document.addEventListener("click", (event) => {
   if (!mobileRailMedia.matches || mobileRail.hidden ||
-      mobileRail.contains(event.target) || mobileRailButton.contains(event.target)) return;
+      mobileRail.contains(event.target) || mobileRailButton.contains(event.target) || event.target.closest("#panelToggle")) return;
   const onMap = Boolean(event.target.closest("#map"));
   setMobileRailOpen(false);
   if (onMap) {
@@ -8985,6 +9026,10 @@ for (const link of document.querySelectorAll(".skip-link")) {
     if (!target) return;
     event.preventDefault();
     if (target === mobileRail && mobileRailMedia.matches) setMobileRailOpen(true);
+    if (target.id === "analysisPanel") {
+      if (mobileRailMedia.matches) setMobileRailOpen(false);
+      if (document.body.classList.contains("panel-collapsed")) setEdgePanelOpen("panel", true);
+    }
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "start" });
   });
@@ -9224,6 +9269,33 @@ function freshnessLine(model) {
   return `${shellT("rail.reference")} · ${date} · ${shellT("rail.state")} · ${states}`;
 }
 
+// Keep the scope model and its consumers independent of the icon presentation.
+const scopeIconNames = {
+  LENS_CIRCLE: "lens-circle",
+  LENS_POLYGON: "lens-polygon",
+  PLANNING_AMBITO: "planning",
+};
+function renderScopeGlyph(scopes) {
+  const glyph = document.createElement("span");
+  glyph.className = "scope-glyph";
+  glyph.setAttribute("aria-hidden", "true");
+  for (const scope of scopes) {
+    const name = scopeIconNames[scope];
+    if (!name) {
+      glyph.append(SCOPE_GLYPHS[scope]);
+      continue;
+    }
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "gis-icon");
+    svg.setAttribute("focusable", "false");
+    const use = document.createElementNS(svg.namespaceURI, "use");
+    use.setAttribute("href", `#gis-${name}`);
+    svg.append(use);
+    glyph.append(svg);
+  }
+  return glyph;
+}
+
 function renderScopeRail() {
   questionExplorerNotify();
   if (!shell.modes) return;
@@ -9281,10 +9353,7 @@ function renderScopeRail() {
       button.setAttribute("aria-haspopup", "dialog");
       const name = shellT(`scope.${entry.scope}`);
       button.setAttribute("aria-label", `${shellT("rail.open")} ${name}${instance ? ` ${instance}` : ""}`);
-      const glyph = document.createElement("span");
-      glyph.className = "scope-glyph";
-      glyph.setAttribute("aria-hidden", "true");
-      glyph.textContent = entry.glyph;
+      const glyph = renderScopeGlyph([entry.scope]);
       const label = document.createElement("span");
       label.className = "scope-name";
       label.textContent = name;
@@ -9369,10 +9438,7 @@ function renderDrawerBody() {
     card.dataset.surface = record.surface;
     card.dataset.scope = scopes.join(" ");
     const heading = document.createElement("h3");
-    const glyph = document.createElement("span");
-    glyph.className = "scope-glyph";
-    glyph.setAttribute("aria-hidden", "true");
-    glyph.textContent = scopes.map((scope) => SCOPE_GLYPHS[scope]).join(" ");
+    const glyph = renderScopeGlyph(scopes);
     heading.append(glyph, document.createTextNode(shellT(`surface.${record.surface}`)));
     card.append(heading);
     const facts = document.createElement("dl");
@@ -9661,31 +9727,46 @@ const railToggle = document.getElementById("railToggle");
 const panelToggle = document.getElementById("panelToggle");
 function positionEdgeToggles() {
   const collapsed = document.body.classList.contains("panel-collapsed");
+  if (window.innerWidth <= 850) {
+    panelToggle.style.removeProperty("right");
+    return;
+  }
   const right = collapsed ? 0 : Math.max(0, Math.round(document.documentElement.clientWidth - analysisPanel.getBoundingClientRect().left));
   panelToggle.style.right = `${right}px`;
 }
 function syncEdgeToggleLabels() {
   const railToggle = document.getElementById("railToggle"), panelToggle = document.getElementById("panelToggle");
   const railOpen = !document.body.classList.contains("rail-collapsed");
-  const panelOpen = !document.body.classList.contains("panel-collapsed");
+  const panelOpen = !document.body.classList.contains("panel-collapsed") && !(mobileRailMedia.matches && !mobileRail.hidden);
   railToggle.setAttribute("aria-expanded", String(railOpen));
   railToggle.setAttribute("aria-label", shellT(railOpen ? "edge.hideLayers" : "edge.showLayers"));
   railToggle.title = railToggle.getAttribute("aria-label");
   panelToggle.setAttribute("aria-expanded", String(panelOpen));
   panelToggle.setAttribute("aria-label", shellT(panelOpen ? "edge.hideAnalysis" : "edge.showAnalysis"));
   panelToggle.title = panelToggle.getAttribute("aria-label");
+  if (window.innerWidth > 850) panelToggle.setAttribute("aria-keyshortcuts", "]");
+  else panelToggle.removeAttribute("aria-keyshortcuts");
 }
 function setEdgePanelOpen(which, open) {
   const isRail = which === "rail";
   const node = isRail ? document.getElementById("layerRail") : analysisPanel;
-  if (!open) node.dataset.edgeScrollTop = String(node.scrollTop);
-  document.body.classList.toggle(isRail ? "rail-collapsed" : "panel-collapsed", !open);
-  if (open) node.scrollTop = Number(node.dataset.edgeScrollTop) || 0;
+  const className = isRail ? "rail-collapsed" : "panel-collapsed";
+  const wasCollapsed = document.body.classList.contains(className);
+  if (!open) {
+    node.dataset.edgeScrollTop = String(node.scrollTop);
+    if (node.contains(document.activeElement)) (isRail ? railToggle : panelToggle).focus({ preventScroll: true });
+  }
+  document.body.classList.toggle(className, !open);
+  if (open && wasCollapsed) node.scrollTop = Number(node.dataset.edgeScrollTop) || 0;
   syncEdgeToggleLabels();
   positionPanelResizeHandle();
 }
 railToggle.addEventListener("click", () => setEdgePanelOpen("rail", document.body.classList.contains("rail-collapsed")));
-panelToggle.addEventListener("click", () => setEdgePanelOpen("panel", document.body.classList.contains("panel-collapsed")));
+panelToggle.addEventListener("click", () => {
+  const opening = panelToggle.getAttribute("aria-expanded") === "false";
+  if (mobileRailMedia.matches) setMobileRailOpen(false);
+  setEdgePanelOpen("panel", opening);
+});
 document.addEventListener("keydown", (event) => {
   if ((event.key !== "[" && event.key !== "]") || event.ctrlKey || event.metaKey || event.altKey || window.innerWidth <= 850) return;
   const target = event.target;
@@ -9698,11 +9779,11 @@ document.addEventListener("keydown", (event) => {
 // The analysis panel remains the scroll container (including sticky headings and
 // per-mode scroll state). Position its separate grip at the *visible* corner.
 function positionPanelResizeHandle() {
+  positionEdgeToggles();
   if (window.innerWidth <= 850) {
     panelResizeHandle.classList.remove("is-positioned");
     return;
   }
-  positionEdgeToggles();
   if (document.body.classList.contains("panel-collapsed")) {
     panelResizeHandle.classList.remove("is-positioned");
     return;
@@ -9829,6 +9910,7 @@ panelResizeHandle.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("resize", () => {
+  syncEdgeToggleLabels();
   if (window.innerWidth <= 850) {
     analysisPanel.style.removeProperty("--analysis-panel-width");
     analysisPanel.style.removeProperty("--analysis-panel-height");

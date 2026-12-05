@@ -131,6 +131,27 @@ for (const appearance of ["light", "dark"]) {
   });
 }
 
+test("starting a sketch routes a cluster click to the polygon instead of zooming", async (t) => {
+  const { page, ctx } = await open("light");
+  t.after(() => ctx.close());
+  const zoom = await page.evaluate(() => map.getZoom());
+  await page.locator("#spatialToolsToggle").click();
+  await page.locator("#geometryModePolygon").click();
+  const clusterPoint = await page.locator(".poi-cluster-icon").evaluateAll((icons) =>
+    icons.map((icon) => {
+      const { x, y, width, height } = icon.getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    }).find(({ x, y }) => document.elementFromPoint(x, y)?.closest(".poi-cluster-icon")));
+  assert.ok(clusterPoint, "a cluster is visible away from the toolbar and panels");
+  await page.locator("#polygonDrawButton").press("Enter");
+  await page.mouse.click(clusterPoint.x, clusterPoint.y);
+  assert.equal(await page.evaluate(() => map.getZoom()), zoom);
+  assert.equal(await page.locator("#polygonUndoButton").isEnabled(), true, "the click added a vertex");
+  await page.locator("#polygonAddVertexButton").press("Escape");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "spatialToolsToggle");
+  assert.equal(await page.locator("#map .leaflet-marker-pane").getAttribute("inert"), null);
+});
+
 test("keyboard + click: accessible name, Enter and click zoom in", async () => {
   const { page, ctx } = await open("light");
   const info = await page.evaluate(() => {

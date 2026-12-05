@@ -308,7 +308,7 @@ for (const width of WIDTHS) {
       assert.ok(geometry.left >= 0 && geometry.right <= geometry.viewport + 0.5, `${name}: the rail fits the viewport`);
       // Each entry is glyph + text, and the glyph is decorative.
       const items = await page.locator(".scope-rail-item").evaluateAll((nodes) => nodes.map((node) => ({
-        glyph: node.querySelector(".scope-glyph")?.textContent.trim(), name: node.querySelector(".scope-name")?.textContent.trim(),
+        glyph: node.querySelector(".scope-glyph use")?.getAttribute("href") || node.querySelector(".scope-glyph")?.textContent.trim(), name: node.querySelector(".scope-name")?.textContent.trim(),
         hidden: node.querySelector(".scope-glyph")?.getAttribute("aria-hidden"),
       })));
       for (const item of items) assert.ok(item.glyph && item.name && item.hidden === "true", `${name}: glyph + label`);
@@ -1110,7 +1110,7 @@ test("P1 AC3/5/7: compact PLACE band mirrors all four canonical readings, live r
   assert.equal(await page.locator("#placeCircleSummary .place-circle-summary-head > span").first().textContent(), "En este círculo de Lente");
   assert.match(await page.locator("#placeCircleSummaryRadius").textContent(), /de radio/);
   assert.equal(await page.locator('.rail-group[data-rail-group="operational"] .rail-group-badge').textContent(), "5 de 5 activas");
-  assert.equal(await page.locator("#mobileLayersButton").textContent(), "☷Capas");
+  assert.equal(await page.locator("#mobileLayersButton").textContent(), "Capas");
   assert.equal(await page.locator("#mobileLayersButton").getAttribute("aria-label"), "Mostrar capas del mapa");
 });
 
@@ -1151,7 +1151,8 @@ test("P1 map-first: explicit phone layer drawer, Escape, outside tap and respons
   assert.equal(await rail.isVisible(), false);
   assert.deepEqual(await page.evaluate(() => window.__HALO_REGRESSION__.lensCenters()), mapBefore);
   await toggle.click();
-  await page.locator("#modeNav").click({ position: { x: 4, y: 4 } });
+  await page.locator("#panelToggle").click();
+  assert.equal(await page.locator("#modeNav").isVisible(), true);
   assert.equal(await rail.isVisible(), false, "other controls close the rail without hijacking their click");
   await page.setViewportSize({ width: 834, height: 1112 });
   // MediaQueryList change is asynchronous after setViewportSize in Chromium.
