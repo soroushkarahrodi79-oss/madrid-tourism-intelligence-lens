@@ -134,9 +134,9 @@ completo. Se necesitan `curl`, `shasum` y acceso a GitHub.
 ```sh
 release_commit=$(cat RELEASE_COMMIT)
 source="https://raw.githubusercontent.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/${release_commit}"
-while read -r hash path; do
-  mkdir -p "$(dirname "$path")" || exit 1
-  curl -fsSL "$source/$path" -o "$path" || exit 1
+while read -r hash relative_file; do
+  mkdir -p "$(dirname "$relative_file")" || exit 1
+  curl -fsSL "$source/$relative_file" -o "$relative_file" || exit 1
 done < RUNTIME_INPUTS.sha256
 shasum -a 256 -c RUNTIME_INPUTS.sha256
 (cd data/network/reach && shasum -a 256 -c SHA256SUMS)
