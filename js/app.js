@@ -8047,10 +8047,9 @@ if (P0A_ENABLED) {
   lenses.B.marker.on("dragend", endPlanningMembershipInteraction);
 }
 map.on("click", (e) => {
-  // While a polygon is being drawn a map click PLACES A VERTEX and nothing else.
-  // Without this the same click would also drag the Lens centre under the new
-  // polygon, so the readings would move for a reason the reader never asked for.
-  if (polygonDrawing) return;
+  // While sketching, map clicks belong to the geometry tool. Editing its draft
+  // must never move the Lens centre or change the official area being read.
+  if (polygonDrawing || polygonEditing) return;
   // In COMPARE + ámbito scope a map click SELECTS an official ámbito (A then B)
   // instead of moving a Lens; otherwise the Lens-move behaviour is unchanged.
   if (!handleAmbitoCompareMapClick(e.latlng)) {
