@@ -295,7 +295,30 @@ values, every record `DECRETO_LU = "Conceder"`, every record with an address,
 across all 21 districts** (with four spelling variants of district names, an
 observation and not a defect). It needs no geocoding at all.
 
-It will be published as its **own layer with its own toggle**, never merged into
-the `stay` metric: granted municipal activity licences and regional register
-entries are different universes with different units, and the two must not share
-a total.
+If it is published it goes in as its **own layer with its own toggle**, never
+merged into the `stay` metric: granted municipal activity licences and regional
+register entries are different universes with different units, and the two must
+not share a total.
+
+**It is not published here, and the decision is not a technical one.** This
+repository already carries licensed VUT as a *panel figure for the whole
+official barrio*, under a contract that is tested on every push
+(`tests/licensed_vut_context.test.mjs`), and one of its clauses forbids the
+indicator reaching the map at all:
+
+> licensed VUT introduces no choropleth or map layer. The indicator is a panel
+> figure. Nothing paints it onto the map.
+
+The stated reason is a choropleth's normalisation, class breaks and visual
+salience, which a point layer would not import. But two things are true at once
+and only the owner can weigh them:
+
+- The municipality **publishes the point geometry itself**, openly and under
+  CC BY 4.0, so a point layer would disclose nothing the publisher does not.
+- Each point is a **dwelling**, and 1,031 of them drawn individually is a map of
+  licensed homes. That is a representation and privacy decision, not a data
+  decision, and the existing contract currently says no.
+
+So the layer is built-ready and withheld: the evidence above is verified and the
+geometry needs no geocoding, but publishing it would mean lifting a declared,
+tested prohibition, which is the owner's call and not this work's.
