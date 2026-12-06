@@ -1796,6 +1796,10 @@ let layerStatus = {};
 // js/extraction-bounds.js before any Lens circle is judged against it.
 let railExtractionRecord = null;
 let stayKindFilter = "all";
+// Which rail network the map represents and the Lens counts: "all", "metro"
+// or "cercanias". It narrows the SAME published rail layer; it never merges
+// the two networks into one figure and never adds a station to either.
+let railModeFilter = "all";
 const radii = createLensRadii();
 let active = "A";
 let bEnabled = false;
@@ -2506,6 +2510,7 @@ function spatialEvidenceKey() {
   return [
     isHatiVisible() ? `hati:${timestep}` : "hati:off",
     `stay:${stayKindFilter}`,
+    `railMode:${railModeFilter}`,
     `tourismSource:${combinedStatus(layerStatus, ["museums", "info"])}`,
     `staySource:${combinedStatus(layerStatus, ["stays"])}`,
     `mobilitySource:${combinedStatus(layerStatus, ["bikes", "rail"])}`,
@@ -3416,6 +3421,12 @@ if (haloRegressionRequested && haloRegressionLocal) {
     stayKindFilterValue() {
       return stayKindFilter;
     },
+    setRailModeFilterForTest(mode) {
+      setRailModeFilter(mode);
+    },
+    railModeFilterValue() {
+      return railModeFilter;
+    },
     // Both Lens centres, so an invalidation regression can prove the live
     // analytical geography was left untouched.
     lensCenters() {
@@ -4014,7 +4025,7 @@ function addClusterMarker(type, cluster) {
 }
 
 function visiblePoiPoints() {
-  return filterPoiPointsByStayKind(poiPoints, stayKindFilter);
+  return filterPoiPointsByRailMode(filterPoiPointsByStayKind(poiPoints, stayKindFilter), railModeFilter);
 }
 
 function stayFilterLabel() {
@@ -4079,6 +4090,10 @@ function rebuildDenseLayers() {
 function renderPoiLayers() {
   groups.museum.clearLayers();
   groups.info.clearLayers();
+  // Rail is a sparse layer re-rendered whenever the represented network
+  // changes, so it must be cleared here too: otherwise a second render would
+  // draw the stations a second time on top of the first.
+  groups.rail.clearLayers();
   visiblePoiPoints()
     .filter((p) => !DENSE_LAYER_TYPES.has(p.type))
     .forEach(addMarker);
@@ -8416,6 +8431,20 @@ function setStayKindFilter(nextKind) {
 document.getElementById("stayKindFilter").onchange = (e) => {
   setStayKindFilter(e.target.value);
 };
+
+// The represented rail network. Like the accommodation category, this is an
+// evidence-CONFIGURATION change, not a geography change: it feeds
+// spatialEvidenceKey() and therefore invalidates a captured Spatial Sensitivity
+// baseline. One named helper so the <select> handler and the gated regression
+// seam drive the identical transition.
+function setRailModeFilter(nextMode) {
+  railModeFilter = nextMode;
+  renderPoiLayers();
+  refresh();
+}
+document.getElementById("railModeFilter").onchange = (e) => {
+  setRailModeFilter(e.target.value);
+};
 document.getElementById("timeSelect").onchange = (e) => {
   timestep = e.target.value;
   rebuildHeatLayer();
@@ -10132,8 +10161,25 @@ async function boot() {
   });
   stayFilter.disabled = stayKinds.size === 0;
   stayFilter.title = stayKinds.size
-    ? "Filter the official accommodation layer by Madrid Destino category"
+    ? "Filter the official accommodation layer by its register category"
     : "Accommodation type metadata unavailable in the current fallback";
+
+  // Each rail network carries its own count, read from the published layer
+  // itself. A network with no station in this deployment is offered as a
+  // disabled option with its zero, never hidden: an absent network is a fact
+  // about the published layer, and hiding it would make it unreadable.
+  const railFilter = document.getElementById("railModeFilter");
+  const railModes = countRailModes(points);
+  railFilter.querySelectorAll("option[data-mode]").forEach((option) => {
+    const count = railModes.get(option.dataset.mode) || 0;
+    option.disabled = count === 0;
+    option.textContent = `${option.dataset.label} · ${count}`;
+  });
+  const railModesPresent = [...railModes.values()].filter(Boolean).length;
+  railFilter.disabled = railModesPresent < 2;
+  railFilter.title = railModesPresent >= 2
+    ? "Represent Metro and Cercanías together or one network on its own"
+    : "Only one rail network is present in this deployment";
 
   renderPoiLayers();
 
@@ -10947,6 +10993,7 @@ function k11CurrentState() {
   if (polygonOfB) state.geometryB = polygonOfB;
   if (isHatiVisible()) state.timestep = timestep;
   if (stayKindFilter && stayKindFilter !== "all") state.stayKind = stayKindFilter;
+  if (railModeFilter && railModeFilter !== "all") state.railMode = railModeFilter;
   if (typeof originMonth !== "undefined" && originMonth) state.originMonth = originMonth;
   // Licence grant-date window — carried only while the licences layer is on, since
   // the window only shapes evidence when the layer is shown. Both bounds or none.
@@ -11101,6 +11148,10 @@ function k11ApplyState(s) {
   if (s.stayKind) {
     const sel = document.getElementById("stayKindFilter");
     if (sel && !sel.disabled) { sel.value = s.stayKind; if (typeof sel.onchange === "function") sel.onchange({ target: sel }); }
+  }
+  if (s.railMode) {
+    const sel = document.getElementById("railModeFilter");
+    if (sel && !sel.disabled) { sel.value = s.railMode; if (typeof sel.onchange === "function") sel.onchange({ target: sel }); }
   }
   if (s.reading) {
     shell.reading = s.reading;

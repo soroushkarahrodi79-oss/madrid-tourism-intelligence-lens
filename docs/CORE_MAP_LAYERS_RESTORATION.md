@@ -94,6 +94,36 @@ superseded 1.0.0 rectangle with its reason.
 An extraction rectangle remains a **query boundary, never coverage evidence**:
 `is_coverage_evidence: false`, `completeness: "NOT_VERIFIED"`.
 
+#### The two networks, represented independently
+
+Metro and Cercanias are two networks, two operators and two CRTM feature
+services, and the published layer carries both. The interface now lets a reader
+represent and count **one network without the other**, from a control beside the
+rail toggle that carries each network's own count read from the published layer
+(`Metro de Madrid · 281`, `Cercanias Renfe · 58`).
+
+Verified against the deployed layer: 281 + 58 = **339** drawn, which is the whole
+published layer and nothing added. At Sol with a 900 m Lens the Mobility card
+reads 56 combined, 55 with Metro alone and 39 with Cercanias alone, each one the
+rail recount inside the circle plus the 38 BiciMAD stations that never move.
+
+Three rules hold the representation honest:
+
+- The two networks are **never summed into a new figure**. Mobility is the
+  published metric it always was (rail + BiciMAD); the control only narrows
+  which rail stations are in the layer being read.
+- A station that declares **no network** is in the combined view and in neither
+  network's count. It is never assigned to one.
+- A network with **no station** in a deployment is offered as a disabled option
+  showing its zero, and the control stands down entirely when fewer than two
+  networks are present: an absent network is a fact about the published layer,
+  and hiding it would make that fact unreadable.
+
+Changing the represented network is an **evidence-configuration change**, not a
+geography change: it enters `spatialEvidenceKey()` and therefore invalidates a
+captured Spatial Sensitivity baseline, exactly as the accommodation category
+does. No Lens centre or radius is touched.
+
 ### 4. BiciMAD GeoJSON — `datos.madrid.es` 208327 · **NO-GO, already optimal**
 
 Every ZIP, KML, CSV and GeoJSON resource catalogued under 208327 answers **404**.

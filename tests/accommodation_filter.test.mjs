@@ -29,7 +29,10 @@ test("UI exposes bounded source-derived accommodation families", () => {
 });
 
 test("lens statistics and stay rendering use the same active accommodation filter", () => {
-  assert.match(app, /return filterPoiPointsByStayKind\(poiPoints, stayKindFilter\)/);
+  // The accommodation filter is applied to the whole population first; the
+  // rail-network filter then narrows the same set. Neither reaches into the
+  // other's layer, and both the map and the statistics read the result.
+  assert.match(app, /filterPoiPointsByRailMode\(filterPoiPointsByStayKind\(poiPoints, stayKindFilter\), railModeFilter\)/);
   // The statistics read the SAME filtered point set the map renders. The call
   // now names an analysis geometry rather than a centre and a radius (#187
   // Phase 3: circle or custom polygon), and `activeAnalysisGeometry` returns the

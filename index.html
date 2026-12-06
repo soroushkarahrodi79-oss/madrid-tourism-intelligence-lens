@@ -347,6 +347,14 @@
       </div>
       <div class="layer"><div class="layer-left"><i class="dot dot-bike"></i>BiciMAD</div><label class="switch"><input data-layer="bike" type="checkbox" checked><span></span></label></div>
       <div class="layer"><div class="layer-left"><i class="dot dot-rail"></i>Metro & Cercanías</div><label class="switch"><input data-layer="rail" type="checkbox" checked><span></span></label></div>
+      <div class="stay-filter">
+        <label for="railModeFilter" data-i18n="aside.railMode">Rail network</label>
+        <select id="railModeFilter" aria-label="Rail network">
+          <option value="all" data-label="Metro and Cercanías" selected>Metro and Cercanías</option>
+          <option value="metro" data-mode="metro" data-label="Metro de Madrid">Metro de Madrid</option>
+          <option value="cercanias" data-mode="cercanias" data-label="Cercanías Renfe">Cercanías Renfe</option>
+        </select>
+      </div>
       <div class="layer"><div class="layer-left"><i class="dot dot-info"></i><span data-i18n="layer.info">Tourist info</span></div><label class="switch"><input data-layer="info" type="checkbox" checked><span></span></label></div>
       <div id="layerSourceNote" class="layer-source-note"></div>
     </div>
@@ -1316,6 +1324,7 @@
 <script src="js/clustering.js?v=20260928-9"></script>
 <script src="js/marker-shapes.js?v=20261102-1"></script>
 <script src="js/accommodation.js?v=20260928-15"></script>
+<script src="js/mobility-modes.js?v=20261206-rail-modes"></script>
 <script src="js/runtime-config.js?v=20260928-3"></script>
 <script src="js/spatial-command.js?v=20261202-what-if"></script>
 <script src="js/nl-command.js?v=20261202-what-if"></script>
