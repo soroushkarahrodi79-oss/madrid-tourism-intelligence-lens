@@ -131,9 +131,31 @@
       "update_frequency": "DAILY",
       "source_state": "NOT_DECLARED_BY_PUBLISHER",
       "freshness_evidence": "retrieved_at is null in the registry and resolved at deploy from the rebuilt runtime_poi.json generatedAt (the committed snapshot's generatedAt was 2026-09-29T18:58:28.450Z). The publisher declares a daily update frequency on the catalogue page. No period field or definitive/provisional status is published, so reference_date and published_at remain explicit nulls; cadence is not evidence of exhaustive coverage.",
-      "display_name": "Tourist information points",
+      "display_name": "Tourist information offices and points",
       "authority": "Ayuntamiento de Madrid - Madrid Open Data",
       "dataset_url": "https://datos.madrid.es/dataset/201105-0-informacion-turismo",
+      "catalogues": {
+        "contract_version": "2.0.0",
+        "issue": "https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/290",
+        "union": "DEDUPLICATED_UNION",
+        "key": "catalogue record id, embedded in each point id by parseMadridOpenData",
+        "members": [
+          {
+            "id": "201105",
+            "title": "Puntos de informacion turistica",
+            "dataset_url": "https://datos.madrid.es/dataset/201105-0-informacion-turismo",
+            "universe": "Municipal tourist information points."
+          },
+          {
+            "id": "206577",
+            "title": "Oficinas de turismo en Madrid",
+            "dataset_url": "https://datos.madrid.es/dataset/206577-0-oficinas-turismo",
+            "universe": "Tourist offices and information points in the city of Madrid, INCLUDING ones operated by other administrations and bodies (Comunidad de Madrid, Madrid Film Office, Oficina Joven TIVE). This layer is therefore NOT municipal-only."
+          }
+        ],
+        "note": "On 2026-12-06 catalogue 201105 published a single record (Barajas T4, id 178759) and 206577 published 16, all with coordinates, including that same record under the same id. The layer is their deduplicated union, so a collapse of one catalogue no longer removes tourist information from the map. This is a declared widening of the universe, not a substitution: every published record carries its catalogue and the operator the catalogue names, and no record is reattributed. Each catalogue is validated separately and a malformed one still fails the layer closed.",
+        "not_an_equivalence": "206577 is not a replacement for 201105 and the two are not claimed to measure the same thing. A count from this layer is a count of official tourist information service points of any operator, never a count of municipal ones."
+      },
       "artifact": "runtime_poi.json",
       "shape": "poi_layer",
       "builder": "scripts/build_runtime_poi.mjs",
@@ -148,13 +170,17 @@
       "unique_ids": true,
       "integrity_guardrail": {
         "min_count": 4,
-        "baseline_count": 10,
-        "calibrated_on": "2026-09-29",
-        "rationale": "This layer is small, so a ratio is statistically meaningless; an absolute floor is used instead. Fewer than four official tourist information points city-wide would indicate a broken response rather than a municipal decision."
+        "baseline_count": 16,
+        "calibrated_on": "2026-12-06",
+        "rationale": "This layer is small, so a ratio is statistically meaningless; an absolute floor is used instead. Fewer than four official tourist information service points city-wide, across BOTH catalogues, would indicate a broken response rather than a real decision. The floor is applied to the deduplicated union, which is the universe the layer claims."
       },
       "unavailable_under_guardrail_is_allowed": true,
-      "unavailable_under_guardrail_note": "V1 closure: the official dataset currently returns one well-formed record in both JSON and CSV, while its declared structural floor remains four and its prior baseline remains ten. This is treated as unknown coverage, not a citywide count or zero. Only a valid, non-empty, schema-complete, unique-id, in-scope response below the floor may abstain. HTTP, JSON, schema, coordinate, id, empty-response, and any other failures still block deployment. The exact prior ten rows are not recoverable from the repository; the deployment audit artifact had a 30-day retention and has expired.",
-      "interpretation_ceiling": "Presence of official information points. Not service hours, staffing, languages offered or quality."
+      "unavailable_under_guardrail_note": "The abstention path is retained and unchanged in meaning: only a valid, non-empty, schema-complete, unique-id, in-scope response whose UNION across the declared catalogues is below the floor may abstain, and it abstains as unknown coverage, not a citywide count or zero. HTTP, JSON, schema, coordinate, id, empty-response and any other failure of ANY member catalogue still blocks deployment. Before #290 the layer read catalogue 201105 alone; that catalogue had collapsed to one record and the whole layer withheld itself, which removed tourist information from the map although catalogue 206577 was publishing 16 well-formed records.",
+      "composition_evidence": {
+        "recorded_at": "status.info.composition in runtime_poi.json",
+        "note": "Per-catalogue record counts, the size of the union and how many duplicates the union removed."
+      },
+      "interpretation_ceiling": "Presence of official tourist information service points of any operator, municipal or not. Not service hours, staffing, languages offered or quality, and not a count of municipal provision."
     },
     {
       "id": "bike",

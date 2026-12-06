@@ -1251,7 +1251,7 @@ test("an unusable id fails the build", () => {
 
   const result = run(artifacts);
   assert.equal(result.ok, false);
-  assert.match(errorText(result), /Tourist information points: 1 record\(s\) have no usable id/);
+  assert.match(errorText(result), /Tourist information offices and points: 1 record\(s\) have no usable id/);
 });
 
 // ------------------------------------------------------------------ coordinates
@@ -1427,7 +1427,7 @@ test("the official info catalogue may abstain only for a valid response below it
   const result = run(artifacts, registry);
   assert.equal(errorText(result), "");
   assert.equal(result.ok, true);
-  assert.match(result.warnings.join(" | "), /Tourist information points: unavailable in this build/);
+  assert.match(result.warnings.join(" | "), /Tourist information offices and points: unavailable in this build/);
   assert.match(result.warnings.join(" | "), /1 valid record\(s\), minimum 4/);
   assert.equal(info.integrity_guardrail.min_count, 4);
   assert.equal(info.integrity_guardrail.baseline_count, 10);
@@ -1469,7 +1469,7 @@ test("an info response marked available still fails the unchanged structural flo
 
   const result = run(artifacts, registry);
   assert.equal(result.ok, false);
-  assert.match(errorText(result), /Tourist information points: 1 record\(s\) is below the integrity guardrail of 4/);
+  assert.match(errorText(result), /Tourist information offices and points: 1 record\(s\) is below the integrity guardrail of 4/);
 });
 
 // The 2026-12-01 case: Madrid Destino migrated its portal and the published
@@ -2517,7 +2517,11 @@ test("source registry is internally coherent", () => {
   assert.equal(new Set(ids).size, ids.length, "source ids must be unique");
   const info = REAL_REGISTRY.sources.find((source) => source.id === "info");
   assert.equal(info.integrity_guardrail.min_count, 4, "info structural floor stays unchanged");
-  assert.equal(info.integrity_guardrail.baseline_count, 10, "info historical baseline stays unchanged");
+  // Recalibrated on the deduplicated union of catalogues 201105 and 206577 (#290).
+  assert.equal(info.integrity_guardrail.baseline_count, 16, "info baseline follows the union of the declared catalogues");
+  assert.equal(info.integrity_guardrail.min_count, 4, "the structural floor itself is unchanged");
+  assert.deepEqual(info.catalogues.members.map((m) => m.id), ["201105", "206577"]);
+  assert.equal(info.catalogues.union, "DEDUPLICATED_UNION");
   assert.equal(info.update_frequency, "DAILY", "the publisher declares a daily update cadence");
   assert.equal(info.unavailable_under_guardrail_is_allowed, true);
   assert.match(info.unavailable_under_guardrail_note, /unknown coverage, not a citywide count or zero/);

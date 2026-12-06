@@ -6,6 +6,9 @@
 const LIVE_SOURCES = {
   museums: "https://datos.madrid.es/dataset/201132-0-museos/resource/201132-2-museos-json/download/201132-2-museos-json.json",
   info: "https://datos.madrid.es/dataset/201105-0-informacion-turismo/resource/201105-0-informacion-turismo-json/download/201105-0-informacion-turismo-json.json",
+  // Tourist information is published in two independent municipal datasets and
+  // the layer is their deduplicated union (#290); see scripts/build_runtime_poi.mjs.
+  offices: "https://datos.madrid.es/dataset/206577-0-oficinas-turismo/resource/206577-0-oficinas-turismo-json/download/206577-0-oficinas-turismo.json",
   bikes: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv",
   metroStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M4_Red/FeatureServer/0/query",
   cercaniasStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M5_Red/FeatureServer/0/query",
@@ -255,9 +258,18 @@ async function loadAllLayers(snapshotPOI, runtimePOI = {}) {
     loadLayer("museums", "museum", () =>
       fetchJSON(LIVE_SOURCES.museums).then((d) => parseMadridOpenData(d, "museum"))
     ),
-    loadLayer("info", "info", () =>
-      fetchJSON(LIVE_SOURCES.info).then((d) => parseMadridOpenData(d, "info"))
-    ),
+    // The live fallback unions the SAME two catalogues as the deployment builder,
+    // deduplicated on the catalogue record id that parseMadridOpenData embeds in
+    // each point id, so the browser can never show a narrower universe than the
+    // published artefact. One catalogue failing fails the layer, as before.
+    loadLayer("info", "info", async () => {
+      const responses = await Promise.all([fetchJSON(LIVE_SOURCES.info), fetchJSON(LIVE_SOURCES.offices)]);
+      const byId = new Map();
+      for (const data of responses) {
+        for (const point of parseMadridOpenData(data, "info")) if (!byId.has(point.id)) byId.set(point.id, point);
+      }
+      return [...byId.values()];
+    }),
     loadLayer("bikes", "bike", () => fetchJSON(LIVE_SOURCES.bikes, 8000, "text").then((csv) => parseBiciMadCsv(csv).points)),
     loadLayer("rail", "rail", async () => {
       const [metro, cercanias] = await Promise.all([

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import fs from "node:fs";
 import { loadAllLayers, parseCrtmStations, crtmStationQuery, parseBiciMadCsv } from "../js/data.js";
 
 const snapshotPOI = {
@@ -252,4 +253,66 @@ test("loadAllLayers: an artefact that says nothing about a layer still uses the 
   } finally {
     global.fetch = realFetch;
   }
+});
+
+// --- #290: tourist information is a deduplicated union of two catalogues ------
+
+const infoGraph = (...records) => ({
+  "@graph": records.map(([id, title, lat, lon]) => ({ id, title, location: { latitude: lat, longitude: lon } })),
+});
+
+test("loadAllLayers: the info layer unions BOTH municipal catalogues and deduplicates on the record id", async () => {
+  const realFetch = global.fetch;
+  // 201105 collapsed to one record; 206577 publishes three, INCLUDING that one.
+  const byUrl = {
+    "201105": infoGraph(["178759", "Barajas T4", 40.4519, -3.5860]),
+    "206577": infoGraph(
+      ["178759", "Barajas T4", 40.4519, -3.5860],
+      ["7805", "Centro de Turismo Plaza Mayor", 40.4158, -3.7074],
+      ["11209095", "Centro de Turismo de Sol. Comunidad de Madrid", 40.4166, -3.7028],
+    ),
+  };
+  global.fetch = async (url) => {
+    const key = Object.keys(byUrl).find((k) => String(url).includes(k));
+    if (!key) throw new Error("simulated network failure");
+    return { ok: true, json: async () => byUrl[key] };
+  };
+  try {
+    const { points, layerStatus } = await loadAllLayers({ museum: [], info: [], stay: [] });
+    const info = points.filter((p) => p.type === "info");
+    assert.equal(layerStatus.info, "live");
+    assert.equal(info.length, 3, "the union, not the larger catalogue copied over the smaller one");
+    assert.equal(new Set(info.map((p) => p.id)).size, 3, "no record is published twice");
+    assert.ok(info.some((p) => p.name === "Centro de Turismo de Sol. Comunidad de Madrid"),
+      "offices run by other administrations are part of the declared universe");
+  } finally {
+    global.fetch = realFetch;
+  }
+});
+
+test("loadAllLayers: one broken info catalogue fails the layer closed, it is never silently dropped", async () => {
+  const realFetch = global.fetch;
+  global.fetch = async (url) => {
+    if (String(url).includes("206577")) throw new Error("simulated catalogue outage");
+    if (String(url).includes("201105")) return { ok: true, json: async () => infoGraph(["178759", "Barajas T4", 40.4519, -3.586]) };
+    throw new Error("simulated network failure");
+  };
+  try {
+    const { points, layerStatus } = await loadAllLayers({ museum: [], info: [], stay: [] });
+    assert.equal(layerStatus.info, "unavailable");
+    assert.equal(points.some((p) => p.type === "info"), false, "a partial universe is never published as the layer");
+  } finally {
+    global.fetch = realFetch;
+  }
+});
+
+test("the deployment builder declares both catalogues and unions them on the record id", () => {
+  const builder = fs.readFileSync(new URL("../scripts/build_runtime_poi.mjs", import.meta.url), "utf8");
+  assert.match(builder, /206577-0-oficinas-turismo/);
+  assert.match(builder, /const INFO_CATALOGUES = \[/);
+  assert.match(builder, /if \(!byId\.has\(point\.id\)\) byId\.set\(point\.id, point\);/);
+  // The floor is applied to the union, which is the universe the layer claims.
+  assert.match(builder, /points\.length < infoFloor/);
+  // Every member catalogue is validated on its own, so one bad catalogue fails closed.
+  assert.match(builder, /function validatedInfoCatalogue\(catalogue, data\)/);
 });

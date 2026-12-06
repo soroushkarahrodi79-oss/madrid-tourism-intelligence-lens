@@ -9,6 +9,7 @@ const SOURCES = {
   bikes: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv",
   metroStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M4_Red/FeatureServer/0/query",
   cercaniasStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M5_Red/FeatureServer/0/query",
+  offices: "https://datos.madrid.es/dataset/206577-0-oficinas-turismo/resource/206577-0-oficinas-turismo-json/download/206577-0-oficinas-turismo.json",
   parks: "https://datos.madrid.es/dataset/200761-0-parques-jardines/resource/200761-5-parques-jardines-json/download/200761-5-parques-jardines-json.json",
 };
 
@@ -179,42 +180,99 @@ async function tryLayer(name, loader) {
   }
 }
 
+// Tourist information is published by the municipal catalogue in TWO independent
+// datasets, and #290 requires them to be reconciled rather than swapped:
+//
+//   201105  "Puntos de informacion turistica" - the municipal information points.
+//   206577  "Oficinas de turismo en Madrid" - the broader set of tourist offices
+//           and information points in the city, INCLUDING ones run by other
+//           administrations (Comunidad de Madrid, Madrid Film Office, TIVE).
+//
+// On 2026-12-06, 201105 had collapsed to a single record (the Barajas T4 point),
+// below its structural floor of four, so the layer withheld itself and the map
+// lost tourist information entirely. 206577 published 16 records, all with
+// coordinates, and CONTAINS that single 201105 record under the same catalogue
+// id (178759).
+//
+// The published layer is therefore the DEDUPLICATED UNION of the two, keyed on
+// the catalogue id that parseMadridOpenData already embeds in each point id. This
+// is a declared widening of the layer's universe, not a silent substitution:
+// every record carries the catalogue it came from and the operator the catalogue
+// names, the registry states both datasets, and the layer is no longer described
+// as municipal-only. The floor is applied to the union, which is the universe the
+// layer now claims.
+const INFO_CATALOGUES = [
+  { id: "201105", url: SOURCES.info, dataset: "https://datos.madrid.es/dataset/201105-0-informacion-turismo" },
+  { id: "206577", url: SOURCES.offices, dataset: "https://datos.madrid.es/dataset/206577-0-oficinas-turismo" },
+];
+
+// Every structural check the single-catalogue loader applied, now applied to each
+// catalogue separately, so one broken catalogue still fails the layer closed
+// instead of being quietly dropped from the union.
+function validatedInfoCatalogue(catalogue, data) {
+  const where = `official info JSON (${catalogue.id})`;
+  if (!Array.isArray(data?.["@graph"])) throw new Error(`${where} is missing its @graph array`);
+  const rawRecords = data["@graph"];
+  const malformed = rawRecords.find((record) => {
+    const location = record?.location ?? {};
+    return !record || !String(record.id ?? "").trim()
+      || !String(record.title ?? record.name ?? record.organization?.["organization-name"] ?? "").trim()
+      || !Number.isFinite(Number(location.latitude ?? record.latitude))
+      || !Number.isFinite(Number(location.longitude ?? record.longitude));
+  });
+  if (malformed) throw new Error(`${where} contains a row without an id, name or finite coordinates`);
+
+  const points = parseMadridOpenData(data, "info");
+  if (points.length !== rawRecords.length) throw new Error(`${where} parsed ${points.length} of ${rawRecords.length} rows`);
+  const ids = new Set(points.map((point) => point.id));
+  if (ids.size !== points.length) throw new Error(`${where} contains duplicate ids`);
+  const outside = points.find((point) => point.lat < infoScope.lat_min || point.lat > infoScope.lat_max
+    || point.lon < infoScope.lon_min || point.lon > infoScope.lon_max);
+  if (outside) throw new Error(`${where} contains an out-of-scope point (${outside.id})`);
+  if (!points.length) throw new Error(`${where} contains no records`);
+
+  // The operator the catalogue itself names. Carried per record so a Comunidad de
+  // Madrid office is never read as a municipal one; never inferred from the name.
+  return points.map((point, index) => ({
+    ...point,
+    catalogue: catalogue.id,
+    operator: cleanText(rawRecords[index]?.organization?.["organization-name"] || "") || null,
+  }));
+}
+
 async function tryInfoLayer() {
   try {
-    const data = await fetchJson(SOURCES.info);
-    if (!Array.isArray(data?.["@graph"])) throw new Error("official info JSON is missing its @graph array");
-    const rawRecords = data["@graph"];
-    const malformed = rawRecords.find((record) => {
-      const location = record?.location ?? {};
-      return !record || !String(record.id ?? "").trim()
-        || !String(record.title ?? record.name ?? record.organization?.["organization-name"] ?? "").trim()
-        || !Number.isFinite(Number(location.latitude ?? record.latitude))
-        || !Number.isFinite(Number(location.longitude ?? record.longitude));
-    });
-    if (malformed) throw new Error("official info JSON contains a row without an id, name or finite coordinates");
+    const responses = await Promise.all(INFO_CATALOGUES.map((catalogue) => fetchJson(catalogue.url)));
+    const perCatalogue = INFO_CATALOGUES.map((catalogue, index) => validatedInfoCatalogue(catalogue, responses[index]));
 
-    const points = parseMadridOpenData(data, "info");
-    if (points.length !== rawRecords.length) {
-      throw new Error(`official info JSON parsed ${points.length} of ${rawRecords.length} rows`);
+    // Deduplicated union, keyed on the point id, which carries the catalogue
+    // record id. First catalogue wins, so a record published by both keeps the
+    // municipal 201105 attribution it already had.
+    const byId = new Map();
+    for (const points of perCatalogue) {
+      for (const point of points) if (!byId.has(point.id)) byId.set(point.id, point);
     }
-    const ids = new Set(points.map((point) => point.id));
-    if (ids.size !== points.length) throw new Error("official info JSON contains duplicate ids");
-    const outside = points.find((point) => point.lat < infoScope.lat_min || point.lat > infoScope.lat_max
-      || point.lon < infoScope.lon_min || point.lon > infoScope.lon_max);
-    if (outside) throw new Error(`official info JSON contains an out-of-scope point (${outside.id})`);
-    if (!points.length) throw new Error("official info JSON contains no records");
+    const points = [...byId.values()];
+    const counts = Object.fromEntries(INFO_CATALOGUES.map((catalogue, index) => [catalogue.id, perCatalogue[index].length]));
+    const composition = {
+      catalogues: counts,
+      union: points.length,
+      duplicates_removed: perCatalogue.reduce((total, list) => total + list.length, 0) - points.length,
+      note: "Deduplicated union of the municipal tourist-information catalogues 201105 and 206577, keyed on the catalogue record id. Each record carries its catalogue and the operator that catalogue names; the layer is not municipal-only.",
+    };
 
     if (points.length < infoFloor) {
       return {
         name: "info",
         points: [],
         ok: false,
-        error: `official catalogue coverage below structural floor: ${points.length} valid record(s), minimum ${infoFloor}; withheld as unavailable`,
+        error: `official catalogue coverage below structural floor: ${points.length} valid record(s) across ${INFO_CATALOGUES.length} catalogue(s), minimum ${infoFloor}; withheld as unavailable`,
         degradationReason: "below_integrity_floor",
         observedCount: points.length,
+        composition,
       };
     }
-    return { name: "info", points, ok: true, error: null };
+    return { name: "info", points, ok: true, error: null, composition };
   } catch (error) {
     return { name: "info", points: [], ok: false, error: error.message };
   }
@@ -317,6 +375,7 @@ const output = {
         // it interprets the same contract (and fail closed when it does not).
         ...(r.name === "rail" ? { extraction: extraction.RAIL_EXTRACTION_RECORD, retrieval: buildRetrievalRecord(railRetrievalEvidence), ...(railComposition ? { composition: railComposition } : {}) } : {}),
         ...(r.name === "bike" && bikeRetrieval ? { retrieval: bikeRetrieval } : {}),
+        ...(r.name === "info" && r.composition ? { composition: r.composition } : {}),
       },
     ])
   ),

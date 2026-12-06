@@ -3848,6 +3848,15 @@ function tooltipFor(p) {
     const subcategory = p.accommodationSubcategory ? ` · ${p.accommodationSubcategory}` : "";
     return `<b>${p.name}</b><br>${accommodationFamily}${subcategory}<br>${LAYER_LABEL[p.type]} · ${src}`;
   }
+  // Tourist information is the deduplicated union of two municipal catalogues
+  // (#290), and some of its offices are run by other administrations. The record
+  // therefore names the catalogue it came from and the operator that catalogue
+  // declares, so no office is read as municipal unless its catalogue says so.
+  if (p.type === "info") {
+    const catalogue = p.catalogue ? `Madrid Open Data ${p.catalogue}` : LAYER_LABEL[p.type];
+    const operator = p.operator && p.operator !== p.name ? `<br>${p.operator}` : "";
+    return `<b>${p.name}</b>${operator}<br>${catalogue} · ${src}`;
+  }
   if (p.type === "pedestrian") {
     const mean = Number.isFinite(Number(p.meanObserved)) ? Math.round(Number(p.meanObserved)).toLocaleString("en-GB") : "—";
     const dates = p.dateMin && p.dateMax ? `${p.dateMin} → ${p.dateMax}` : "2024 published period";

@@ -52,6 +52,7 @@ const LEGACY_COPY_ES = [
   ["{a} residents", "{a} residentes"],
   // registry display names (our labels; the AUTHORITY strings beside them stay verbatim)
   ["Tourist information points", "Puntos de información turística"],
+  ["Tourist information offices and points", "Oficinas y puntos de información turística"],
   ["BiciMAD stations", "Estaciones de BiciMAD"],
   ["Metro and Cercanias stations", "Estaciones de Metro y Cercanías"],
   ["Accommodation listings (Madrid Destino tourism catalogue)", "Listados de alojamiento (catálogo turístico de Madrid Destino)"],
