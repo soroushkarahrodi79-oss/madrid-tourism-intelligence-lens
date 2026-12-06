@@ -16,9 +16,12 @@ import { chromium } from "playwright";
 // card, the circle summary, the comparison table, the Bridge, Decision Insight,
 // the halo glyphs and the evidence export. No test injects comparison values.
 //
-// Rail was queried only inside a central rectangle. A Lens circle that is not
-// wholly inside it must show Mobility as WITHHELD (never a number, never 0),
-// distinct from "No data" (source unavailable) and from a genuine zero.
+// Rail is queried only inside the rectangle of extraction contract 2.0.0, which
+// covers the whole municipality (#290). A Lens circle that is not wholly inside
+// it must show Mobility as WITHHELD (never a number, never 0), distinct from
+// "No data" (source unavailable) and from a genuine zero. The test centres below
+// are derived from the rectangle itself, so the guard keeps being exercised when
+// the rectangle changes again.
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MIME = {
@@ -54,31 +57,44 @@ const RECORD = {
   origin: extraction.origin, is_coverage_evidence: false, completeness: "NOT_VERIFIED",
 };
 
+const B = { west: extraction.west, south: extraction.south, east: extraction.east, north: extraction.north };
+
 const SOL = [40.4169, -3.7035];
 const RETIRO = [40.4149, -3.69];
-const BARAJAS = [40.4743, -3.5805];
-const HORTALEZA = [40.4733, -3.6402];
-// Just north of the rectangle's edge (40.455): the circle reaches into the queried
-// area but past its edge (PARTIAL), and stays in view beside Sol so the halo
-// glyphs of both Lenses are on the map.
-const NORTH_EDGE = [40.4585, -3.69];
+// Well beyond the municipal rectangle, east of its eastern edge: Alcala de
+// Henares and Torrejon, both served by CRTM but never queried by this build.
+const OUTSIDE = [40.4820, -3.3650];
+const OUTSIDE_B = [40.4550, -3.4700];
+// Just inside the northern edge: a 900 m circle reaches past it (PARTIAL).
+const NORTH_EDGE = [B.north - 0.0045, -3.69];
+// Well inside the northern edge, with its own cluster of 5 mobility records: a
+// 900 m circle there is WITHIN and counts 5. It sits ~5 km from NORTH_EDGE so
+// that, in Compare, the two 900 m perimeters leave the Halo more than the 40 px
+// it needs between an A slot and a B slot; any closer and every glyph is
+// collision-suppressed off the map.
+const NORTH_INSIDE = [B.north - 0.0500, -3.69];
+// Between the cluster and the edge: a 5 km circle here holds those records AND
+// crosses the edge, so a truncated sum is available to be published and must not be.
+const NORTH_PARTIAL = [B.north - 0.0300, -3.69];
 const QUIET_CENTRE = [40.4375, -3.7225]; // inside the rectangle, no mobility record nearby
 
 const bike = (id, lat, lon) => ({ id: `bike-${id}`, name: `BiciMAD ${id}`, lat, lon });
 const rail = (id, lat, lon, mode = "metro") => ({ id: `rail-${id}`, name: `Estación ${id}`, mode, lines: "1", lat, lon });
 
 // Sol 900 m: 2 bikes + 3 rail = 5 (all inside the rectangle). A bike 4.2 km west
-// of Sol lies inside r = 5 km, as does the Barajas bike beside the Barajas Lens.
+// of Sol lies inside r = 5 km; one bike sits beside the OUTSIDE Lens, and two
+// records sit beside NORTH_PARTIAL so its 5 km circle has a sum to withhold.
 const FIXTURE = {
   generatedAt: "2026-10-23T09:00:00.000Z",
   sourceMode: "deployment-snapshot",
   layers: {
-    bike: [bike("sol1", 40.4171, -3.7032), bike("sol2", 40.4166, -3.7040), bike("west", 40.4169, -3.7535), bike("barajas", 40.4745, -3.5803)],
-    rail: [rail("sol1", 40.4168, -3.7038), rail("sol2", 40.4173, -3.7029), rail("sol3", 40.4164, -3.7044, "cercanias")],
+    bike: [bike("sol1", 40.4171, -3.7032), bike("sol2", 40.4166, -3.7040), bike("west", 40.4169, -3.7535), bike("outside", 40.4822, -3.3648), bike("north1", B.north - 0.0502, -3.6903), bike("north2", B.north - 0.0497, -3.6896)],
+    rail: [rail("sol1", 40.4168, -3.7038), rail("sol2", 40.4173, -3.7029), rail("sol3", 40.4164, -3.7044, "cercanias"),
+      rail("north1", B.north - 0.0498, -3.6904), rail("north2", B.north - 0.0503, -3.6893), rail("north3", B.north - 0.0505, -3.6907, "cercanias")],
   },
   status: {
-    bike: { ok: true, count: 4, error: null },
-    rail: { ok: true, count: 3, error: null, extraction: RECORD },
+    bike: { ok: true, count: 6, error: null },
+    rail: { ok: true, count: 6, error: null, extraction: RECORD },
   },
   sources: {},
 };
@@ -128,11 +144,20 @@ async function card(page) {
     summaryState: document.getElementById("placeCircleMobilityState").textContent.trim(),
   }));
 }
-async function openCompare(page) {
+// The default view frames central Madrid. Contract 2.0.0's rectangle reaches the
+// municipal boundary, so a Lens at its northern edge is ~25 km from Sol and the
+// two halo glyphs cannot share one view at a usable zoom. The eligible/ineligible
+// pair is therefore built from the northern cluster instead, framed by NORTH_VIEW.
+const NORTH_VIEW = [(NORTH_INSIDE[0] + NORTH_EDGE[0]) / 2, -3.69, 13];
+// The halo glyphs only mount while the default Lens pair is in view, so compare
+// is always opened on the default central view; `then` re-frames the map
+// afterwards for the pairs that live at the edge of the municipal rectangle.
+async function openCompare(page, then = null) {
   await page.evaluate(() => window.__HALO_REGRESSION__.setMapView(40.437, -3.696, 14));
   await page.locator("#lensBButton").click();
   await page.locator("#compareDetail > summary").click();
   await page.waitForFunction(() => document.querySelectorAll(".comparison-halo-icon").length > 0);
+  if (then) await page.evaluate(([lat, lon, zoom]) => window.__HALO_REGRESSION__.setMapView(lat, lon, zoom), then);
 }
 async function compareRow(page) {
   return page.evaluate(() => ({
@@ -162,10 +187,10 @@ test("Sol at 900 m: the combined count is shown, with the completeness limitatio
   } finally { await close(page); }
 });
 
-test("Sol at 5 km and Retiro at 5 km: the truncated count is withheld, not displayed", async () => {
+test("a 5 km circle crossing the northern edge: the truncated count is withheld, not displayed", async () => {
   const page = await openPage();
   try {
-    for (const centre of [SOL, RETIRO]) {
+    for (const centre of [NORTH_PARTIAL, [B.north - 0.0320, -3.6860]]) {
       await place(page, "A", centre, 5000);
       const c = await card(page);
       assert.equal(c.value, "Withheld");
@@ -178,11 +203,11 @@ test("Sol at 5 km and Retiro at 5 km: the truncated count is withheld, not displ
   } finally { await close(page); }
 });
 
-test("Barajas at 500 m, 900 m and 2 km: withheld at every radius, never the one bike a truncated sum would show", async () => {
+test("a centre beyond the rectangle at 500 m, 900 m and 2 km: withheld at every radius, never the one bike a truncated sum would show", async () => {
   const page = await openPage();
   try {
     for (const radius of [500, 900, 2000]) {
-      await place(page, "A", BARAJAS, radius);
+      await place(page, "A", OUTSIDE, radius);
       const c = await card(page);
       assert.equal(c.value, "Withheld", `r=${radius}`);
       assert.notEqual(c.value, "1");
@@ -190,8 +215,8 @@ test("Barajas at 500 m, 900 m and 2 km: withheld at every radius, never the one 
       assert.match(c.foot, /extraction area/);
     }
     // The individual record is still a real nearby feature: nothing is hidden.
-    await place(page, "A", BARAJAS, 500);
-    assert.match(await text(page, "#nearestList"), /BiciMAD barajas/);
+    await place(page, "A", OUTSIDE, 500);
+    assert.match(await text(page, "#nearestList"), /BiciMAD outside/);
   } finally { await close(page); }
 });
 
@@ -209,8 +234,11 @@ test("Place recovers official category readings without turning them into totals
     assert.equal(await text(page, "#tourismComponent"), await text(page, "#placeCircleTourismComponent"));
     assert.equal(await text(page, "#pctInfo"), "N/A");
     await page.waitForFunction(() => /Madrid|Barajas/.test(document.querySelector("#areaContext").textContent));
-    await place(page, "A", BARAJAS, 500);
-    assert.match(await text(page, "#tourismComponent"), /Museums · 0 catalogue records/);
+    // Beyond the rectangle is also beyond the municipality, so the museum zero is
+    // not a certified zero and no tourism component is published - while the
+    // mobility component still names the station record that IS there.
+    await place(page, "A", OUTSIDE, 500);
+    assert.equal(await text(page, "#tourismComponent"), "");
     assert.equal(await text(page, "#mobilityValue"), "Withheld");
     assert.match(await text(page, "#mobilityComponent"), /BiciMAD · 1 station record/);
     assert.equal(await text(page, "#pctBike"), "—");
@@ -218,7 +246,6 @@ test("Place recovers official category readings without turning them into totals
     assert.deepEqual(values.filter((value) => ["tourism", "mobility"].includes(value.id))
       .map(({ id, value, state }) => [id, value, state]), [["tourism", null, "UNAVAILABLE"], ["mobility", null, "WITHHELD"]]);
     await page.locator("#languageSelect").selectOption("es");
-    assert.match(await text(page, "#tourismComponent"), /Museos · 0 fichas del catálogo/);
     assert.match(await text(page, "#mobilityComponent"), /BiciMAD · 1 registro de estación/);
     await place(page, "A", [40.3, -3.2], 500);
     assert.doesNotMatch(await text(page, "#tourismComponent"), /0 fichas/);
@@ -367,7 +394,7 @@ test("source unavailability is independent: an unreadable rail layer is No data 
   // Without a rail layer the live fallback is blocked (offline), so the layer is unavailable.
   assert.ok(page, "page opened");
   try {
-    for (const centre of [SOL, BARAJAS]) {
+    for (const centre of [SOL, OUTSIDE]) {
       await place(page, "A", centre, 900);
       const c = await card(page);
       assert.equal(c.value, "No data", "availability outranks geography");
@@ -399,7 +426,7 @@ test("a rectangle recorded with different bounds is not trusted (build/browser d
 test("the category mix leaves a withheld Mobility out and says so", async () => {
   const page = await openPage();
   try {
-    await place(page, "A", BARAJAS, 900);
+    await place(page, "A", OUTSIDE, 900);
     const mix = await page.evaluate(() => ({ pct: document.getElementById("pctBike").textContent.trim(), label: document.getElementById("mixLabel").textContent }));
     assert.equal(mix.pct, "—");
     assert.match(mix.label, /Mobility withheld/);
@@ -413,8 +440,11 @@ test("the category mix leaves a withheld Mobility out and says so", async () => 
 test("equal radii, A eligible and B ineligible: A keeps its qualified value, B and the comparison are withheld on every surface", async () => {
   const page = await openPage();
   try {
-    await openCompare(page);
-    await place(page, "A", SOL, 900);
+    // The halo glyphs are Leaflet marker icons: they are laid out when a Lens
+    // moves, not when the map is panned, so the view must be framed on the
+    // northern cluster BEFORE the two Lenses are placed there.
+    await openCompare(page, NORTH_VIEW);
+    await place(page, "A", NORTH_INSIDE, 900);
     await place(page, "B", NORTH_EDGE, 900);
     const row = await compareRow(page);
     assert.match(row.a, /^5 nodes/);
@@ -444,7 +474,7 @@ test("unequal radii: the geographic reason outranks the window-size reason", asy
   try {
     await openCompare(page);
     await place(page, "A", SOL, 900);
-    await place(page, "B", BARAJAS, 1800);
+    await place(page, "B", OUTSIDE, 1800);
     const row = await compareRow(page);
     assert.equal(row.bridge.relationship.withheldReasonCode, "extraction-bounds");
     assert.match(row.relation, /extraction area/);
@@ -462,8 +492,8 @@ test("both Lenses ineligible: both sides withheld, nothing numeric, nothing 'una
   const page = await openPage();
   try {
     await openCompare(page);
-    await place(page, "A", BARAJAS, 900);
-    await place(page, "B", HORTALEZA, 900);
+    await place(page, "A", OUTSIDE, 900);
+    await place(page, "B", OUTSIDE_B, 900);
     const row = await compareRow(page);
     assert.match(row.a, /^Withheld/);
     assert.match(row.b, /^Withheld/);
@@ -497,11 +527,11 @@ test("moving a Lens across the boundary changes state without ever showing a par
   const page = await openPage();
   try {
     const seen = [];
-    for (const lat of [40.43, 40.446, 40.452, 40.4545, 40.46]) {
-      await place(page, "A", [lat, -3.695], 900);
+    for (const offset of [-0.040, -0.020, -0.006, -0.001, 0.010]) {
+      await place(page, "A", [B.north + offset, -3.695], 900);
       seen.push((await card(page)).value);
     }
-    // 40.43 and 40.446 fit inside; 40.452 reaches the northern edge; later ones are outside.
+    // The first two fit inside; the third reaches the northern edge; the last two are past it.
     assert.deepEqual(seen.map((value) => (/^\d+$/.test(value) ? "number" : value)), ["number", "number", "Withheld", "Withheld", "Withheld"]);
   } finally { await close(page); }
 });
@@ -512,8 +542,8 @@ test("ES: the withheld copy and the disclosure are Spanish, on the card and in t
   const page = await openPage();
   try {
     await page.locator("#languageSelect").selectOption("es");
-    await openCompare(page);
-    await place(page, "A", SOL, 900);
+    await openCompare(page, NORTH_VIEW);
+    await place(page, "A", NORTH_INSIDE, 900);
     await place(page, "B", NORTH_EDGE, 900);
     await page.evaluate(() => window.__HALO_REGRESSION__.setActive("A"));
     const c = await card(page);
@@ -522,7 +552,7 @@ test("ES: the withheld copy and the disclosure are Spanish, on the card and in t
     const row = await compareRow(page);
     assert.match(row.b, /^Retenido/);
     assert.match(row.relation, /^Retenido · la Lente excede el área de extracción de Metro\/Cercanías$/);
-    await place(page, "A", SOL, 5000);
+    await place(page, "A", NORTH_PARTIAL, 5000);
     const withheld = await card(page);
     assert.equal(withheld.value, "Retenido");
     assert.match(withheld.foot, /La Lente excede el área de extracción de Metro\/Cercanías/);
@@ -536,7 +566,7 @@ test("mobile 390x844: the withheld state fits, in both languages, with no horizo
   try {
     for (const language of ["en", "es"]) {
       await page.locator("#languageSelect").selectOption(language);
-      await place(page, "A", BARAJAS, 900);
+      await place(page, "A", OUTSIDE, 900);
       const fit = await page.evaluate(() => {
         const foot = document.getElementById("mobilityFoot");
         const value = document.getElementById("mobilityValue");
@@ -584,7 +614,7 @@ test("export, PLACE inside the area: a valid count that carries the boundary and
     const expected = value.extraction_eligibility.expected_contract;
     assert.deepEqual(expected.bounds, RECORD.bounds);
     assert.equal(expected.is_coverage_evidence, false);
-    assert.match(expected.origin, /CENTRAL_MADRID_ENVELOPE/);
+    assert.match(expected.origin, /MUNICIPAL_ENVELOPE/);
     const actual = value.extraction_eligibility.artifact_extraction;
     assert.equal(actual.status, "RECORDED_MATCHES_CONTRACT");
     assert.deepEqual(actual.recorded.bounds, RECORD.bounds);
@@ -594,7 +624,7 @@ test("export, PLACE inside the area: a valid count that carries the boundary and
     const rail = sources.sources.find((source) => source.id === "rail");
     assert.equal(rail.extraction_bounds.is_coverage_evidence, false);
     assert.match(rail.interpretation_ceiling, /extraction rectangle/);
-    assert.match(readme, /expected extraction boundary .*: W -3\.745, S 40\.385, E -3\.645, N 40\.455/);
+    assert.match(readme, /expected extraction boundary .*: W -3\.889, S 40\.312, E -3\.518, N 40\.644/);
   } finally { await close(page); }
 });
 
@@ -638,7 +668,7 @@ test("export: an artefact that records no extraction metadata is UNVERIFIED and 
 test("export, PLACE beyond the area: WITHHELD with a reason, no value, no zero, boundary attached", async () => {
   const page = await openPage();
   try {
-    await place(page, "A", BARAJAS, 900);
+    await place(page, "A", OUTSIDE, 900);
     const { reading, readme } = await bundleOf(page);
     const value = mobilityValue(reading);
     assert.equal(value.state, "WITHHELD");
@@ -657,7 +687,7 @@ test("export, COMPARE: A's value, B withheld, both eligibility states attached",
   try {
     await openCompare(page);
     await place(page, "A", SOL, 900);
-    await place(page, "B", BARAJAS, 900);
+    await place(page, "B", OUTSIDE, 900);
     await page.evaluate(() => window.__HALO_REGRESSION__.enterMode("COMPARE"));
     const { reading } = await bundleOf(page);
     const value = mobilityValue(reading);
@@ -675,7 +705,7 @@ test("the share URL stores no geographic status and restores the same withheld r
   const page = await openPage();
   let shareUrl;
   try {
-    await place(page, "A", BARAJAS, 900);
+    await place(page, "A", OUTSIDE, 900);
     shareUrl = await page.evaluate(() => window.__HALO_REGRESSION__.k11Url());
     assert.doesNotMatch(shareUrl, /extraction|withheld|WITHIN|OUTSIDE|PARTIAL/i);
   } finally { await close(page); }
