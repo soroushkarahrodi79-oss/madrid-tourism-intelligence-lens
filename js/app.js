@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261205-core-indicators";
-const AREA_PROFILE_MODULE_VERSION = "20261205-core-indicators";
-const REGISTRY_ASSET_VERSION = "20261205-core-indicators";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261206-coverage-reason";
+const AREA_PROFILE_MODULE_VERSION = "20261206-coverage-reason";
+const REGISTRY_ASSET_VERSION = "20261206-coverage-reason";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -7940,10 +7940,30 @@ function mobilityExtractionNote(evidence) {
     : "Metro and Cercanías stations were queried only inside a central rectangle of Madrid. This Lens fits inside it, but completeness of the source within it is not verified.";
 }
 
+// The reason an uncertified museum zero is not published, taken from the
+// coverage state itself and never inferred from "the layer is published".
+// SpatialComparison.areaProfile answers with exactly five states; each one here
+// says only what that state establishes:
+//   covered            the zero is certified; this function never reaches here
+//   partial-coverage   the geometry crosses the municipal boundary
+//   outside-coverage   the geometry lies wholly outside municipal coverage
+//   coverage-unavailable  the municipal boundary could not be read at all, so
+//                      nothing may be claimed about where the geometry lies
+//   invalid-geometry   the geometry has no usable area; claiming anything about
+//                      municipal coverage would be unfounded, so the card keeps
+//                      the reason it already had (null here)
+const MUSEUM_COVERAGE_REASON = Object.freeze({
+  "partial-coverage": "coverage.municipalBoundaryCrossed",
+  "outside-coverage": "coverage.outsideMunicipal",
+  "coverage-unavailable": "coverage.municipalUnverifiable",
+  "invalid-geometry": null,
+});
+
 function renderPlaceComponents(stats, geometry) {
+  const areaCoverage = SpatialComparison.areaProfile(geometry, geographyIndex).coverage;
   const canShow = (count, status) => Number.isInteger(count)
     && status === "published"
-    && (count > 0 || SpatialComparison.areaProfile(geometry, geographyIndex).coverage === "covered");
+    && (count > 0 || areaCoverage === "covered");
   const tourismPartial = deploymentPoiRecordsReady && layerStatus.info === "unavailable";
   const mobilityPartial = stats.mobilityEvidence.withheld || layerStatus.rail === "unavailable";
   const date = typeof loadedPoiVersion === "string" ? loadedPoiVersion.match(/^\d{4}-\d{2}-\d{2}/)?.[0] : null;
@@ -7951,11 +7971,14 @@ function renderPlaceComponents(stats, geometry) {
   const tourism = document.getElementById("tourismComponent");
   const mobility = document.getElementById("mobilityComponent");
   // An observed museum zero is only certified when the geometry lies inside
-  // municipal coverage; outside it, a zero could be an artefact of the
-  // geometry, so no number is shown. But that case must not borrow the
-  // "source unavailable" wording: the museum register IS published and usable.
-  // The reason line names the geographic limit instead. The value keeps the
-  // abstention it already had, and the evidence export is untouched.
+  // municipal coverage; elsewhere a zero could be an artefact of the geometry,
+  // so no number is published. That stays. What must not happen is borrowing
+  // the "source unavailable" wording for it: the museum register IS published
+  // and usable, and that wording is what the withdrawn stay feed says. The
+  // reason comes from the coverage state, so the card never asserts a municipal
+  // limit the geometry has not been shown to cross. The abstention itself, the
+  // valid-zero guard, an admissible positive count and the exported
+  // UNAVAILABLE state are all unchanged.
   const museumPublished = tourismPartial
     && Number.isInteger(stats.museum)
     && layerStatus.museums === "published";
@@ -7965,7 +7988,8 @@ function renderPlaceComponents(stats, geometry) {
     document.getElementById("tourismValue").textContent = shellT("coverage.partial");
     document.getElementById("tourismFoot").textContent = shellT("coverage.infoMissing");
   } else if (museumPublished) {
-    document.getElementById("tourismFoot").textContent = shellT("coverage.beyondMunicipal");
+    const reason = MUSEUM_COVERAGE_REASON[areaCoverage];
+    if (reason) document.getElementById("tourismFoot").textContent = shellT(reason);
   }
   mobility.textContent = mobilityPartial && canShow(stats.observedBikeRecords, layerStatus.bikes)
     ? describe("coverage.bike", stats.observedBikeRecords) : "";

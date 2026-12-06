@@ -83,13 +83,18 @@ const FIXTURE = {
   sources: {},
 };
 
-async function openPage({ fixture = FIXTURE, viewport = { width: 1366, height: 1024 }, url = `${BASE}/?haloRegressionTest=1` } = {}) {
+async function openPage({ fixture = FIXTURE, viewport = { width: 1366, height: 1024 }, url = `${BASE}/?haloRegressionTest=1`, blockGeography = false } = {}) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   await page.route("**/*", (route) => {
     const u = new URL(route.request().url());
     if (u.hostname !== "127.0.0.1" && u.hostname !== "localhost") return route.abort();
+    // The canonical municipal geography is what areaProfile reads. Serving it as
+    // unreachable is the only way to reach the "coverage-unavailable" state.
+    if (blockGeography && u.pathname.endsWith("/data/geography/madrid_admin.geojson")) {
+      return route.fulfill({ status: 503, body: "" });
+    }
     if (u.pathname.endsWith("/data/runtime_poi.json")) {
       return fixture
         ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture) })
@@ -221,38 +226,87 @@ test("Place recovers official category readings without turning them into totals
   } finally { await close(page); }
 });
 
-// An observed museum zero is only certified inside municipal coverage, so no
-// number is shown outside it. The reason line must still not claim the museum
-// source is unavailable, because it is published and usable: that is the one
-// state Within the Lens used to misreport (a zero outside coverage read as
-// "source unavailable", indistinguishable from the withdrawn stay feed).
-test("outside municipal coverage the tourism card names the geographic limit, not an unavailable source", async () => {
+function museumFixture() {
   const fixture = structuredClone(FIXTURE);
   fixture.layers.museum = [{ id: "museum-1", lat: 40.4171, lon: -3.7031, name: "Municipal museum" }];
   fixture.layers.info = [];
   fixture.status.museum = { ok: true, count: 1 };
   fixture.status.info = { ok: false, count: 0 };
-  const page = await openPage({ fixture });
-  try {
-    // Inside municipal coverage, with a museum in the circle: unchanged.
-    await place(page, "A", SOL, 900);
-    assert.equal(await text(page, "#tourismValue"), "Partial coverage");
-    assert.equal(await text(page, "#tourismFoot"), "Tourist information source unavailable");
+  return fixture;
+}
 
-    // Well outside the municipality: the zero is not shown, and the reason line
-    // says why. It must not read as an unavailable museum source.
-    await place(page, "A", [40.3, -3.2], 500);
+// An uncertified museum zero is never published: outside municipal coverage a
+// zero could be an artefact of the geometry. What the card must not do is
+// explain it with "source unavailable", the wording the withdrawn stay feed
+// uses, while the museum register is published and usable. The reason has to
+// come from the coverage state that SpatialComparison.areaProfile returns, so
+// the card never claims a municipal limit the geometry has not been shown to
+// cross. These are the four states reachable through the real controls.
+
+// VILLAVERDE_EDGE sits 1097 m from the nearest vertex of the canonical municipal
+// boundary (data/geography/madrid_admin.geojson), so 900 m is covered and 2 km
+// genuinely crosses it. The museum in the fixture is at Sol, far outside both.
+const VILLAVERDE_EDGE = [40.3430, -3.7110];
+const FAR_OUTSIDE = [40.3, -3.2];
+
+test("covered geometry: an observed museum zero is still published as partial coverage", async () => {
+  const page = await openPage({ fixture: museumFixture() });
+  try {
+    await place(page, "A", VILLAVERDE_EDGE, 900);
+    assert.equal(await text(page, "#tourismValue"), "Partial coverage");
+    assert.match(await text(page, "#tourismComponent"), /Museums · 0 catalogue records/,
+      "the valid-zero guard is unchanged: inside municipal coverage a zero is evidence");
+    assert.equal(await text(page, "#tourismFoot"), "Tourist information source unavailable");
+  } finally { await close(page); }
+});
+
+test("crossing the municipal boundary: the reason names the crossing, not an unavailable source", async () => {
+  const page = await openPage({ fixture: museumFixture() });
+  try {
+    await place(page, "A", VILLAVERDE_EDGE, 2000);
     assert.equal(await text(page, "#tourismComponent"), "", "no uncertified zero is published");
-    assert.equal(await text(page, "#tourismFoot"), "Museum register available \u00b7 Lens extends beyond municipal coverage");
-    assert.notEqual(await text(page, "#tourismFoot"), "source unavailable");
-    // The abstention itself, and the evidence export, are unchanged.
-    assert.equal(await text(page, "#tourismValue"), "No data");
+    assert.equal(await text(page, "#tourismFoot"), "Museum register available · Lens crosses the municipal boundary");
+    // A reason that reaches the reader as a raw dictionary key is a silent
+    // failure: shellT falls back to the key and throws nothing. Verified by
+    // serving the previous js/shell-copy.js against this build, which printed
+    // "coverage.municipalBoundaryCrossed" with no page error; the ?v= tags of
+    // js/app.js and js/shell-copy.js are bumped together so that pairing cannot
+    // reach a reader from a fresh index.html.
+    assert.doesNotMatch(await text(page, "#tourismFoot"), /^coverage\./, "no unresolved dictionary key is shown");
+    assert.equal(await text(page, "#tourismValue"), "No data", "the abstention itself is unchanged");
     const values = await page.evaluate(() => window.__HALO_REGRESSION__.k11Projection().values);
     assert.deepEqual(values.filter((value) => value.id === "tourism").map(({ value, state }) => [value, state]),
-      [[null, "UNAVAILABLE"]], "the export contract is not changed by the wording fix");
-
+      [[null, "UNAVAILABLE"]], "the exported contract is not changed by the wording");
     await page.locator("#languageSelect").selectOption("es");
-    assert.equal(await text(page, "#tourismFoot"), "Registro de museos disponible \u00b7 la Lente excede la cobertura municipal");
+    assert.equal(await text(page, "#tourismFoot"), "Registro de museos disponible · la Lente cruza el límite municipal");
+  } finally { await close(page); }
+});
+
+test("wholly outside municipal coverage: the reason says outside, never that it crosses", async () => {
+  const page = await openPage({ fixture: museumFixture() });
+  try {
+    await place(page, "A", FAR_OUTSIDE, 500);
+    assert.equal(await text(page, "#tourismComponent"), "");
+    assert.equal(await text(page, "#tourismFoot"), "Museum register available · Lens lies outside municipal coverage");
+    assert.doesNotMatch(await text(page, "#tourismFoot"), /crosses/, "a geometry outside the city crosses nothing");
+    await page.locator("#languageSelect").selectOption("es");
+    assert.equal(await text(page, "#tourismFoot"), "Registro de museos disponible · la Lente queda fuera de la cobertura municipal");
+  } finally { await close(page); }
+});
+
+test("municipal coverage unreadable: the reason says it could not be verified, and claims no limit", async () => {
+  const page = await openPage({ fixture: museumFixture(), blockGeography: true });
+  try {
+    // With no canonical geography, nothing may be asserted about where the
+    // geometry lies — including a geometry that would otherwise be covered.
+    await place(page, "A", VILLAVERDE_EDGE, 900);
+    assert.equal(await text(page, "#tourismComponent"), "");
+    assert.equal(await text(page, "#tourismFoot"), "Museum register available · municipal coverage could not be verified");
+    for (const forbidden of [/crosses/, /outside municipal/, /^source unavailable$/]) {
+      assert.doesNotMatch(await text(page, "#tourismFoot"), forbidden);
+    }
+    await page.locator("#languageSelect").selectOption("es");
+    assert.equal(await text(page, "#tourismFoot"), "Registro de museos disponible · no se ha podido verificar la cobertura municipal");
   } finally { await close(page); }
 });
 
@@ -264,10 +318,36 @@ test("when the museum register itself is unavailable the card still says the sou
   fixture.status.info = { ok: false, count: 0 };
   const page = await openPage({ fixture });
   try {
-    await place(page, "A", SOL, 900);
-    assert.equal(await text(page, "#tourismValue"), "No data");
-    assert.equal(await text(page, "#tourismFoot"), "source unavailable");
-    assert.equal(await text(page, "#tourismComponent"), "");
+    for (const [centre, radius] of [[SOL, 900], [VILLAVERDE_EDGE, 2000], [FAR_OUTSIDE, 500]]) {
+      await place(page, "A", centre, radius);
+      assert.equal(await text(page, "#tourismValue"), "No data");
+      assert.equal(await text(page, "#tourismFoot"), "source unavailable",
+        "a real source failure keeps its own reason at every coverage state");
+      assert.equal(await text(page, "#tourismComponent"), "");
+    }
+  } finally { await close(page); }
+});
+
+// Every reason key this module can render must exist in both dictionaries.
+// shellT falls back to the raw key, so a missing one would print
+// "coverage.outsideMunicipal" to the reader instead of a sentence — the exact
+// failure a stale cached script paired with a fresh dictionary would cause.
+test("every coverage reason key resolves in both dictionaries", async () => {
+  const page = await openPage({ fixture: museumFixture() });
+  try {
+    const keys = ["coverage.municipalBoundaryCrossed", "coverage.outsideMunicipal",
+      "coverage.municipalUnverifiable", "coverage.infoMissing", "coverage.partial"];
+    for (const language of ["en", "es"]) {
+      // SHELL_DICTIONARIES is a top-level const of a classic script: a global
+      // binding, not a property of window, so it is read by identifier.
+      const resolved = await page.evaluate(({ keys, language }) => {
+        if (typeof SHELL_DICTIONARIES === "undefined") return keys.map(() => null);
+        return keys.map((key) => SHELL_DICTIONARIES[language]?.[key] ?? null);
+      }, { keys, language });
+      assert.deepEqual(resolved.map((value) => typeof value), keys.map(() => "string"),
+        `every key resolves in ${language}: ${JSON.stringify(resolved)}`);
+      assert.ok(resolved.every((value) => value && !value.startsWith("coverage.")));
+    }
   } finally { await close(page); }
 });
 
