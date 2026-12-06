@@ -7936,8 +7936,8 @@ function mobilityWithheldFoot(extractionState) {
 function mobilityExtractionNote(evidence) {
   if (!evidence) return "";
   return evidence.withheld
-    ? "The combined Mobility count is withheld because Metro and Cercanías stations were queried only inside a central rectangle of Madrid and this Lens reaches outside it, so missing stations would read as zero."
-    : "Metro and Cercanías stations were queried only inside a central rectangle of Madrid. This Lens fits inside it, but completeness of the source within it is not verified.";
+    ? "The combined Mobility count is withheld because Metro and Cercanías stations were queried only inside a rectangle covering the municipality of Madrid and this Lens reaches outside it, so missing stations would read as zero."
+    : "Metro and Cercanías stations were queried only inside a rectangle covering the municipality of Madrid. This Lens fits inside it, but completeness of the source within it is not verified.";
 }
 
 // The reason an uncertified museum zero is not published, taken from the

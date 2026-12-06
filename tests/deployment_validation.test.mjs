@@ -3657,9 +3657,17 @@ test("F-02: the committed registry declares reconciliation as retrieval-only", (
   assert.equal(rail.retrieval_reconciliation.source_completeness, "NOT_VERIFIED");
   assert.equal(rail.extraction_bounds.completeness, "NOT_VERIFIED");
   assert.equal(rail.extraction_bounds.is_coverage_evidence, false);
-  assert.equal(rail.integrity_guardrail.min_count, 60, "the existing collapse guardrails are untouched");
-  assert.equal(rail.required_modes.modes.metro.min_count, 50);
-  assert.equal(rail.required_modes.modes.cercanias.min_count, 3);
+  // Recalibrated with extraction contract 2.0.0 (#290): the floors are measured
+  // against the municipal rectangle's observed counts, so a truncated municipal
+  // response is still caught. Keeping the contract-1.0.0 floors would have made
+  // them unreachable noise against a layer twice the size.
+  assert.equal(rail.integrity_guardrail.min_count, 135, "the collapse guardrail is calibrated on the municipal rectangle");
+  assert.equal(rail.integrity_guardrail.baseline_count, 339);
+  assert.equal(rail.required_modes.modes.metro.min_count, 100);
+  assert.equal(rail.required_modes.modes.cercanias.min_count, 15);
+  // The superseded rectangle stays on the record, so the change is auditable.
+  assert.equal(rail.extraction_bounds.superseded.contract_version, "1.0.0");
+  assert.equal(rail.extraction_bounds.contract_version, "2.0.0");
 });
 
 // --- Registered unemployment rate (barrio) -------------------------------------

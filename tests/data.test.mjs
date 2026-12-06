@@ -143,9 +143,9 @@ test("parseCrtmStations: preserves mode, station name, lines and WGS84 point geo
   assert.equal(points[0].lon, -3.7035);
 });
 
-test("CRTM query is bounded to central Madrid and requests WGS84 GeoJSON", () => {
+test("CRTM query is bounded to the municipal rectangle and requests WGS84 GeoJSON", () => {
   const url = crtmStationQuery("https://example.test/query");
-  assert.match(url, /geometry=-3\.745%2C40\.385%2C-3\.645%2C40\.455/);
+  assert.match(url, /geometry=-3\.889%2C40\.312%2C-3\.518%2C40\.644/);
   assert.match(url, /inSR=4326/);
   assert.match(url, /outSR=4326/);
   assert.match(url, /f=geojson/);

@@ -27,12 +27,18 @@ const eligibility = (lat, lon, radiusM, bounds = B) => extraction.eligibility({ 
 const SOL = { lat: 40.4169, lon: -3.7035 };
 const RETIRO = { lat: 40.4149, lon: -3.69 };
 const BARAJAS = { lat: 40.4743, lon: -3.5805 };
+// Alcala de Henares: a real CRTM-served town well east of the municipal
+// rectangle. Contract 2.0.0 covers the whole municipality, so the OUTSIDE path
+// has to be exercised beyond it — Barajas is now inside the query, which is the
+// point of the contract change (#290).
+const ALCALA = { lat: 40.4820, lon: -3.3650 };
 
 // ---------------------------------------------------------------- the contract
 
 test("the extraction rectangle is the documented CRTM query envelope, defined once", () => {
-  assert.deepEqual({ ...B }, { west: -3.745, south: 40.385, east: -3.645, north: 40.455 });
-  assert.equal(extraction.envelopeParam(), "-3.745,40.385,-3.645,40.455");
+  assert.deepEqual({ ...B }, { west: -3.889, south: 40.312, east: -3.518, north: 40.644 });
+  assert.equal(extraction.envelopeParam(), "-3.889,40.312,-3.518,40.644");
+  assert.equal(extraction.CONTRACT_VERSION, "2.0.0");
   assert.equal(extraction.RAIL_EXTRACTION_RECORD.is_coverage_evidence, false);
   assert.equal(extraction.RAIL_EXTRACTION_RECORD.completeness, "NOT_VERIFIED");
   assert.ok(Object.isFrozen(B));
@@ -46,7 +52,7 @@ test("build-time query, browser fallback query, registry and artefact record can
   assert.match(builder, /extraction\.envelopeParam\(extraction\.RAIL_EXTRACTION_BOUNDS\)/);
   assert.match(builder, /extraction: extraction\.RAIL_EXTRACTION_RECORD/);
   const data = read("../js/data.js");
-  assert.doesNotMatch(data, /-3\.745,40\.385/);
+  assert.doesNotMatch(data, /-3\.889,40\.312/);
 
   const registry = JSON.parse(read("../data/source_registry.json"));
   const rail = registry.sources.find((source) => source.id === "rail");
@@ -59,8 +65,22 @@ test("build-time query, browser fallback query, registry and artefact record can
   assert.equal(rail.extraction_bounds.completeness, "NOT_VERIFIED");
   assert.equal(rail.extraction_bounds.boundary_tolerance_m, extraction.BOUNDARY_TOLERANCE_M);
   // The integrity envelope stays a different, looser thing and is not reused.
-  assert.equal(rail.expected_spatial_scope, "central_madrid_area");
-  assert.notDeepEqual(registry.spatial_scopes.central_madrid_area, { ...B });
+  assert.equal(rail.expected_spatial_scope, "madrid_city_area");
+  assert.notDeepEqual(registry.spatial_scopes.madrid_city_area, { ...B });
+  // Contract 2.0.0 must really contain the municipality, or absences inside the
+  // city would be an artefact of the rectangle again (#290).
+  const admin = JSON.parse(read("../data/geography/madrid_admin.geojson"));
+  const municipality = admin.features.find((f) => f.properties.geography_level === "municipality");
+  const parts = municipality.geometry.type === "MultiPolygon" ? municipality.geometry.coordinates : [municipality.geometry.coordinates];
+  for (const part of parts) {
+    for (const ring of part) {
+      for (const [lon, lat] of ring) {
+        assert.ok(lon >= B.west && lon <= B.east && lat >= B.south && lat <= B.north, `municipal vertex ${lat},${lon} outside the rectangle`);
+      }
+    }
+  }
+  // The builder refuses to query a rectangle that stopped containing the city.
+  assert.match(builder, /does not contain the municipality/);
 });
 
 test("a recorded rectangle is accepted only when it is exactly this contract", () => {
@@ -143,11 +163,27 @@ test("describeArtifactExtraction separates actual artefact metadata from the exp
 
 // ------------------------------------------------------------------ geometry
 
-test("representative Lenses: Sol 900 m, Sol 5 km, Retiro 5 km, Barajas 500 m / 900 m / 2 km", () => {
+test("representative Lenses: Sol, Retiro and the six #290 validation areas are inside the municipal rectangle", () => {
   assert.equal(eligibility(SOL.lat, SOL.lon, 900).state, S.WITHIN);
-  assert.equal(eligibility(SOL.lat, SOL.lon, 5000).state, S.PARTIAL);
-  assert.equal(eligibility(RETIRO.lat, RETIRO.lon, 5000).state, S.PARTIAL);
-  for (const radius of [500, 900, 2000]) assert.equal(eligibility(BARAJAS.lat, BARAJAS.lon, radius).state, S.OUTSIDE, `Barajas ${radius} m`);
+  assert.equal(eligibility(SOL.lat, SOL.lon, 5000).state, S.WITHIN);
+  assert.equal(eligibility(RETIRO.lat, RETIRO.lon, 5000).state, S.WITHIN);
+  // Contract 1.0.0 withheld the combined Mobility count at every one of these
+  // except Sol and Gran Via, because its central rectangle never queried them.
+  const VALIDATION_AREAS = [
+    ["Sol", 40.41694, -3.70353],
+    ["Gran Via", 40.42028, -3.70278],
+    ["Chamartin", 40.46072, -3.67619],
+    ["Ciudad Lineal", 40.44862, -3.64740],
+    ["Villaverde", 40.34242, -3.69122],
+    ["Barajas", 40.47948, -3.57644],
+  ];
+  for (const [name, lat, lon] of VALIDATION_AREAS) {
+    for (const radius of [500, 900, 2000]) {
+      assert.equal(eligibility(lat, lon, radius).state, S.WITHIN, `${name} ${radius} m`);
+    }
+  }
+  // Beyond the municipality the rectangle still withholds, exactly as before.
+  for (const radius of [500, 900, 2000]) assert.equal(eligibility(ALCALA.lat, ALCALA.lon, radius).state, S.OUTSIDE, `Alcala ${radius} m`);
 });
 
 test("the Lens default circle (Retiro, 900 m) is eligible", () => {
@@ -223,8 +259,8 @@ test("containment is exact: no circle called WITHIN leaves the rectangle, none c
   const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
   const seen = new Set();
   for (let index = 0; index < 4000; index += 1) {
-    const lat = 40.34 + random() * 0.18;
-    const lon = -3.8 + random() * 0.2;
+    const lat = 40.26 + random() * 0.44;
+    const lon = -3.95 + random() * 0.50;
     const radius = 100 + random() * 5000;
     const { state } = eligibility(lat, lon, radius);
     seen.add(state);
@@ -262,6 +298,7 @@ const POINTS = [
   { type: "rail", mode: "metro", lat: 40.4168, lon: -3.7038 },
   { type: "museum", lat: 40.4165, lon: -3.7032 },
   { type: "bike", lat: 40.4743, lon: -3.5805 },
+  { type: "bike", lat: 40.4820, lon: -3.3650 },
 ];
 
 test("applyMobilitySafety keeps the total inside the rectangle and removes every way to rebuild it outside", () => {
@@ -275,9 +312,9 @@ test("applyMobilitySafety keeps the total inside the rectangle and removes every
   assert.equal(within.mobilityEvidence.withheld, false);
   assert.equal(within.mobilityEvidence.extractionState, S.WITHIN);
 
-  const rawOutside = poiStatsInLens(POINTS, BARAJAS, 900);
+  const rawOutside = poiStatsInLens(POINTS, ALCALA, 900);
   assert.equal(rawOutside.mobility, 1, "the truncated count would have been a plausible-looking number");
-  const outside = extraction.applyMobilitySafety(rawOutside, eligibility(BARAJAS.lat, BARAJAS.lon, 900));
+  const outside = extraction.applyMobilitySafety(rawOutside, eligibility(ALCALA.lat, ALCALA.lon, 900));
   for (const key of ["mobility", "bike", "rail", "total"]) assert.equal(outside[key], null, key);
   assert.equal(outside.mobilityEvidence.withheld, true);
   assert.equal(outside.mobilityEvidence.reason, "EXTRACTION_BOUNDS");
@@ -292,7 +329,10 @@ test("applyMobilitySafety keeps the total inside the rectangle and removes every
   assert.equal(outside.info, rawOutside.info);
   assert.equal(outside.tourism, rawOutside.tourism);
 
-  const partial = extraction.applyMobilitySafety(poiStatsInLens(POINTS, SOL, 5000), eligibility(SOL.lat, SOL.lon, 5000));
+  // A circle straddling the municipal rectangle's eastern edge is still PARTIAL
+  // and still loses its combined total: the rectangle moved, the guard did not.
+  const EDGE = { lat: 40.4743, lon: -3.5300 };
+  const partial = extraction.applyMobilitySafety(poiStatsInLens(POINTS, EDGE, 5000), eligibility(EDGE.lat, EDGE.lon, 5000));
   assert.equal(partial.mobility, null);
   assert.equal(partial.mobilityEvidence.extractionState, S.PARTIAL);
   const unknown = extraction.applyMobilitySafety(raw, extraction.railEligibility(SOL, 900, null));
@@ -306,7 +346,13 @@ test("a genuine observed zero inside the queried area stays a zero, and a trunca
   assert.equal(within.mobility, 0);
   assert.equal(within.mobilityEvidence.withheld, false);
 
-  const outside = extraction.applyMobilitySafety(poiStatsInLens([], BARAJAS, 900), eligibility(BARAJAS.lat, BARAJAS.lon, 900));
+  // Barajas is now INSIDE the queried rectangle, so an empty circle there is a
+  // real observed zero instead of a withheld unknown (#290).
+  const barajas = extraction.applyMobilitySafety(poiStatsInLens([], BARAJAS, 900), eligibility(BARAJAS.lat, BARAJAS.lon, 900));
+  assert.equal(barajas.mobility, 0);
+  assert.equal(barajas.mobilityEvidence.withheld, false);
+
+  const outside = extraction.applyMobilitySafety(poiStatsInLens([], ALCALA, 900), eligibility(ALCALA.lat, ALCALA.lon, 900));
   assert.equal(outside.mobility, null);
   assert.notEqual(outside.mobility, 0);
 });
@@ -549,8 +595,8 @@ test("every new user-facing English phrase has a Spanish rendering", () => {
     "Lens A mobility withheld: the Lens extends beyond the geographic extraction area of Metro and Cercanías",
     "Lens B mobility withheld: the Lens extends beyond the geographic extraction area of Metro and Cercanías",
     "a Metro and Cercanías value is limited to the queried area and its completeness is not verified",
-    "The combined Mobility count is withheld because Metro and Cercanías stations were queried only inside a central rectangle of Madrid and this Lens reaches outside it, so missing stations would read as zero.",
-    "Metro and Cercanías stations were queried only inside a central rectangle of Madrid. This Lens fits inside it, but completeness of the source within it is not verified.",
+    "The combined Mobility count is withheld because Metro and Cercanías stations were queried only inside a rectangle covering the municipality of Madrid and this Lens reaches outside it, so missing stations would read as zero.",
+    "Metro and Cercanías stations were queried only inside a rectangle covering the municipality of Madrid. This Lens fits inside it, but completeness of the source within it is not verified.",
   ];
   for (const phrase of phrases) {
     const es = localizeCopyEs(phrase);

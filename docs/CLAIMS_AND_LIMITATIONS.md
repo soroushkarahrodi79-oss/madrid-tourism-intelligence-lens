@@ -180,13 +180,30 @@ frequency, capacity, accessibility, travel time, or connectivity quality.
 Metro and Cercanías station records may represent different modes at the same
 interchange and are not deduplicated into a single multimodal hub.
 
-Metro and Cercanías stations were requested only inside a central rectangle of
-Madrid (40.385–40.455 N, −3.745…−3.645 E, about 11 % of the municipality). A Lens
-circle that is not wholly inside that rectangle therefore has its combined
-Mobility count **withheld** — shown as "Withheld", never as a number or a zero —
-because missing stations would otherwise read as absence. Inside the rectangle the
-count is shown, but the completeness of the source within it is **not verified**:
-the rectangle is an extraction boundary, not evidence of complete coverage.
+Metro and Cercanías stations were requested only inside the rectangle recorded by
+extraction contract `2.0.0` (−3.889…−3.518 E, 40.312–40.644 N), the outward-rounded
+bounding box of the official municipal polygon of Madrid. A Lens circle that is not
+wholly inside that rectangle therefore has its combined Mobility count
+**withheld** — shown as "Withheld", never as a number or a zero — because missing
+stations would otherwise read as absence. Inside the rectangle the count is shown,
+but the completeness of the source within it is **not verified**: the rectangle is
+an extraction boundary, not evidence of complete coverage.
+
+Contract `1.0.0` queried a central study window (40.385–40.455 N, −3.745…−3.645 E,
+about 11 % of the municipality) and returned 138 Metro and 10 Cercanías stations.
+Districts such as Villaverde, Barajas, Chamartín and most of Ciudad Lineal fell
+outside it, so a Lens there could only ever withhold its Mobility count: those
+absences were produced by the rectangle, not observed in the source. Contract
+`2.0.0` (#290) queries the whole municipality and returns 339 stations, of which
+242 Metro and 39 Cercanías fall inside the official municipal polygon. That
+municipal subset is recorded as descriptive evidence
+(`runtime_poi.json` → `status.rail.composition`) and is **never** used to filter
+the published layer: a layer narrower than its own query rectangle would let a Lens
+just outside the municipal boundary read a fabricated zero.
+
+The station layer is a dated official inventory of station locations. It is not
+evidence that a station is in service on any given day, and no live schedule,
+frequency or routing claim is made or implied.
 
 Accommodation type filters are descriptive source classifications. They do
 not imply quality, price, legal status, availability, occupancy, or suitability.

@@ -94,7 +94,7 @@ test("count, ID and enumeration queries carry exactly the extraction predicate o
 test("the builder's own query function and the shared browser one send the same predicate", () => {
   const builder = fs.readFileSync(new URL("../scripts/build_runtime_poi.mjs", import.meta.url), "utf8");
   const source = builder.match(/function crtmStationQuery\(url\) \{[\s\S]*?\n\}/)[0];
-  const builderQuery = new Function("CENTRAL_MADRID_ENVELOPE", `${source}; return crtmStationQuery;`)(extraction.envelopeParam(extraction.RAIL_EXTRACTION_BOUNDS));
+  const builderQuery = new Function("MUNICIPAL_ENVELOPE", `${source}; return crtmStationQuery;`)(extraction.envelopeParam(extraction.RAIL_EXTRACTION_BOUNDS));
   const sorted = (u) => [...new URL(u).searchParams.entries()].sort(([a], [b]) => a.localeCompare(b));
   assert.deepEqual(sorted(builderQuery(BASE_URL)), sorted(crtmStationQuery(BASE_URL)));
   // The builder hands THAT function's URL to the reconciler and publishes what it returns.

@@ -210,23 +210,32 @@
       "role": "operational",
       "blocks_deployment": true,
       "evidence_type": "OBSERVED",
-      "expected_spatial_scope": "central_madrid_area",
+      "expected_spatial_scope": "madrid_city_area",
       "source_period_exposed_by_source": false,
       "source_period_semantics": "Station layers as served by the CRTM feature services at the moment of retrieval.",
       "extraction_bounds": {
-        "contract_version": "1.0.0",
+        "contract_version": "2.0.0",
         "kind": "QUERY_ENVELOPE",
         "crs": "EPSG:4326",
-        "west": -3.745,
-        "south": 40.385,
-        "east": -3.645,
-        "north": 40.455,
+        "west": -3.889,
+        "south": 40.312,
+        "east": -3.518,
+        "north": 40.644,
         "boundary_tolerance_m": 100,
-        "origin": "CENTRAL_MADRID_ENVELOPE: the esriGeometryEnvelope parameter sent to the CRTM M4_Red and M5_Red feature services by scripts/build_runtime_poi.mjs and by the browser fallback in js/data.js. Defined once in js/extraction-bounds.js; status.rail.extraction in runtime_poi.json records the rectangle each build used.",
+        "origin": "MUNICIPAL_ENVELOPE: the esriGeometryEnvelope parameter sent to the CRTM M4_Red and M5_Red feature services by scripts/build_runtime_poi.mjs and by the browser fallback in js/data.js. It is the outward-rounded bounding box of the official municipal polygon of Madrid (INE 28079, data/geography/madrid_admin.geojson). Defined once in js/extraction-bounds.js; status.rail.extraction in runtime_poi.json records the rectangle each build used, and the builder refuses to run if the rectangle no longer contains the municipal geometry.",
         "is_coverage_evidence": false,
         "completeness": "NOT_VERIFIED",
         "use": "A Lens circle not wholly inside this rectangle has its combined Mobility count withheld, because stations outside it were never requested. A circle inside it establishes only that the query covered it, never that the source returned every station.",
-        "note": "An extraction query boundary. It is NOT the expected_spatial_scope integrity envelope (central_madrid_area), which only sanity-checks coordinates, and it is never evidence of complete source coverage."
+        "note": "An extraction query boundary. It is NOT the expected_spatial_scope integrity envelope (madrid_city_area), which only sanity-checks coordinates, and it is never evidence of complete source coverage.",
+        "superseded": {
+          "contract_version": "1.0.0",
+          "west": -3.745,
+          "south": 40.385,
+          "east": -3.645,
+          "north": 40.455,
+          "issue": "https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/290",
+          "reason": "Contract 1.0.0 was a central study window covering about 11% of the municipality. It returned 138 Metro and 10 Cercanias stations and left Villaverde, Barajas, Chamartin and most of Ciudad Lineal outside the query, so a Lens in those districts could only withhold its combined Mobility count. The rectangle, not the source, produced those absences. Contract 2.0.0 queries the whole municipality; the published set is still everything the rectangle returned, and completeness within it remains unverified."
+        }
       },
       "retrieval_reconciliation": {
         "contract_version": "1.0.0",
@@ -249,24 +258,31 @@
         "note": "This layer merges two independent feature services (M4 Metro, M5 Cercanias). A combined count can stay healthy while one mode silently disappears, so each mode is checked separately.",
         "modes": {
           "metro": {
-            "min_count": 50,
-            "baseline_count": 138,
-            "rationale": "~36% of the observed Metro count inside the query envelope."
+            "min_count": 100,
+            "baseline_count": 281,
+            "calibrated_on": "2026-12-06",
+            "rationale": "~36% of the observed Metro count inside the municipal query envelope (contract 2.0.0). Of those 281, 242 fall inside the official municipal polygon, which reproduces the audited CRTM municipal candidate from a different extraction rectangle."
           },
           "cercanias": {
-            "min_count": 3,
-            "baseline_count": 10,
-            "rationale": "Only a handful of Cercanias stations fall inside the central envelope, so an absolute floor is used. Zero Cercanias records means the M5 service failed."
+            "min_count": 15,
+            "baseline_count": 58,
+            "calibrated_on": "2026-12-06",
+            "rationale": "~26% of the observed Cercanias count inside the municipal query envelope (contract 2.0.0). Of those 58, 39 fall inside the official municipal polygon, which reproduces the audited candidate. Zero Cercanias records means the M5 service failed."
           }
         }
       },
       "integrity_guardrail": {
-        "min_count": 60,
-        "baseline_count": 148,
-        "calibrated_on": "2026-09-29",
-        "rationale": "~40% of the observed combined count, in addition to the per-mode floors above."
+        "min_count": 135,
+        "baseline_count": 339,
+        "calibrated_on": "2026-12-06",
+        "rationale": "~40% of the observed combined count inside the municipal query envelope (contract 2.0.0), in addition to the per-mode floors above. Recalibrated with the rectangle: the previous 60/148 were measured against the central study window and would no longer detect a truncated municipal response."
       },
-      "interpretation_ceiling": "Infrastructure presence. Not service frequency, capacity, step-free access or connectivity. Metro and Cercanias records at the same interchange are not deduplicated, and a station with several access points may appear more than once. Stations were requested only inside the extraction rectangle recorded under extraction_bounds: a Lens circle that is not wholly inside it carries no combined Mobility count, and inside it completeness of the source is not verified."
+      "composition_evidence": {
+        "recorded_at": "status.rail.composition in runtime_poi.json",
+        "is_a_filter": false,
+        "note": "Per-mode counts, duplicate-id checks and how many returned stations fall inside the official municipal polygon. Descriptive evidence about the layer; the published set is never narrowed to the municipality, because a layer smaller than its own query rectangle would let a Lens just outside the municipal boundary read a fabricated zero instead of an unqueried area."
+      },
+      "interpretation_ceiling": "Infrastructure presence. Not service frequency, capacity, step-free access or connectivity. This is a dated official station inventory, not evidence that a station is in service on any given day. Metro and Cercanias records at the same interchange are not deduplicated, and a station with several access points may appear more than once. Stations were requested only inside the extraction rectangle recorded under extraction_bounds: a Lens circle that is not wholly inside it carries no combined Mobility count, and inside it completeness of the source is not verified."
     },
     {
       "id": "stay",
