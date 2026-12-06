@@ -10,8 +10,9 @@ authors:
     given-names: Soroush
     orcid: https://orcid.org/0009-0003-8495-4601
 version: 1.0.0
-# Record the effective publication date and the software DOI in release and
-# deposit metadata. The tag and archive manifest identify the frozen commit.
+date-released: 2026-12-05
+doi: 10.5281/zenodo.24905327
+
 abstract: >-
   Madrid Urban Evidence Lens is a bilingual, browser-based geographic information
   system for examining documented urban development, tourism and mobility
