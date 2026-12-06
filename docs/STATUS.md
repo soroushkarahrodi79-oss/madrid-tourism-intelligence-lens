@@ -42,8 +42,8 @@ público, con fecha efectiva `2026-12-05`, versión `1.0.0`, licencia MIT y el
 
 El depósito, la resolución de ambos DOI, los metadatos públicos y la identidad del
 archivo se registraron en [#284](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/284).
-La reconciliación documental de `main` se tramita en una PR separada; la release
-congelada y el despliegue de Pages no se alteran por este registro bibliográfico.
+La reconciliación documental quedó integrada en [PR #289](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/pull/289); la release
+congelada y el despliegue de Pages no se alteraron por este registro bibliográfico.
 
 **Spatial Comparison V2 · RELEASED / PRODUCTION_VERIFIED.** La [prueba de aceptación](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47161731412) aprobó 14 comprobaciones y el [despliegue de verificación](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47161731345) publicó `e164c8e`. El commit posterior `7ec2c52` (#276) volvió a desplegar correctamente: [Test](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47168505631) y [Deploy](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47168505747); se verificó la identidad pública de ese despliegue. Su manifiesto registra cero errores y un aviso por alojamientos no disponibles. Chromium automatizado comprobó polígono–polígono y los dos órdenes mixtos en el sitio público, con la tabla visible en Compare, el foco de POI operativo y los alcances A/B correctos. La pareja de prueba poligonal mostró 33 y 54 registros, con B−A de −3,22 registros/km². [Contrato y evidencia](SPATIAL_COMPARISON_V2.md) · [Backlog](GATE_K_URBAN_DECISION_WORKSPACE.md#backlog-de-spatial-comparison-v2).
 
