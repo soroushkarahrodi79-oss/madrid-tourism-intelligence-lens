@@ -230,6 +230,28 @@ The zeros at Villaverde and Barajas are **real zeros**, not withheld values and
 not unavailability: the layer is present and no registered establishment falls
 inside those circles.
 
+The same six areas were read again with a **custom polygon** as the active
+geometry — a 1 km square (4 vertices, 0.998 km2) drawn through the application's
+own polygon tool, not a circle — because a polygon reading takes a different
+path through the code: exact point-in-polygon membership instead of a radius
+test. Every reading reproduces an independent point-in-polygon recount over the
+published artefact exactly:
+
+| Area | Lens card | Independent recount |
+|---|---|---|
+| Sol | 346 | 346 |
+| Gran Via | 295 | 295 |
+| Chamartin | 6 | 6 |
+| Ciudad Lineal | 2 | 2 |
+| Villaverde | 2 | 2 |
+| Barajas | 17 | 17 |
+
+Under a polygon the panel keeps saying which sections are **published per
+official area and not clipped to the polygon** (the administrative-area
+register, planning ambitos, the granted-licence register, hospitality context
+and radius sensitivity). The accommodation count is clipped, because it is a
+point membership and not a published areal figure.
+
 ---
 
 ## Still open
