@@ -1,0 +1,249 @@
+# Core map layers restoration — #290
+
+**What this is:** the source-by-source verdict behind the restoration of the
+Lens's basic cartographic layers, and the evidence contract of the accommodation
+layer that replaced the dead Madrid Destino catalogue.
+
+- **Diagnosis run:** 6 December 2026, against the live public sources, from this
+  repository.
+- **Base:** `main` @ `b2b2e02`, after v1.0.0 (frozen) and PRs #287/#288.
+- **Scope:** the `stay`, `info` and `rail` layers. No indicator, no ratio, no
+  ranking and no score is created anywhere in this work.
+
+Nothing here reopens v1.0.0, its tag, its ZIP or its DOI, and nothing here
+touches HATI, Urban What-If, restricted exports or scheduled jobs.
+
+---
+
+## How a layer was judged
+
+A status code is not evidence that a source works. Every verdict below was
+reached by reading the bytes the publisher actually served, and by separating
+four failures that look identical from the application:
+
+| Failure class | What it means | How it was told apart |
+|---|---|---|
+| **Source** | The publisher no longer serves the data | Final URL after redirects, content type, byte length, and a count of the records in the body |
+| **Transformation** | The data arrives but the builder narrows or mangles it | Rebuild locally and compare the builder's own output against the source's record count |
+| **Publication** | The artefact is built but the layer never reaches it | Read `data/runtime_poi.json` and `status.<layer>` directly |
+| **Rendering** | The layer reaches the browser but nothing is drawn | Count the map's own layer objects, not DOM marker icons: dense layers are canvas circle markers and never produce `.leaflet-marker-icon` |
+
+That last line matters for anyone repeating this work: at zoom 16 and above the
+accommodation and BiciMAD layers draw 1,027 and 683 canvas markers while
+`document.querySelectorAll(".leaflet-marker-icon").length` reads 1. Counting
+DOM icons would have reported a working layer as empty.
+
+---
+
+## Verdicts
+
+### 1. Accommodation — `datos.madrid.es` 300032 · **NO-GO, source failure**
+
+The catalogue entry is alive and still advertises the feed as **DAILY**, with
+`metadata_modified` of 27 November 2026. The data is gone.
+
+All **seven** language resources behave identically (6 December 2026):
+
+| Resource | HTTP | Redirects | Final URL | Content type | Bytes | `<latitude>` nodes |
+|---|---|---|---|---|---|---|
+| `alojamientos_v1_es.xml` | 200 | 1 | `https://www.madridcitytourism.com/` | `text/html` | 932,599 | 0 |
+| `_en`, `_fr`, `_de`, `_pt`, `_ru` | 200 | 1 | same | `text/html` | 932,599 | 0 |
+| `_it` | 200 | 1 | same | `text/html` | 932,529 | 0 |
+
+The CKAN proxy route (`/egob/catalogo/300032-0-turismo-alojamientos.xml`) answers
+**404**. A checker that trusts the status code reports this feed as available.
+
+**There is no migrated equivalent to repoint to**, so the layer was rebuilt from
+other official sources rather than left unavailable. See *The accommodation
+layer* below.
+
+### 2. Tourist information — `datos.madrid.es` 201105 + 206577 · **GO, declared union**
+
+201105 (*Puntos de información turística*) has collapsed to **1 record**, below
+its guardrail floor of 4, which is why the layer was abstaining. 206577
+(*Oficinas de turismo*) is alive with **16** coordinate-bearing records under
+CC BY, and contains 201105's single record under the same catalogue id 178759,
+so deduplication on the record id is exact and loses nothing.
+
+The layer is now the **declared, deduplicated union** of the two catalogues.
+Each record carries the catalogue it came from and the operator that catalogue
+names, because some offices are run by other administrations: the layer is not
+municipal-only and never says it is. One catalogue failing still fails the
+layer, as before. Delivered in **PR #293**.
+
+### 3. Metro and Cercanías — CRTM · **GO, transformation failure, not source**
+
+The source was never the problem. The extraction rectangle the builder sent to
+the CRTM feature services covered roughly **11%** of the municipality, so the
+deployed layer held 138 Metro + 10 Cercanías = **148** stations.
+
+Querying the municipal bounding box and clipping to the official municipal
+polygon (`data/geography/madrid_admin.geojson`, INE 28079) returns **242 Metro +
+39 Cercanías = 281** inside the municipality, which reproduces exactly the
+candidate counts an earlier audit reached from a different geometry — two
+independent routes to the same numbers.
+
+The published layer holds **339** stations: everything the municipal rectangle
+returns, *not* clipped to the polygon. Clipping the published layer was
+considered and rejected: a layer narrower than its own query rectangle would let
+a Lens placed just outside the municipal boundary read a fabricated zero. The
+municipal subset is recorded as descriptive evidence only. Delivered in
+**PR #292**, which raises the extraction contract to 2.0.0 and records the
+superseded 1.0.0 rectangle with its reason.
+
+An extraction rectangle remains a **query boundary, never coverage evidence**:
+`is_coverage_evidence: false`, `completeness: "NOT_VERIFIED"`.
+
+### 4. BiciMAD GeoJSON — `datos.madrid.es` 208327 · **NO-GO, already optimal**
+
+Every ZIP, KML, CSV and GeoJSON resource catalogued under 208327 answers **404**.
+EMT publishes only the CSV the application already reads, which yields **683**
+valid stations from 685 rows (one invalid coordinate, one blank row), with the
+exclusions recorded in the artefact. There is nothing to gain here and the layer
+was left alone.
+
+---
+
+## The accommodation layer
+
+### Why the regional register, and what was kept out of it
+
+The Comunidad de Madrid tourism register (`datos.comunidad.madrid`, CC BY,
+`metadata_modified` 30 November 2026) holds **5,881** rows whose `localidad` is
+exactly `Madrid`. It is authoritative about *which* establishments are
+registered and publishes an address but **no coordinate**.
+
+Two universes were excluded **before** matching, not filtered afterwards:
+
+| Universe | Rows | Why it is out |
+|---|---|---|
+| `VIVIENDAS DE USO TU` (VUT) | 4,307 | A different universe and a different unit. The municipality publishes its own licensed-VUT layer with official point geometry (dataset 300694). Summing granted municipal licences with regional register entries would be a total across incompatible universes. |
+| `CASA HUESPEDES` | 387 | Rooms let inside a private dwelling. Publishing those addresses as map points would publish private homes. |
+
+That leaves **1,187** non-residential establishments: hotels, hostales,
+pensiones, apartamentos turísticos, hosterías, hoteles-apartamento and one
+campsite.
+
+### How a coordinate was obtained, and when it was refused
+
+Every coordinate in the layer is an **official municipal address point** from
+the Official Madrid Callejero (`datos.madrid.es` 213605, CC BY). The committed
+crosswalk pins the exact callejero file by sha256
+(`dc063f60…`, 34,644,651 bytes, 214,303 rows — the same edition the committed
+NDP crosswalk uses).
+
+Matching runs in declared tiers, each counted in the artefact's own metadata:
+
+| Tier | Rule | Admitted |
+|---|---|---|
+| `portal/name_as_published` | Closed street-type table; key `(VIA_CLASE, VIA_PAR + VIA_NOMBRE, NUMERO)`; `TIPO_NDP = PORTAL`; unique; postcode equal | 939 |
+| `portal/name_without_particle` | The same, with the particle dropped from the street name, accepted only when unique municipality-wide | 41 |
+| `portal/…/clustered` | Several official points, agreeing on the postcode and within 30 m of each other; the first is taken and the spread recorded | 26 |
+| `facade/name_as_published` | `TIPO_NDP = FRENTE FACHADA`, used only when no portal carries the address | 21 |
+| | **Total** | **1,027 of 1,187 (86.5%)** |
+
+The particle tier exists because the two publishers genuinely disagree: the
+register writes *de la Chinchilla* where the municipality writes *DE
+CHINCHILLA*, and *de Carretas* where the municipality writes *DE LAS CARRETAS*.
+The name proper is the same name.
+
+**160 establishments were refused**, each with its exact residual state:
+
+| State | Count | What it means |
+|---|---|---|
+| `NO_OFFICIAL_ADDRESS_POINT` | 62 | The municipality has no such address. *Calle Puenteareas 4* is not a street the callejero knows. |
+| `NO_PLAIN_STREET_NUMBER` | 32 | `S/N`, `8-10`, `3,500`, *Calle 25 (Mercamadrid)*: not interpolated |
+| `POSTCODE_DISAGREES` | 32 | The official point's postcode is not the register's |
+| `REGISTER_STATES_NO_POSTCODE` | 22 | The key may be unique, but nothing corroborates it |
+| `OFFICIAL_POINTS_MORE_THAN_30_M_APART` | 12 | Different places, not one doorway: never averaged |
+
+There is **no fuzzy or phonetic matching, no street or barrio centroid, no
+number interpolation and no third-party geocoder** anywhere in the chain. A
+refused record is published in the crosswalk with its state and no geometry, and
+never reaches the map.
+
+### What the layer is, and what it is not
+
+- One record = **one registered establishment**. Not beds, rooms, places or
+  capacity: a 300-room hotel and a 4-room pension each count as one.
+- Not occupancy, price, demand or revenue.
+- Not evidence that an establishment is **open on any given day**: the register
+  publishes no operating status. This is a dated register inventory.
+- Not the **accommodation stock of Madrid**: two universes are excluded by
+  design and 160 of the remaining 1,187 are absent. A count inside a Lens is
+  *registered establishments placed on an official address point*, with 86.5% of
+  the candidate register visible.
+- Not a municipal register: the authority is the **Comunidad de Madrid**. The
+  municipality's authority here is over the **address**, not the establishment.
+- **265 of the 1,027 establishments share a coordinate with another**, across
+  103 shared address points and 865 distinct ones, because several
+  establishments really do share a doorway: *Gran Vía 44* holds nine registered
+  hostales and pensiones on different floors of one building. Two markers at one
+  point are two establishments, not a duplicate record.
+- It must **never be summed** with the licensed-VUT layer, nor with the dead
+  Madrid Destino catalogue, whose universe was different again.
+
+### How it is built and published
+
+```
+Comunidad de Madrid register  ─┐
+                               ├─ scripts/build_accommodation_establishments.py
+Official Madrid Callejero     ─┘        (network; run by a person, reviewed in a PR)
+                                   │
+                                   ▼
+          data/accommodation/madrid_registered_establishments.json  (committed, fingerprinted)
+          data/accommodation/madrid_registered_establishments.meta.json
+                                   │
+                                   ▼
+          scripts/fill_stays_from_official_register.py   (deploy time, OFFLINE)
+                                   │
+                                   ▼
+                        data/runtime_poi.json  ·  status.stay.composition
+```
+
+The deploy step makes **no network request** for this layer. It neither
+downloads 34 MB of callejero on every build nor depends on either portal being
+up, and the published data can only change through a reviewable diff. The
+browser's own fallback reads the same committed file, so it can never show a
+different accommodation universe from the artefact — and never an
+OpenStreetMap-derived one, which the previous Overpass fallback could.
+
+The artefact states its own coverage limit in `status.stay.composition`:
+candidates, published, unresolved, match rate, the tier breakdown and the
+residual states. A reader does not have to infer it.
+
+### Verified on the map
+
+Counts read from the application's own Lens card, each one reproduced by an
+independent geometric recount over the published artefact:
+
+| Area | 500 m | 900 m | 2,000 m |
+|---|---|---|---|
+| Sol | 295 | 518 | 695 |
+| Gran Vía | 248 | 515 | 698 |
+| Chamartín | 1 | 6 | 48 |
+| Ciudad Lineal | 1 | 6 | 22 |
+| Villaverde | 0 | 0 | 8 |
+| Barajas | 0 | 10 | 19 |
+
+The zeros at Villaverde and Barajas are **real zeros**, not withheld values and
+not unavailability: the layer is present and no registered establishment falls
+inside those circles.
+
+---
+
+## Still open
+
+**The licensed-VUT layer (`datos.madrid.es` 300694) is ready and not yet
+published.** The municipality publishes it as a point shapefile in ETRS89 / UTM
+zone 30N (`VIVIENDAS_USO_TURISTICO.zip`, 72,962 bytes, 4 November 2026, CC BY
+4.0). Verified on 6 December 2026: **1,031 points, every one carrying geometry,
+every one inside the official municipal polygon, 1,031 unique `EXPEDIENTE`
+values, every record `DECRETO_LU = "Conceder"`, every record with an address,
+across all 21 districts** (with four spelling variants of district names, an
+observation and not a defect). It needs no geocoding at all.
+
+It will be published as its **own layer with its own toggle**, never merged into
+the `stay` metric: granted municipal activity licences and regional register
+entries are different universes with different units, and the two must not share
+a total.

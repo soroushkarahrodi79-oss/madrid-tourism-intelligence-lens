@@ -95,7 +95,7 @@ jobs:
       - name: Build the deploy-time snapshots the validator expects
         run: |
           node scripts/build_runtime_poi.mjs
-          python3 scripts/fill_stays_from_esmadrid.py
+          python3 scripts/fill_stays_from_official_register.py
           python3 scripts/build_pedestrian_activity.py
 
       # Opens no pull request and writes nothing: it re-runs the builders,

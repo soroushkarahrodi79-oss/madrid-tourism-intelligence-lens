@@ -55,7 +55,7 @@ const LEGACY_COPY_ES = [
   ["Tourist information offices and points", "Oficinas y puntos de información turística"],
   ["BiciMAD stations", "Estaciones de BiciMAD"],
   ["Metro and Cercanias stations", "Estaciones de Metro y Cercanías"],
-  ["Accommodation listings (Madrid Destino tourism catalogue)", "Listados de alojamiento (catálogo turístico de Madrid Destino)"],
+  ["Registered tourist-accommodation establishments (regional register on the official callejero)", "Establecimientos de alojamiento turístico registrados (registro regional sobre el callejero oficial)"],
   ["Principal municipal parks and gardens", "Parques y jardines municipales principales"],
   ["Permanent pedestrian counters", "Contadores permanentes de peatones"],
   ["HATI-Madrid outdoor UTCI pilot evidence", "Evidencia del piloto de UTCI exterior de HATI-Madrid"],

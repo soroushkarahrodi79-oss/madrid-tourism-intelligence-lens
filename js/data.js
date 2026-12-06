@@ -12,7 +12,12 @@ const LIVE_SOURCES = {
   bikes: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv",
   metroStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M4_Red/FeatureServer/0/query",
   cercaniasStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M5_Red/FeatureServer/0/query",
-  overpass: "https://overpass.kumi.systems/api/interpreter",
+  // Accommodation has no live third-party route any more (#290). Madrid Destino's
+  // feed is gone and the layer is assembled, offline, from a committed crosswalk
+  // of the Comunidad de Madrid tourism register onto official callejero address
+  // points. The browser reads that same file: it is served from this repository,
+  // so the fallback needs no third party and can never widen the universe.
+  establishments: "data/accommodation/madrid_registered_establishments.json",
 };
 
 // The rail query rectangle is defined once in js/extraction-bounds.js (shared with
@@ -160,22 +165,29 @@ function crtmStationQuery(url) {
   return `${url}?${params.toString()}`;
 }
 
-function parseOverpassStays(d) {
-  return (d.elements || [])
-    .map((e, i) => {
-      const lat = Number(e.lat ?? e.center?.lat);
-      const lon = Number(e.lon ?? e.center?.lon);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-      return {
-        id: `stay-live-${e.type}-${e.id || i}`,
-        type: "stay",
-        name: cleanText(e.tags?.name || e.tags?.brand || "Tourist accommodation"),
-        lat,
-        lon,
-        provenance: "live",
-      };
-    })
-    .filter(Boolean);
+// The committed register-to-callejero crosswalk. Only RESOLVED records carry a
+// coordinate; the unresolved ones are kept in the artefact with their residual
+// state and must never be placed on the map, so they are dropped here.
+function parseRegisteredEstablishments(d) {
+  return (d?.records || [])
+    .filter((r) => r && r.state === "RESOLVED" && Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon)))
+    .map((r) => ({
+      id: `stay-register-${r.signatura}`,
+      type: "stay",
+      name: cleanText(r.denominacion || r.alojamiento_tipo),
+      stayKind: r.stay_kind || "other",
+      accommodationType: r.alojamiento_tipo || "",
+      accommodationCategory: r.categoria || "",
+      accommodationSubcategory: "",
+      registerId: r.signatura,
+      address: r.official_address || r.register_address || "",
+      addressPoint: r.tipo_ndp || "",
+      addressPointId: r.cod_ndp || "",
+      addressMatch: r.match_tier || "",
+      lat: Number(r.lat),
+      lon: Number(r.lon),
+      provenance: "live",
+    }));
 }
 
 async function fetchJSON(url, timeoutMs = 8000, read = "json") {
@@ -278,12 +290,12 @@ async function loadAllLayers(snapshotPOI, runtimePOI = {}) {
       ]);
       return [...metro, ...cercanias];
     }),
-    loadLayer("stays", "stay", async () => {
-      const q =
-        '[out:json][timeout:20];(nwr["tourism"~"hotel|hostel|guest_house|apartment"](40.385,-3.745,40.455,-3.645););out center tags;';
-      const d = await fetchJSON(LIVE_SOURCES.overpass + "?data=" + encodeURIComponent(q));
-      return parseOverpassStays(d);
-    }),
+    // The same committed crosswalk the deployment builder publishes, read
+    // directly. The browser therefore never shows a different accommodation
+    // universe from the artefact, and never an OpenStreetMap-derived one.
+    loadLayer("stays", "stay", () =>
+      fetchJSON(LIVE_SOURCES.establishments).then(parseRegisteredEstablishments)
+    ),
   ]);
 
   // The rectangle the rail layer was extracted with, as far as the loaded layer
@@ -312,6 +324,6 @@ if (typeof module !== "undefined" && module.exports) {
     parseBiciMadCsv,
     parseCrtmStations,
     crtmStationQuery,
-    parseOverpassStays,
+    parseRegisteredEstablishments,
   };
 }

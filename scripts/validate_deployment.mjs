@@ -376,8 +376,8 @@ function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
     for (const forbidden of rule.must_not_include_any ?? []) {
       if (value.toLowerCase().includes(forbidden.toLowerCase())) {
         sink.push(
-          `${label}: status.${source.id}.${rule.status_field} names "${forbidden}". A non-authoritative source must not ` +
-            `be published as the Madrid Destino accommodation deployment artifact.`
+          `${label}: status.${source.id}.${rule.status_field} names "${forbidden}". A non-authoritative source must ` +
+            `not be published as this layer's deployment artifact.`
         );
       }
     }
@@ -2681,7 +2681,7 @@ function validateRuntimePoiStructure(runtimePoi, registry, errors) {
   if (!runtimePoi || typeof runtimePoi !== "object") {
     errors.push(
       "runtime_poi.json is missing or unparseable. Run the deployment builders first " +
-        "(node scripts/build_runtime_poi.mjs && python3 scripts/fill_stays_from_esmadrid.py)."
+        "(node scripts/build_runtime_poi.mjs && python3 scripts/fill_stays_from_official_register.py)."
     );
     return;
   }

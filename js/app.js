@@ -3843,10 +3843,20 @@ function tooltipFor(p) {
     const lines = p.lines ? ` · ${p.lines}` : "";
     return `<b>${p.name}</b><br>${mode}${lines}<br>CRTM · ${src}`;
   }
+  // Accommodation is the regional tourism register placed on official municipal
+  // address points (#290). The popup names the register's own category, the
+  // official address the coordinate comes from, and which kind of address point
+  // that is, so a building entrance is never read as a surveyed position and a
+  // facade point is never read as an entrance.
   if (p.type === "stay") {
     const accommodationFamily = p.accommodationCategory || p.accommodationType || "Accommodation";
     const subcategory = p.accommodationSubcategory ? ` · ${p.accommodationSubcategory}` : "";
-    return `<b>${p.name}</b><br>${accommodationFamily}${subcategory}<br>${LAYER_LABEL[p.type]} · ${src}`;
+    const address = p.address ? `<br>${p.address}` : "";
+    const pointKind = p.addressPoint === "FRENTE FACHADA" ? shellT("stay.point.facade")
+      : p.addressPoint === "PORTAL" ? shellT("stay.point.portal")
+      : "";
+    const point = pointKind ? `<br><span class="muted">${pointKind}</span>` : "";
+    return `<b>${p.name}</b><br>${accommodationFamily}${subcategory}${address}${point}<br>${LAYER_LABEL[p.type]} · ${src}`;
   }
   // Tourist information is the deduplicated union of two municipal catalogues
   // (#290), and some of its offices are run by other administrations. The record

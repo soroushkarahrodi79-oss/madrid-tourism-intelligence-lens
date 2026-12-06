@@ -168,7 +168,7 @@ test("the CARTO secret is injected after the audit upload and never archived", (
 test("the deployment build still runs all three builders", () => {
   const run = steps[buildAt].run ?? "";
   assert.match(run, /node scripts\/build_runtime_poi\.mjs/);
-  assert.match(run, /scripts\/fill_stays_from_esmadrid\.py/);
+  assert.match(run, /scripts\/fill_stays_from_official_register\.py/);
   assert.match(run, /scripts\/build_pedestrian_activity\.py/);
 });
 
