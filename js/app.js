@@ -7950,11 +7950,22 @@ function renderPlaceComponents(stats, geometry) {
   const describe = (key, n) => [shellTemplate(n === 1 ? `${key}One` : key, { n }), date].filter(Boolean).join(" · ");
   const tourism = document.getElementById("tourismComponent");
   const mobility = document.getElementById("mobilityComponent");
-  const museumAvailable = tourismPartial && canShow(stats.museum, layerStatus.museums);
+  // An observed museum zero is only certified when the geometry lies inside
+  // municipal coverage; outside it, a zero could be an artefact of the
+  // geometry, so no number is shown. But that case must not borrow the
+  // "source unavailable" wording: the museum register IS published and usable.
+  // The reason line names the geographic limit instead. The value keeps the
+  // abstention it already had, and the evidence export is untouched.
+  const museumPublished = tourismPartial
+    && Number.isInteger(stats.museum)
+    && layerStatus.museums === "published";
+  const museumAvailable = museumPublished && canShow(stats.museum, layerStatus.museums);
   tourism.textContent = museumAvailable ? describe("coverage.museum", stats.museum) : "";
   if (museumAvailable) {
     document.getElementById("tourismValue").textContent = shellT("coverage.partial");
     document.getElementById("tourismFoot").textContent = shellT("coverage.infoMissing");
+  } else if (museumPublished) {
+    document.getElementById("tourismFoot").textContent = shellT("coverage.beyondMunicipal");
   }
   mobility.textContent = mobilityPartial && canShow(stats.observedBikeRecords, layerStatus.bikes)
     ? describe("coverage.bike", stats.observedBikeRecords) : "";

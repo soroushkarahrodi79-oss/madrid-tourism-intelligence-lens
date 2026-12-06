@@ -221,6 +221,56 @@ test("Place recovers official category readings without turning them into totals
   } finally { await close(page); }
 });
 
+// An observed museum zero is only certified inside municipal coverage, so no
+// number is shown outside it. The reason line must still not claim the museum
+// source is unavailable, because it is published and usable: that is the one
+// state Within the Lens used to misreport (a zero outside coverage read as
+// "source unavailable", indistinguishable from the withdrawn stay feed).
+test("outside municipal coverage the tourism card names the geographic limit, not an unavailable source", async () => {
+  const fixture = structuredClone(FIXTURE);
+  fixture.layers.museum = [{ id: "museum-1", lat: 40.4171, lon: -3.7031, name: "Municipal museum" }];
+  fixture.layers.info = [];
+  fixture.status.museum = { ok: true, count: 1 };
+  fixture.status.info = { ok: false, count: 0 };
+  const page = await openPage({ fixture });
+  try {
+    // Inside municipal coverage, with a museum in the circle: unchanged.
+    await place(page, "A", SOL, 900);
+    assert.equal(await text(page, "#tourismValue"), "Partial coverage");
+    assert.equal(await text(page, "#tourismFoot"), "Tourist information source unavailable");
+
+    // Well outside the municipality: the zero is not shown, and the reason line
+    // says why. It must not read as an unavailable museum source.
+    await place(page, "A", [40.3, -3.2], 500);
+    assert.equal(await text(page, "#tourismComponent"), "", "no uncertified zero is published");
+    assert.equal(await text(page, "#tourismFoot"), "Museum register available \u00b7 Lens extends beyond municipal coverage");
+    assert.notEqual(await text(page, "#tourismFoot"), "source unavailable");
+    // The abstention itself, and the evidence export, are unchanged.
+    assert.equal(await text(page, "#tourismValue"), "No data");
+    const values = await page.evaluate(() => window.__HALO_REGRESSION__.k11Projection().values);
+    assert.deepEqual(values.filter((value) => value.id === "tourism").map(({ value, state }) => [value, state]),
+      [[null, "UNAVAILABLE"]], "the export contract is not changed by the wording fix");
+
+    await page.locator("#languageSelect").selectOption("es");
+    assert.equal(await text(page, "#tourismFoot"), "Registro de museos disponible \u00b7 la Lente excede la cobertura municipal");
+  } finally { await close(page); }
+});
+
+test("when the museum register itself is unavailable the card still says the source is unavailable", async () => {
+  const fixture = structuredClone(FIXTURE);
+  fixture.layers.museum = [];
+  fixture.layers.info = [];
+  fixture.status.museum = { ok: false, count: 0 };
+  fixture.status.info = { ok: false, count: 0 };
+  const page = await openPage({ fixture });
+  try {
+    await place(page, "A", SOL, 900);
+    assert.equal(await text(page, "#tourismValue"), "No data");
+    assert.equal(await text(page, "#tourismFoot"), "source unavailable");
+    assert.equal(await text(page, "#tourismComponent"), "");
+  } finally { await close(page); }
+});
+
 test("a genuine observed zero inside the queried area is a zero, not Withheld and not No data", async () => {
   const page = await openPage();
   try {
