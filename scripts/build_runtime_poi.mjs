@@ -86,24 +86,12 @@ function cleanText(v) {
   return String(v || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
 
-function parseMadridOpenData(data, type) {
-  const arr = data["@graph"] || data.graph || [];
-  return arr
-    .map((r, i) => {
-      const loc = r.location || {};
-      const lat = Number(loc.latitude ?? r.latitude);
-      const lon = Number(loc.longitude ?? r.longitude);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-      return {
-        id: `${type}-published-${r.id || i}`,
-        type,
-        name: cleanText(r.title || r.name || r.organization?.["organization-name"] || type),
-        lat,
-        lon,
-      };
-    })
-    .filter(Boolean);
-}
+// Parsing and identity come from js/data.js, the one implementation the browser
+// fallback also uses. Two copies of this would be two chances for the published
+// artefact and the fallback to disagree about which records exist, which is
+// exactly the kind of drift a reader could never see.
+const parseMadridOpenData = (data, type, scope = null) =>
+  lensData.parseMadridOpenData(data, type, "published", scope).map(({ provenance, ...point }) => point);
 
 function inCentralMadrid(point) {
   return (
@@ -201,10 +189,10 @@ async function tryLayer(name, loader) {
 // names, the registry states both datasets, and the layer is no longer described
 // as municipal-only. The floor is applied to the union, which is the universe the
 // layer now claims.
-const INFO_CATALOGUES = [
-  { id: "201105", url: SOURCES.info, dataset: "https://datos.madrid.es/dataset/201105-0-informacion-turismo" },
-  { id: "206577", url: SOURCES.offices, dataset: "https://datos.madrid.es/dataset/206577-0-oficinas-turismo" },
-];
+const INFO_CATALOGUES = lensData.MADRID_INFO_CATALOGUES.map((catalogue) => ({
+  ...catalogue,
+  url: SOURCES[catalogue.urlKey],
+}));
 
 // Every structural check the single-catalogue loader applied, now applied to each
 // catalogue separately, so one broken catalogue still fails the layer closed
@@ -222,7 +210,7 @@ function validatedInfoCatalogue(catalogue, data) {
   });
   if (malformed) throw new Error(`${where} contains a row without an id, name or finite coordinates`);
 
-  const points = parseMadridOpenData(data, "info");
+  const points = parseMadridOpenData(data, "info", catalogue.id);
   if (points.length !== rawRecords.length) throw new Error(`${where} parsed ${points.length} of ${rawRecords.length} rows`);
   const ids = new Set(points.map((point) => point.id));
   if (ids.size !== points.length) throw new Error(`${where} contains duplicate ids`);
@@ -231,13 +219,9 @@ function validatedInfoCatalogue(catalogue, data) {
   if (outside) throw new Error(`${where} contains an out-of-scope point (${outside.id})`);
   if (!points.length) throw new Error(`${where} contains no records`);
 
-  // The operator the catalogue itself names. Carried per record so a Comunidad de
-  // Madrid office is never read as a municipal one; never inferred from the name.
-  return points.map((point, index) => ({
-    ...point,
-    catalogue: catalogue.id,
-    operator: cleanText(rawRecords[index]?.organization?.["organization-name"] || "") || null,
-  }));
+  // The operator the catalogue names travels with the record out of the shared
+  // parser, so the fallback carries exactly the same attribution.
+  return points.map((point) => ({ ...point, catalogue: catalogue.id }));
 }
 
 async function tryInfoLayer() {
@@ -245,20 +229,16 @@ async function tryInfoLayer() {
     const responses = await Promise.all(INFO_CATALOGUES.map((catalogue) => fetchJson(catalogue.url)));
     const perCatalogue = INFO_CATALOGUES.map((catalogue, index) => validatedInfoCatalogue(catalogue, responses[index]));
 
-    // Deduplicated union, keyed on the point id, which carries the catalogue
-    // record id. First catalogue wins, so a record published by both keeps the
-    // municipal 201105 attribution it already had.
-    const byId = new Map();
-    for (const points of perCatalogue) {
-      for (const point of points) if (!byId.has(point.id)) byId.set(point.id, point);
-    }
-    const points = [...byId.values()];
+    // Deduplicated union, keyed on the OFFICIAL catalogue record id, through the
+    // same helper the browser fallback uses. First catalogue wins, so a record
+    // published by both keeps the municipal 201105 attribution it already had.
+    const points = lensData.unionInfoCatalogues(perCatalogue);
     const counts = Object.fromEntries(INFO_CATALOGUES.map((catalogue, index) => [catalogue.id, perCatalogue[index].length]));
     const composition = {
       catalogues: counts,
       union: points.length,
       duplicates_removed: perCatalogue.reduce((total, list) => total + list.length, 0) - points.length,
-      note: "Deduplicated union of the municipal tourist-information catalogues 201105 and 206577, keyed on the catalogue record id. Each record carries its catalogue and the operator that catalogue names; the layer is not municipal-only.",
+      note: "Deduplicated union of the municipal tourist-information catalogues 201105 and 206577, keyed on the official catalogue record id each publisher gives. Each record carries its catalogue and the operator that catalogue names; the layer is not municipal-only.",
     };
 
     if (points.length < infoFloor) {
