@@ -124,6 +124,17 @@ geography change: it enters `spatialEvidenceKey()` and therefore invalidates a
 captured Spatial Sensitivity baseline, exactly as the accommodation category
 does. No Lens centre or radius is touched.
 
+The network a reading was taken over travels with the reading, under its own
+`rm` parameter, so a reader can reproduce the **same rail universe** a figure
+was computed over: in a shared link, in a saved session file, in the exported
+bundle's `state_url`, and named in the comparison's own provenance line beside
+the Mobility figure. A link that names a network this deployment does not
+publish — unknown, or published with no station — is a **stated partial
+restore** with its reason, and the layer stays on the combined view: silently
+widening it back to both networks would hand the reader a different universe
+under the same address. A link written before the control existed carries no
+`rm` and restores exactly, inventing nothing.
+
 ### 4. BiciMAD GeoJSON — `datos.madrid.es` 208327 · **NO-GO, already optimal**
 
 Every ZIP, KML, CSV and GeoJSON resource catalogued under 208327 answers **404**.

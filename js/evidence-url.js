@@ -110,6 +110,7 @@ const REASON = Object.freeze({
   UNKNOWN_METRIC: "UNKNOWN_METRIC",
   INVALID_TIMESTEP: "INVALID_TIMESTEP",
   INVALID_STAY_KIND: "INVALID_STAY_KIND",
+  INVALID_RAIL_MODE: "INVALID_RAIL_MODE",
   INVALID_ORIGIN_MONTH: "INVALID_ORIGIN_MONTH",
   INVALID_LICENCE_WINDOW: "INVALID_LICENCE_WINDOW",
   UNKNOWN_HOSPITALITY_METRIC: "UNKNOWN_HOSPITALITY_METRIC",
@@ -139,7 +140,7 @@ const OUTCOME = Object.freeze({ EXACT: "EXACT", PARTIAL: "PARTIAL", REFUSED: "RE
 // Canonical key order. Serialization always emits present keys in this order so a
 // given reading maps to exactly ONE string (asserted by a determinism test).
 const KEY_ORDER = Object.freeze([
-  "v", "s", "m", "a", "b", "ga", "gb", "gx", "be", "al", "ly", "ts", "sk", "om", "lw", "hm", "hb", "sc", "aa", "ab", "fm", "fl", "rd", "lg", "bl", "bk",
+  "v", "s", "m", "a", "b", "ga", "gb", "gx", "be", "al", "ly", "ts", "sk", "rm", "om", "lw", "hm", "hb", "sc", "aa", "ab", "fm", "fl", "rd", "lg", "bl", "bk",
 ]);
 
 // An ISO calendar date, YYYY-MM-DD. Used by the licence grant-date window; the
@@ -301,6 +302,10 @@ function buildQuery(state, includeGeometry) {
 
   if (state.timestep != null && state.timestep !== "") out.set("ts", String(state.timestep));
   if (state.stayKind != null && state.stayKind !== "") out.set("sk", String(state.stayKind));
+  // Which rail network the reading was taken over. It belongs in the link for
+  // the same reason the accommodation category does: without it a reader opens
+  // a DIFFERENT evidence universe from the one the figure was computed over.
+  if (state.railMode != null && state.railMode !== "") out.set("rm", String(state.railMode));
   if (state.originMonth != null && state.originMonth !== "") out.set("om", String(state.originMonth));
 
   // Licence grant-date window (sub-state of the licences layer): both bounds or
@@ -480,6 +485,16 @@ function parseEvidenceState(input, options = {}) {
   if (rawSk != null) {
     if (options.knownStayKinds && !options.knownStayKinds.includes(rawSk)) recordIssue(issues, "stayKind", REASON.INVALID_STAY_KIND, rawSk);
     else state.stayKind = rawSk;
+  }
+
+  // ---- rail-network filter (sub-state of the rail layer) ----
+  // An unknown network is REPORTED, never silently widened back to both: a link
+  // naming a network this deployment does not publish must not quietly restore
+  // a reading over a larger universe than the one it names.
+  const rawRm = params.get("rm");
+  if (rawRm != null) {
+    if (options.knownRailModes && !options.knownRailModes.includes(rawRm)) recordIssue(issues, "railMode", REASON.INVALID_RAIL_MODE, rawRm);
+    else state.railMode = rawRm;
   }
 
   // ---- domestic-origin source month (CITY, a real user-selectable dimension) ----
@@ -735,6 +750,7 @@ function buildSessionFile(input = {}) {
   }
   if (state.timestep != null && state.timestep !== "") file.state.timestep = state.timestep;
   if (state.stayKind != null && state.stayKind !== "") file.state.stayKind = state.stayKind;
+  if (state.railMode != null && state.railMode !== "") file.state.railMode = state.railMode;
   return file;
 }
 
@@ -846,8 +862,9 @@ function parseSessionFile(text, options = {}) {
   const probe = parseEvidenceState(serializeEvidenceState({
     mode: st.mode, scope: "LENS", activeLens: st.activeLens, lensBEnabled: st.lensBEnabled,
     layers: Array.isArray(st.layers) ? st.layers : [], reading: st.reading, language: st.language,
-    timestep: st.timestep, stayKind: st.stayKind, metric: spatialComparison ? st.metric : null,
-  }), { snapshotId: options.snapshotId ?? null, knownTimesteps: options.knownTimesteps, knownStayKinds: options.knownStayKinds });
+    timestep: st.timestep, stayKind: st.stayKind, railMode: st.railMode, metric: spatialComparison ? st.metric : null,
+  }), { snapshotId: options.snapshotId ?? null, knownTimesteps: options.knownTimesteps,
+    knownStayKinds: options.knownStayKinds, knownRailModes: options.knownRailModes });
   if (!probe.ok) return fail(REASON.SESSION_STRUCTURE, "state");
   for (const issue of probe.issues) {
     if (issue.code === REASON.SNAPSHOT_MISMATCH) continue;

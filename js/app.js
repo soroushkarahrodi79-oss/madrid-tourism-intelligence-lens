@@ -4692,6 +4692,10 @@ function renderShapeEvidence(model) {
       [source.display_name || source.id, source.freshness?.reference_date ?? source.freshness?.retrieved_at, shapeText(source.state)]
         .filter(Boolean).join(" · "));
     const context = id === "stays" ? `${shapeText("filter")} ${model.filters.stayKind === "all" ? shapeText("all") : model.filters.stayKind}`
+      // Mobility is rail + BiciMAD, so a reader has to be told which rail
+      // network the figure was read over, exactly as for accommodation.
+      : id === "mobility" && model.filters.railMode && model.filters.railMode !== "all"
+        ? `${shapeText("filter")} ${model.filters.railMode}`
       : id === "utci" ? row.period : "";
     const periods = id === "pedestrian" ? ["A", "B"].map((side) => {
       const reading = row.sides[side];
@@ -4735,7 +4739,7 @@ function renderShapeCompare(cached) {
     pedestrian: { ...samples(isPedestrianVisible(), cached?.pedestrian, pedestrianStatsFor), sourceState: pedestrianStatus,
       period: pedestrianMeta?.source?.year == null ? null : String(pedestrianMeta.source.year) },
     utci: { ...samples(isHatiVisible(), cached?.heat, heatStatsFor), period: timestep },
-    filters: { stayKind: stayKindFilter },
+    filters: { stayKind: stayKindFilter, railMode: railModeFilter },
   });
   lastShapeComparison = model;
   shapeLayout(true);
@@ -10823,6 +10827,7 @@ const K11_COPY = Object.freeze({
     "reason.INVALID_BASELINE": "an invalid sensitivity baseline",
     "reason.INVALID_TIMESTEP": "an invalid heat time",
     "reason.INVALID_STAY_KIND": "an unknown accommodation filter",
+    "reason.INVALID_RAIL_MODE": "a rail network this deployment does not publish",
     "reason.INVALID_ORIGIN_MONTH": "a domestic-origin month not in the published set",
     "reason.ORIGIN_UNAVAILABLE": "the domestic-origin source month (its data is unavailable in this deployment)",
     "reason.INVALID_LICENCE_WINDOW": "a licence grant-date window outside the register (it would have been clamped to a different window)",
@@ -10892,6 +10897,7 @@ const K11_COPY = Object.freeze({
     "reason.INVALID_BASELINE": "una línea base de sensibilidad no válida",
     "reason.INVALID_TIMESTEP": "una hora de calor no válida",
     "reason.INVALID_STAY_KIND": "un filtro de alojamiento desconocido",
+    "reason.INVALID_RAIL_MODE": "una red ferroviaria que este despliegue no publica",
     "reason.INVALID_ORIGIN_MONTH": "un mes de origen nacional que no está en el conjunto publicado",
     "reason.ORIGIN_UNAVAILABLE": "el mes de origen nacional (sus datos no están disponibles en este despliegue)",
     "reason.INVALID_LICENCE_WINDOW": "una ventana de fechas de licencia fuera del registro (se habría ajustado a una ventana distinta)",
@@ -11149,9 +11155,21 @@ function k11ApplyState(s) {
     const sel = document.getElementById("stayKindFilter");
     if (sel && !sel.disabled) { sel.value = s.stayKind; if (typeof sel.onchange === "function") sel.onchange({ target: sel }); }
   }
+  // A shared link names the rail network its figure was computed over. If this
+  // deployment does not publish that network — the option is absent, disabled
+  // (no station) or the whole control stood down — the reading is NOT the one
+  // that was shared, so it is reported as a PARTIAL restore and the layer stays
+  // on the combined view. Silently widening it back to both networks would hand
+  // the reader a different universe under the same link.
   if (s.railMode) {
     const sel = document.getElementById("railModeFilter");
-    if (sel && !sel.disabled) { sel.value = s.railMode; if (typeof sel.onchange === "function") sel.onchange({ target: sel }); }
+    const option = sel ? [...sel.options].find((o) => o.value === s.railMode) : null;
+    if (sel && !sel.disabled && option && !option.disabled) {
+      sel.value = s.railMode;
+      if (typeof sel.onchange === "function") sel.onchange({ target: sel });
+    } else if (s.railMode !== "all") {
+      k11.railModeIssue = { dimension: "railMode", code: "INVALID_RAIL_MODE", raw: s.railMode };
+    }
   }
   if (s.reading) {
     shell.reading = s.reading;
@@ -11428,6 +11446,7 @@ function k11RenderNotice(result) {
   // notice reflects everything that could not be restored.
   if (k11.originMonthIssue && !interfaceIssues.some((i) => i.dimension === "originMonth")) interfaceIssues.push(k11.originMonthIssue);
   if (k11.licenceWindowIssue && !interfaceIssues.some((i) => i.dimension === "licenceWindow")) interfaceIssues.push(k11.licenceWindowIssue);
+  if (k11.railModeIssue && !interfaceIssues.some((i) => i.dimension === "railMode")) interfaceIssues.push(k11.railModeIssue);
   if (k11.hospitalityMetricIssue && !interfaceIssues.some((i) => i.dimension === "hospitalityMetric")) interfaceIssues.push(k11.hospitalityMetricIssue);
   if (k11.hospitalityBarrioIssue && !interfaceIssues.some((i) => i.dimension === "hospitalityBarrio")) interfaceIssues.push(k11.hospitalityBarrioIssue);
   for (const issue of k11.geometryIssues) if (!interfaceIssues.some((i) => i.dimension === issue.dimension)) interfaceIssues.push(issue);
@@ -12407,6 +12426,7 @@ async function k11RestoreSessionFile(file) {
     createPolygon: createPolygonGeometry,
     knownTimesteps: optionsOf("timeSelect"),
     knownStayKinds: optionsOf("stayKindFilter"),
+    knownRailModes: optionsOf("railModeFilter"),
   });
   // Validation is complete before anything is touched: a refused file leaves the
   // previous workspace exactly as it was.

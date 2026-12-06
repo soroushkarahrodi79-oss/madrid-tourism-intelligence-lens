@@ -47,6 +47,7 @@ const FULL = Object.freeze({
   layers: ["museum", "stay", "pedestrian", "licences"],
   timestep: "15:00",
   stayKind: "all",
+  railMode: "all",
   originMonth: "2024-06",
   licenceWindow: { from: "2025-01-01", to: "2025-12-31" },
   hospitalityMetric: "core_hospitality_premises_count",
@@ -128,6 +129,45 @@ test("round-trip preserves heat timestep and stay-kind filter", () => {
   const { state } = parseFull({ timestep: "09:00", stayKind: "hotel" });
   assert.equal(state.timestep, "09:00");
   assert.equal(state.stayKind, "hotel");
+});
+
+// #290: the rail network a reading was taken over. Without it in the link, a
+// reader opens a DIFFERENT evidence universe from the one the figure names.
+test("round-trip preserves the rail-network filter", () => {
+  for (const railMode of ["all", "metro", "cercanias"]) {
+    const { state } = parseFull({ railMode });
+    assert.equal(state.railMode, railMode, railMode);
+  }
+});
+
+test("the rail network travels under its own parameter, once", () => {
+  const query = serializeEvidenceState({ ...FULL, railMode: "cercanias" });
+  assert.equal((query.match(/(^|&)rm=/g) || []).length, 1);
+  assert.match(query, /(^|&)rm=cercanias(&|$)/);
+  // And it is absent, not empty, when the reading is over both networks' union
+  // by default: a link only carries what narrows the universe.
+  const rest = serializeEvidenceState({ ...FULL, railMode: undefined });
+  assert.doesNotMatch(rest, /(^|&)rm=/);
+});
+
+test("a rail network the deployment does not publish is a stated partial, never a silent widening", () => {
+  const query = serializeEvidenceState({ ...FULL, railMode: "tranvia" });
+  const result = parseEvidenceState(query, { snapshotId: FULL.snapshotId, knownRailModes: ["all", "metro", "cercanias"] });
+  assert.equal(result.ok, true, "the rest of the reading still restores");
+  const issue = result.issues.find((i) => i.dimension === "railMode");
+  assert.ok(issue, JSON.stringify(result.issues));
+  assert.equal(issue.code, "INVALID_RAIL_MODE");
+  assert.equal(issue.raw, "tranvia");
+  // Never quietly restored as the combined view.
+  assert.equal(result.state.railMode, undefined);
+});
+
+test("an older link that names no rail network restores without inventing one", () => {
+  const query = serializeEvidenceState({ ...FULL, railMode: undefined });
+  const result = parseEvidenceState(query, { snapshotId: FULL.snapshotId, knownRailModes: ["all", "metro", "cercanias"] });
+  assert.equal(result.ok, true);
+  assert.equal(result.state.railMode, undefined);
+  assert.equal(result.issues.some((i) => i.dimension === "railMode"), false);
 });
 
 test("round-trip preserves comparison scope and ámbito codes", () => {

@@ -86,7 +86,7 @@ const FIXTURE = {
   sources: {},
 };
 
-async function open() {
+async function open({ extra = "", fixture = FIXTURE } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -94,11 +94,11 @@ async function open() {
     const url = new URL(route.request().url());
     if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost") return route.abort();
     if (url.pathname.endsWith("/data/runtime_poi.json")) {
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(FIXTURE) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture) });
     }
     return route.continue();
   });
-  const query = `v=1&m=PLACE&a=${SOL[0]},${SOL[1]},900&be=0&al=A&ly=museum.info.stay.bike.rail&sc=LENS&rd=citizen&lg=en&haloRegressionTest=1`;
+  const query = `v=1&m=PLACE&a=${SOL[0]},${SOL[1]},900&be=0&al=A&ly=museum.info.stay.bike.rail${extra}&sc=LENS&rd=citizen&lg=en&haloRegressionTest=1`;
   await page.goto(`${BASE}/?${query}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => Boolean(window.__HALO_REGRESSION__));
   for (const label of ["Not now", "Close"]) {
@@ -181,5 +181,86 @@ test("a station of the hidden network is not merely invisible: it is out of the 
     // not merely painted over. 3 Metro + 1 BiciMAD, with 2 Cercanías excluded.
     assert.equal((await drawn(page, "rail")).length, 3);
     assert.equal(await text(page, "#mobilityValue"), "4");
+  } finally { await close(page); }
+});
+
+// --- the shared link carries the rail network (#290) --------------------------
+//
+// A figure read over Cercanías alone is not the figure read over both networks.
+// A link that cannot say which network it was taken over hands the reader a
+// different universe under the same address.
+
+const railModeOf = (page) => page.evaluate(() => window.__HALO_REGRESSION__.railModeFilterValue());
+const noticeOf = async (page) => (await page.locator("#k11RestoreNotice").isVisible())
+  ? (await page.locator("#k11RestoreMessage").innerText()).replace(/\s+/g, " ").trim() : null;
+
+test("a shared link restores the rail network it names, and the map shows only it", async () => {
+  const page = await open({ extra: "&rm=cercanias" });
+  try {
+    assert.equal(await railModeOf(page), "cercanias");
+    assert.equal(await page.locator("#railModeFilter").inputValue(), "cercanias");
+    assert.deepEqual((await drawn(page, "rail")).sort(), ["ATOCHA", "RECOLETOS"]);
+    assert.equal(await text(page, "#mobilityValue"), "3");
+    assert.equal(await noticeOf(page), null, "an exact restore states no degradation");
+  } finally { await close(page); }
+});
+
+test("an older link, written before the control existed, restores over both networks", async () => {
+  const page = await open();
+  try {
+    assert.equal(await railModeOf(page), "all");
+    assert.equal((await drawn(page, "rail")).length, 6);
+    assert.equal(await noticeOf(page), null);
+  } finally { await close(page); }
+});
+
+test("a link naming a network this deployment does not publish states the degradation", async () => {
+  // This deployment publishes Metro and Cercanías; the link names a tram.
+  const page = await open({ extra: "&rm=tranvia" });
+  try {
+    // Never silently widened to the combined view AS IF it were the shared reading.
+    assert.equal(await railModeOf(page), "all");
+    const notice = await noticeOf(page);
+    assert.ok(notice, "the reader must be told the reading is not the one that was shared");
+    assert.match(notice, /rail network this deployment does not publish/);
+  } finally { await close(page); }
+});
+
+test("a link naming a network with no station in this deployment is a stated partial too", async () => {
+  // Metro only: Cercanías is published but empty, so its option is disabled.
+  const metroOnly = {
+    ...FIXTURE,
+    layers: { ...FIXTURE.layers, rail: FIXTURE.layers.rail.filter((r) => r.mode !== "cercanias") },
+    status: { ...FIXTURE.status, rail: { ...FIXTURE.status.rail, count: 4 } },
+  };
+  const page = await open({ extra: "&rm=cercanias", fixture: metroOnly });
+  try {
+    assert.equal(await railModeOf(page), "all");
+    const notice = await noticeOf(page);
+    assert.ok(notice, "an empty network is not the network the link named");
+    assert.match(notice, /rail network this deployment does not publish/);
+  } finally { await close(page); }
+});
+
+test("choosing a network puts it in the address bar, and leaving it takes it out", async () => {
+  const page = await open();
+  try {
+    await choose(page, "metro");
+    assert.match(page.url(), /(^|[?&])rm=metro([&#]|$)/);
+    await choose(page, "all");
+    assert.doesNotMatch(page.url(), /(^|[?&])rm=/, "the combined view is the default, not a narrowing");
+  } finally { await close(page); }
+});
+
+test("an exported reading can be reproduced over the same rail network", async () => {
+  // The bundle's own state_url is how a reader reproduces the universe a figure
+  // was computed over. Without the network in it, the link reopens a wider one.
+  const page = await open();
+  try {
+    await choose(page, "metro");
+    const stateUrl = await page.evaluate(() =>
+      typeof k11BuildProjection === "function" ? k11BuildProjection()?.state_url ?? null : null);
+    assert.ok(stateUrl, "the export projection must be available for a PLACE reading");
+    assert.match(stateUrl, /(^|[?&])rm=metro([&#]|$)/);
   } finally { await close(page); }
 });
