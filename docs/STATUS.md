@@ -28,18 +28,22 @@ En Pages, los recorridos ES/EN cubrieron Sol, Quintana, Timón y Los Jerónimos,
 
 ## Scientific Software Release v1.0.0
 
-**v1.0.0 sigue como candidata, pendiente de publicación.**
-El propietario aprobó el alcance y el depósito manual en Zenodo. Core
-Indicator Coverage & Recovery V1 está verificado en producción. La recuperación
-de las fuentes pendientes es mantenimiento independiente de v1.0.0. El candidato
-científico final se genera a partir del commit que incluye este cierre y sus
-metadatos. `RELEASE_COMMIT` fija ese SHA. El ZIP de revisión anterior y sus
-huellas se conservan. El resultado de la verificación y la autorización para la
-etiqueta, la GitHub Release y el DOI se registran en
-[#284](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/284).
+**`SCIENTIFIC_RELEASE_V1_PUBLISHED_AND_DOI_VERIFIED`.** La release científica
+`v1.0.0` está publicada en GitHub y Zenodo. Zenodo registra el software como
+público, con fecha efectiva `2026-12-05`, versión `1.0.0`, licencia MIT y el
+único autor declarado en `CITATION.cff`.
 
-Un merge en `main` activa el despliegue habitual de Pages. La publicación de la
-versión científica sigue el [procedimiento de release](RELEASE_V1_0_0_PROPOSAL.md).
+- **Zenodo, versión:** [10.5281/zenodo.24905327](https://doi.org/10.5281/zenodo.24905327) · [registro público](https://zenodo.org/records/24905327).
+- **Zenodo, concepto:** [10.5281/zenodo.24905326](https://doi.org/10.5281/zenodo.24905326), que resuelve a la versión publicada.
+- **Artefacto:** `madrid-urban-evidence-lens-1.0.0.zip`, 3.209.680 bytes. SHA-256 verificado tanto en la release de GitHub como tras descargarlo de Zenodo: `edbe37b9510e9888e807159cda99c15674b0b9a61051a52f87cd60f574015f2a`.
+- **Identidad congelada:** etiqueta `v1.0.0` sobre `8d163653ed06b3a3e9e1f2072ce222c1c5d5ea73`. Ni la etiqueta ni los archivos publicados se modifican.
+- **Relaciones:** los DOI `10.5281/zenodo.24664797` y `10.5281/zenodo.24288645` se citan como conjuntos de datos; la release de GitHub se identifica como el mismo software.
+- **Alcance:** se conservan las limitaciones científicas y de licencias descritas en el depósito. La validación formal con personas y accesibilidad permanece abierta en [#153](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/153), como línea de investigación independiente.
+
+El depósito, la resolución de ambos DOI, los metadatos públicos y la identidad del
+archivo se registraron en [#284](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/issues/284).
+La reconciliación documental de `main` se tramita en una PR separada; la release
+congelada y el despliegue de Pages no se alteran por este registro bibliográfico.
 
 **Spatial Comparison V2 · RELEASED / PRODUCTION_VERIFIED.** La [prueba de aceptación](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47161731412) aprobó 14 comprobaciones y el [despliegue de verificación](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47161731345) publicó `e164c8e`. El commit posterior `7ec2c52` (#276) volvió a desplegar correctamente: [Test](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47168505631) y [Deploy](https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens/actions/runs/47168505747); se verificó la identidad pública de ese despliegue. Su manifiesto registra cero errores y un aviso por alojamientos no disponibles. Chromium automatizado comprobó polígono–polígono y los dos órdenes mixtos en el sitio público, con la tabla visible en Compare, el foco de POI operativo y los alcances A/B correctos. La pareja de prueba poligonal mostró 33 y 54 registros, con B−A de −3,22 registros/km². [Contrato y evidencia](SPATIAL_COMPARISON_V2.md) · [Backlog](GATE_K_URBAN_DECISION_WORKSPACE.md#backlog-de-spatial-comparison-v2).
 
