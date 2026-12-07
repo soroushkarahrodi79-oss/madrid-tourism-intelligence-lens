@@ -1909,7 +1909,7 @@ test("SS 14(4) the seam is absent, and the category filter keeps its production 
     "the filter is disabled exactly when no accommodation category metadata is present");
   assert.match(filter.title, filter.disabled
     ? /Accommodation type metadata unavailable in the current fallback/
-    : /Filter the official accommodation layer by Madrid Destino category/);
+    : /Filter the official accommodation layer by its register category/);
 });
 
 test("SS 15 metric focus emphasizes the matching sensitivity item without hiding the others", async (t) => {

@@ -1734,6 +1734,9 @@ let deploymentPoiRecordsReady = false;
 let loadedPoiSourceStatus = {};
 let loadedPoiVersion = null;
 let loadedPoiLiveRetrievedAt = null;
+// What a live read of the committed accommodation crosswalk states about itself.
+// Reproducible by construction: see js/data.js.
+let loadedStayRegisterVersion = null;
 let hatiSourceVersion = null;
 let lastShapeComparison = null;
 let spatialGeographyReady = null;
@@ -4674,11 +4677,19 @@ function shapeSource(id, row) {
   const resolvedId = state === "snapshot" ? "snapshot_fallback" : id;
   const provenance = k11SourceProvenance(resolvedId);
   const publisher = shell.registry?.sources.find((source) => source.id === id);
+  // A live read of the committed accommodation crosswalk is NOT a third-party
+  // retrieval: the file ships with this deployment and does not change between
+  // two page loads. It is identified by its own contract version, and it claims
+  // no retrieval date, because this page's clock is not when the project
+  // retrieved the register. Stamping the clock here made two readings of the
+  // same immutable file compare as different source versions, so a saved session
+  // could not be reproduced (#290).
+  const liveStayRegister = state === "live" && id === "stay";
   const version = id === "hati" ? hatiSourceVersion : id === "pedestrian" ? pedestrianMeta.generatedAt ?? null
     : state === "published" || (state === "unavailable" && id === "stay") ? loadedPoiVersion
     : state === "snapshot" ? provenance.freshness?.retrieved_at ?? null
-    : state === "live" ? loadedPoiLiveRetrievedAt : null;
-  const retrieved = id === "pedestrian" || (id !== "hati" && ["published", "live"].includes(state));
+    : state === "live" ? (liveStayRegister ? loadedStayRegisterVersion : loadedPoiLiveRetrievedAt) : null;
+  const retrieved = id === "pedestrian" || (id !== "hati" && !liveStayRegister && ["published", "live"].includes(state));
   return { ...provenance, state, version, component: id,
     dataset_url: publisher?.dataset_url ?? null, license: publisher?.license ?? null,
     reuse_terms: publisher?.reuse_terms ?? null,
@@ -10171,7 +10182,7 @@ async function boot() {
   drawHatiStudyArea();
   hatiAssets.forEach((a) => addMarker(hatiPointFor(a, timestep)));
 
-  const { points, layerStatus: status, extraction, composition } = await loadAllLayers(snapshotPOI, runtimePOI);
+  const { points, layerStatus: status, extraction, composition, sourceVersions } = await loadAllLayers(snapshotPOI, runtimePOI);
   poiPoints = points;
   layerStatus = status;
   loadedPoiSourceStatus = status;
@@ -10179,6 +10190,7 @@ async function boot() {
   loadedPoiLiveRetrievedAt = new Date().toISOString();
   railExtractionRecord = extraction?.rail ?? null;
   stayComposition = composition?.stay ?? null;
+  loadedStayRegisterVersion = sourceVersions?.stay ?? null;
   deploymentPoiRecordsReady = true;
   renderDeploymentPoiCount();
 
