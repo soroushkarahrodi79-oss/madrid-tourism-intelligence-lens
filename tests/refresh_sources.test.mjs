@@ -168,7 +168,7 @@ test("the refresh prebuilds exactly what the Pages deploy prebuilds", () => {
   // does. Pinned against the deploy workflow itself so the two cannot drift.
   const deploy = fs.readFileSync(new URL("../.github/workflows/deploy-pages.yml", import.meta.url), "utf8");
   const commands = (text) =>
-    (text.match(/(?:node|python3) scripts\/(?:build_runtime_poi\.mjs|fill_stays_from_esmadrid\.py|build_pedestrian_activity\.py)/g) ??
+    (text.match(/(?:node|python3) scripts\/(?:build_runtime_poi\.mjs|fill_stays_from_official_register\.py|build_pedestrian_activity\.py)/g) ??
       []);
   assert.deepEqual(commands(workflow), commands(deploy));
   assert.equal(commands(workflow).length, 3);

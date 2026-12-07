@@ -3,6 +3,21 @@
 **Verdict: NO-GO for building an administrative accommodation-per-registered-resident
 indicator from the *current* Madrid Destino / esMADRID `stay` catalogue.**
 
+> **Superseded in part, 6 December 2026 (#290).** This document records the Gate A
+> audit as it ran on 30 September 2026, against a source that no longer exists:
+> Madrid Destino migrated its portal and all seven language resources of
+> `datos.madrid.es` 300032 now answer a redirect to `www.madridcitytourism.com`
+> with the portal's HTML homepage and no coordinate in it. The `stay` layer has
+> since been rebuilt from the Comunidad de Madrid tourism register placed on
+> official municipal callejero address points, so the description of the
+> catalogue, its builder (`scripts/fill_stays_from_esmadrid.py`, now removed)
+> and its evidence class below are **history, not the current contract**. The
+> Gate A verdict itself is unaffected: it was a verdict about an indicator, not
+> about this layer's existence, and no such indicator was built. The current
+> accommodation contract is in
+> [`CORE_MAP_LAYERS_RESTORATION.md`](CORE_MAP_LAYERS_RESTORATION.md) and in the
+> `stay` entry of `data/source_registry.json`.
+
 This is **not** a NO-GO for any accommodation-vs-resident indicator in Madrid.
 That question stays open, pending a feasibility gate on an authoritative source
 (see *Path forward*). No indicator, ratio, layer, ranking or score is

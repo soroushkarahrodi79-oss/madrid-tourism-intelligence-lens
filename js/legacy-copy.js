@@ -55,7 +55,7 @@ const LEGACY_COPY_ES = [
   ["Tourist information offices and points", "Oficinas y puntos de información turística"],
   ["BiciMAD stations", "Estaciones de BiciMAD"],
   ["Metro and Cercanias stations", "Estaciones de Metro y Cercanías"],
-  ["Accommodation listings (Madrid Destino tourism catalogue)", "Listados de alojamiento (catálogo turístico de Madrid Destino)"],
+  ["Registered tourist-accommodation establishments (regional register on the official callejero)", "Establecimientos de alojamiento turístico registrados (registro regional sobre el callejero oficial)"],
   ["Principal municipal parks and gardens", "Parques y jardines municipales principales"],
   ["Permanent pedestrian counters", "Contadores permanentes de peatones"],
   ["HATI-Madrid outdoor UTCI pilot evidence", "Evidencia del piloto de UTCI exterior de HATI-Madrid"],
@@ -148,6 +148,13 @@ const LEGACY_COPY_ES = [
   ["{a} · within lens", "{a} · dentro de la Lente"],
   ["{a} · deployment snapshot", "{a} · instantánea del despliegue"],
   ["{a} · sample, not exhaustive", "{a} · muestra, no exhaustiva"],
+  // Accommodation coverage: the published subset of the register, and the two
+  // source dates, neither of which is the deployment date.
+  ["{a} of {b} registered establishments", "{a} de {b} establecimientos registrados"],
+  ["register retrieved {a}", "registro obtenido el {a}"],
+  ["{a} of {b} registered establishments could be placed on an official address point; {c} could not and are absent from the map. A zero in this card is a zero of the subset drawn here, not demonstrated absence of accommodation in the territory.", "{a} de {b} establecimientos registrados pudieron situarse en un punto de dirección oficial; {c} no pudieron y están ausentes del mapa. Un cero en esta tarjeta es un cero del subconjunto representado aquí, no una ausencia demostrada de alojamiento en el territorio."],
+  ["Addresses come from the official callejero edition of {a}; the register was retrieved on {b} and its publisher declares no edition date. Neither is the date this deployment was published.", "Las direcciones proceden de la edición del callejero oficial de {a}; el registro se obtuvo el {b} y su editor no declara fecha de edición. Ninguna de las dos es la fecha de publicación de este despliegue."],
+  ["{a} of {b} registered establishments could be placed on an official address point; {c} could not and are absent from the map. A zero in this card is a zero of the subset drawn here, not demonstrated absence of accommodation in the territory. Addresses come from the official callejero edition of {d}; the register was retrieved on {e} and its publisher declares no edition date. Neither is the date this deployment was published.", "{a} de {b} establecimientos registrados pudieron situarse en un punto de dirección oficial; {c} no pudieron y están ausentes del mapa. Un cero en esta tarjeta es un cero del subconjunto representado aquí, no una ausencia demostrada de alojamiento en el territorio. Las direcciones proceden de la edición del callejero oficial de {d}; el registro se obtuvo el {e} y su editor no declara fecha de edición. Ninguna de las dos es la fecha de publicación de este despliegue."],
   ["All accommodation", "Todo el alojamiento"],
   ["Hotels", "Hoteles"],
   ["Hostales", "Hostales"],

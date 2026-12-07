@@ -33,7 +33,7 @@ jobs:
         id: build
         run: |
           node scripts/build_runtime_poi.mjs
-          python3 scripts/fill_stays_from_esmadrid.py
+          python3 scripts/fill_stays_from_official_register.py
           python3 scripts/build_pedestrian_activity.py
 
       # Writes data/deployment_manifest.json and exits non-zero when a source

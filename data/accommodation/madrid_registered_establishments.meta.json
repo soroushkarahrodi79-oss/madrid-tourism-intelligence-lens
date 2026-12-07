@@ -1,0 +1,140 @@
+{
+  "contract_version": "1.0.0",
+  "artifact": "madrid_registered_establishments.json",
+  "generated_at": "2026-12-06T22:06:29Z",
+  "builder": "scripts/build_accommodation_establishments.py",
+  "gate": "#290 core map layers restoration: the stay layer's point source",
+  "what_this_is": "Registered non-residential tourist-accommodation establishments in the municipality of Madrid, each placed on an official municipal callejero address point. One record per register entry: resolved records carry an official coordinate, unresolved ones survive with their exact residual state and no geometry. No third-party geocoder, no coordinate estimation, no street or barrio centroid and no number interpolation is used anywhere.",
+  "what_this_is_not": "NOT accommodation capacity, beds, places or rooms: a 300-room hotel and a 4-room pension each count as one establishment. NOT occupancy, price or demand. NOT the complete accommodation stock of Madrid: viviendas de uso turistico and casas de huespedes are excluded by design, and 160 of 1187 remaining establishments could not be placed on an official address point and are absent from the map. NOT evidence that an establishment is open on any given day: the register carries no operating status. NOT a municipal register: the authority is the Comunidad de Madrid, selected to the municipality by the register's own localidad field.",
+  "identity": {
+    "register_record_id": "signatura",
+    "street_type_table": "closed, hand-written; an abbreviation outside it is unresolved, never guessed",
+    "key": "(VIA_CLASE, VIA_PAR + VIA_NOMBRE, NUMERO), normalised to ASCII upper case",
+    "address_point_kinds_used": [
+      "PORTAL",
+      "FRENTE FACHADA"
+    ],
+    "address_point_kinds_refused": [
+      "PARCELA",
+      "GARAJE",
+      "JARDIN/PARQUE"
+    ],
+    "corroboration": "the official address point's COD_POSTAL must equal the register's cdpostal",
+    "no_postcode_policy": "unresolved (REGISTER_STATES_NO_POSTCODE), never admitted uncorroborated",
+    "multi_match_policy": "accepted only when the points agree on the postcode and lie within 30.0 m of each other; the first is taken and the spread recorded, never averaged",
+    "tiers": [
+      "facade/name_as_published",
+      "portal/name_as_published",
+      "portal/name_as_published/clustered",
+      "portal/name_without_particle"
+    ],
+    "unresolved_states": [
+      "STREET_TYPE_NOT_IN_CLOSED_TABLE",
+      "NO_PLAIN_STREET_NUMBER",
+      "REGISTER_STATES_NO_POSTCODE",
+      "NO_OFFICIAL_ADDRESS_POINT",
+      "POSTCODE_DISAGREES",
+      "OFFICIAL_POINTS_MORE_THAN_30_M_APART",
+      "OFFICIAL_POINT_CARRIES_NO_COORDINATE"
+    ]
+  },
+  "excluded_before_matching": {
+    "VIVIENDAS DE USO TU": {
+      "records_in_madrid": 4307,
+      "reason": "Licensed tourist dwellings (VUT): a different universe and a different unit, published by the municipality itself with official point geometry in dataset 300694. Never summed with register entries."
+    },
+    "CASA HUESPEDES": {
+      "records_in_madrid": 387,
+      "reason": "Rooms let inside a private dwelling: publishing these addresses as map points would publish private homes."
+    }
+  },
+  "register_universes_in_madrid": {
+    "VIVIENDAS DE USO TU": 4307,
+    "CASA HUESPEDES": 387,
+    "HOTEL": 341,
+    "HOSTAL": 316,
+    "APART-TURISTICO": 226,
+    "PENSION": 199,
+    "HOSTERIAS": 75,
+    "HOTEL-APART.": 29,
+    "CAMPING": 1
+  },
+  "sources": {
+    "accommodation_register": {
+      "dataset": "https://datos.comunidad.madrid/dataset/alojamientos_turisticos",
+      "download_url": "https://datos.comunidad.madrid/dataset/ef437c50-5b26-4843-92c3-d8eef5507fac/resource/260e80ac-2062-41f6-9f96-4902675b1078/download/alojamientos_turisticos.csv",
+      "authority": "Comunidad de Madrid - D.G. de Turismo y Hosteleria",
+      "licence": "Creative Commons Attribution",
+      "format": "CSV",
+      "encoding": "UTF-8 with BOM",
+      "delimiter": ";",
+      "reference_date": null,
+      "published_at": null,
+      "retrieved_at": "2026-12-06T22:06:29Z",
+      "source_state": "NOT_DECLARED_BY_PUBLISHER",
+      "observed_resource_state": {
+        "from_cache": "true",
+        "bytes": 840049,
+        "sha256": "7ae84ba0122fb46121a14d5cde8f2b57649b3a0f99546f0af12236aa7b852b38",
+        "rows": 8172
+      }
+    },
+    "callejero": {
+      "dataset": "https://datos.madrid.es/dataset/213605-0-callejero-oficial-madrid",
+      "resource_id": "213605-4-callejero-oficial-madrid-csv",
+      "download_url": "https://datos.madrid.es/dataset/213605-0-callejero-oficial-madrid/resource/213605-4-callejero-oficial-madrid-csv/download/direccionesvigentes_20261129.csv",
+      "authority": "Ayuntamiento de Madrid - Callejero Oficial",
+      "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+      "format": "CSV",
+      "encoding": "ISO-8859-15",
+      "delimiter": ";",
+      "retrieved_at": "2026-12-06T22:06:29Z",
+      "observed_resource_state": {
+        "from_cache": "true",
+        "bytes": 34644651,
+        "sha256": "dc063f6021f221237e4998261825b066e92590085de0592fa89ff87045b31da0",
+        "rows": 214303,
+        "address_points_indexed": {
+          "PORTAL": 160314,
+          "FRENTE FACHADA": 25629
+        }
+      }
+    }
+  },
+  "counts": {
+    "register_rows": 8172,
+    "register_rows_in_madrid": 5881,
+    "candidates": 1187,
+    "resolved": 1027,
+    "unresolved": 160,
+    "match_rate": 0.865206,
+    "resolved_by_register_type": {
+      "HOSTAL": 298,
+      "HOTEL": 285,
+      "APART-TURISTICO": 188,
+      "PENSION": 170,
+      "HOSTERIAS": 63,
+      "HOTEL-APART.": 23
+    },
+    "resolved_by_stay_kind": {
+      "hostal": 298,
+      "hotel": 285,
+      "apartment": 211,
+      "guest": 170,
+      "other": 63
+    },
+    "resolved_by_match_tier": {
+      "portal/name_as_published": 939,
+      "portal/name_without_particle": 41,
+      "portal/name_as_published/clustered": 26,
+      "facade/name_as_published": 21
+    },
+    "unresolved_by_state": {
+      "NO_OFFICIAL_ADDRESS_POINT": 62,
+      "NO_PLAIN_STREET_NUMBER": 32,
+      "POSTCODE_DISAGREES": 32,
+      "REGISTER_STATES_NO_POSTCODE": 22,
+      "OFFICIAL_POINTS_MORE_THAN_30_M_APART": 12
+    }
+  }
+}

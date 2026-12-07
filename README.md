@@ -250,8 +250,8 @@ including comparing two places at once.
   HOLD ([docs/HOSPITALITY_CHOROPLETH_HOLD.md](docs/HOSPITALITY_CHOROPLETH_HOLD.md));
   values are read in the administrative context card. It remains separate from the Lens circle and A/B compare.
 - Opt into the bounded HATI research-evidence layer, then switch its modelled time-of-day (12:00 / 15:00 / 18:00).
-- Filter the accommodation layer by accommodation type where the
-  Madrid Destino catalogue provides that classification.
+- Filter the accommodation layer by accommodation type, as the Comunidad de
+  Madrid tourism register itself categorises each establishment.
 - Read descriptive counts, category mix, and the 5 nearest features inside
   the active lens.
 - Read the **Area Profile**: the official barrio and district containing the
@@ -320,9 +320,16 @@ including comparing two places at once.
 <summary><b>Show every dataset, source and licence note</b></summary>
 
 - **Museums** and **tourist information** — Madrid Open Data
-- **Accommodation** — Madrid Destino / esmadrid.com accommodation catalogue
-  (tourism listings, not an administrative register),
-  including its published accommodation type/category fields when present
+- **Accommodation** — [Comunidad de Madrid tourism register](https://datos.comunidad.madrid/dataset/alojamientos_turisticos)
+  (an administrative register of establishments, not capacity), placed on
+  [Official Callejero](https://datos.madrid.es/dataset/213605-0-callejero-oficial-madrid)
+  address points by the committed crosswalk
+  `data/accommodation/madrid_registered_establishments.json`; the layer carries
+  the register's own type categories. The published layer is the georeferenced
+  subset of the register: 1,027 of 1,187 candidate establishments.
+  Until 2026-11-30 the accommodation source was the Madrid Destino /
+  esmadrid.com promotion catalogue; that feed is withdrawn and is history, not a
+  current source
 - **BiciMAD** — EMT Madrid open data
 - **Metro & Cercanías stations** — CRTM open data (M4 and M5 station layers)
 - **Permanent pedestrian counters** — Madrid Open Data, observed activity evidence
@@ -517,11 +524,13 @@ evidence and does not add planning evidence.
 
 - Continue hardening reproducible AOI snapshots for operational POI layers and verify exact BiciMAD coordinates against the official EMT Madrid source before any BiciMAD fallback is reintroduced.
 - Add automated visual regression checks for the map UI.
-- Decide, explicitly and separately, whether the **Madrid Destino accommodation
-  catalogue** can ever carry a per-resident measure. It still cannot: Gate A
-  ruled NO-GO on it, and the licensed-VUT figure that now exists uses a
-  different, separately qualified administrative source. A catalogue-based
-  ratio remains deliberately absent.
+- Decide, explicitly and separately, whether the **accommodation layer** can
+  ever carry a per-resident measure. It still cannot: Gate A ruled NO-GO on the
+  withdrawn Madrid Destino catalogue, and the register-based layer that replaced
+  it publishes a known-incomplete subset (1,027 of 1,187 candidates), which is
+  its own reason to withhold a ratio. The licensed-VUT figure that does exist
+  uses a different, separately qualified administrative source. An
+  accommodation-per-resident ratio remains deliberately absent.
 - Decide, as its own design and methodology question, whether the licensed-VUT
   figure should ever be mapped. It is deliberately a panel figure today: a
   choropleth would import normalisation choices, class breaks, legends and
@@ -577,13 +586,14 @@ software this project reads or bundles:
   two files are kept separate; this is a design choice, not a certified legal
   reading (see [NETWORK_REACH_V1.md §7](docs/NETWORK_REACH_V1.md)).
 - **Madrid Open Data** (museums, tourist information, administrative geography,
-  registered residents, licensed VUT activity licences), **Madrid Destino /
-  esmadrid.com** (accommodation), **EMT Madrid open data** (BiciMAD),
+  registered residents, licensed VUT activity licences, Official Callejero
+  address points), **Comunidad de Madrid** (tourist-accommodation register),
+  **EMT Madrid open data** (BiciMAD),
   **CRTM open data** (Metro/Cercanías), and **Instituto Nacional de Estadística**
   (Encuesta de Ocupación Hotelera — monthly hotel demand)
   remain subject to the reuse terms published by their respective portals —
   see [datos.madrid.es](https://datos.madrid.es/),
-  [esmadrid.com](https://www.esmadrid.com/),
+  [datos.comunidad.madrid](https://datos.comunidad.madrid/),
   [datos.emtmadrid.es](https://datos.emtmadrid.es/), and
   [datos.crtm.es](https://datos.crtm.es/) directly; this project
   does not restate or assume a specific license text for them.

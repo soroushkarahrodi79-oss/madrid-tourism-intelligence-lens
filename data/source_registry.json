@@ -312,60 +312,73 @@
     },
     {
       "id": "stay",
-      "reuse_terms": "https://datos.madrid.es/dataset/300032-0-turismo-alojamientos",
+      "reuse_terms": "https://datos.comunidad.madrid/dataset/alojamientos_turisticos + https://datos.madrid.es/dataset/213605-0-callejero-oficial-madrid",
       "scope": "POINT_OBSERVATION",
       "reference_date": null,
       "published_at": null,
       "retrieved_at": null,
       "update_frequency": "NONE_DECLARED",
       "source_state": "NOT_DECLARED_BY_PUBLISHER",
-      "freshness_evidence": "retrieved_at is null in the registry and resolved at deploy from the rebuilt runtime_poi.json generatedAt (the committed snapshot's generatedAt was 2026-09-29T18:58:28.450Z). The XML feed publishes no edition or effective date, so reference_date and published_at are explicit nulls. No publisher cadence or definitive/provisional status is recorded.",
-      "display_name": "Accommodation listings (Madrid Destino tourism catalogue)",
-      "authority": "Madrid Destino / esmadrid.com",
-      "dataset_url": "https://www.esmadrid.com/opendata/alojamientos_v1_es.xml",
+      "freshness_evidence": "Two official sources, neither of which declares a reference or effective date, so reference_date and published_at stay explicit nulls. What IS dated is the crosswalk: data/accommodation/madrid_registered_establishments.meta.json records, for each source, the retrieval clock, the byte length and the sha256 of the exact file that was read, plus the HTTP Last-Modified and ETag the server offered. The committed crosswalk pins the callejero edition by that sha256, so the published layer can only change through a reviewable diff.",
+      "display_name": "Registered tourist-accommodation establishments (regional register on the official callejero)",
+      "authority": "Comunidad de Madrid - D.G. de Turismo y Hosteleria (which establishments are registered) and Ayuntamiento de Madrid - Callejero Oficial (where each address is)",
+      "dataset_url": "https://datos.comunidad.madrid/dataset/alojamientos_turisticos",
       "artifact": "runtime_poi.json",
       "shape": "poi_layer",
-      "builder": "scripts/fill_stays_from_esmadrid.py",
+      "builder": "scripts/build_accommodation_establishments.py + scripts/fill_stays_from_official_register.py",
       "rebuilt_at_deploy": true,
       "provenance_state": "deployment_snapshot",
       "role": "operational",
       "blocks_deployment": true,
       "unavailable_is_allowed": true,
-      "unavailable_is_allowed_note": "STILL BLOCKING for corruption, and since 2026-12-01 tolerant of ONE state: a build that declares the source unavailable. Madrid Destino migrated its tourism portal, so www.esmadrid.com now redirects every request, this XML path included, to www.madridcitytourism.com, which answers HTTP 200 with the portal's HTML homepage (verified from a GitHub Actions runner on 2026-12-01: content_type=text/html, 952113 bytes, root element html, zero latitude nodes). The datos.madrid.es catalogue entry 300032-0-turismo-alojamientos is still active but only LINKS that file, so there is no alternative authoritative route to repoint to. Treating a vanished publisher as a corrupt build froze the entire public site - corrections unrelated to accommodation included - on one third party's migration, which is a worse failure than publishing without this layer. Every other gate is untouched: a layer that comes back with a non-authoritative source, swapped coordinates, duplicate ids, a collapsed taxonomy or a count below the guardrail still refuses to publish. The reader is not shown a gap silently: the builder declares status.stay.ok=false and the browser ABSTAINS for this layer (js/data.js declaredUnavailable) instead of falling back to the six curated sample hotels, because a 'partial' count over a demonstration sample is a plausible-looking number where the publisher served nothing. Missing is unknown, never zero and never a sample.",
-      "evidence_type": "OBSERVED",
-      "expected_spatial_scope": "madrid_city_and_surroundings_feed_area",
+      "unavailable_is_allowed_note": "STILL BLOCKING for corruption. The accommodation layer no longer depends on a third party being up at deploy time: Madrid Destino's catalogue 300032 is dead (verified again on 2026-12-06 from this repository: all SEVEN language resources answer HTTP 200 after a 301 to www.madridcitytourism.com with 932,599 bytes of HTML and zero latitude nodes, while the catalogue entry still advertises the feed as DAILY and carries metadata_modified 2026-11-27), and the CKAN proxy route answers 404. The layer is now assembled from the Comunidad de Madrid tourism register and the Official Madrid Callejero into a COMMITTED, fingerprinted crosswalk, and the deploy step reads that file offline. A deploy therefore fails this layer only if the committed crosswalk is missing or empty, which is a repository fault and not a publisher outage. The browser still ABSTAINS rather than substituting a sample when the artefact declares the layer unavailable.",
+      "evidence_type": "ADMINISTRATIVE_REGISTER",
+      "expected_spatial_scope": "madrid_city_area",
       "warn_outside_scope": "madrid_city_area",
       "source_period_exposed_by_source": false,
-      "source_period_semantics": "Catalogue state at the moment of retrieval. The XML feed publishes no edition or effective date.",
+      "source_period_semantics": "Register state at the moment of retrieval, placed on the callejero edition pinned in the crosswalk metadata. Neither publisher states a record-level period, so no record carries one.",
       "unique_ids": true,
       "authoritative_builder": {
         "status_field": "source",
         "must_include_any": [
-          "esmadrid",
-          "Madrid Destino"
+          "Comunidad de Madrid tourism register"
         ],
         "must_not_include_any": [
           "OpenStreetMap",
           "Overpass",
-          "OSM"
+          "OSM",
+          "esmadrid",
+          "Madrid Destino"
         ],
-        "note": "Guards the owner ruling that the Madrid Destino / esMADRID published catalogue remains the canonical source for this operational accommodation layer. A deployment artifact whose accommodation layer was produced by the browser's OpenStreetMap/Overpass fallback must not be published as if it came from the Madrid Destino catalogue. This check inspects the artifact only; the browser-side runtime fallback in js/data.js is a separate behaviour change and is untouched here."
+        "note": "The accommodation layer must be the official register placed on official municipal address points. An artefact whose accommodation layer came from the browser's OpenStreetMap/Overpass fallback, or from the dead Madrid Destino feed, must not be published as if it came from the register: those are different universes with different units and different licences. This check inspects the artefact only."
       },
       "taxonomy": {
         "category_field": "accommodationCategory",
-        "min_present_ratio": 0.5,
+        "min_present_ratio": 0.9,
         "kind_field": "stayKind",
         "unclassified_value": "other",
-        "max_unclassified_ratio": 0.5,
-        "note": "Observed on 2026-09-29: 610/613 records carried a source category and 3/613 fell to 'other'. These broad ratios catch the taxonomy block disappearing from the feed or a parser change that collapses every record to unclassified, without asserting a particular category distribution."
+        "max_unclassified_ratio": 0.25,
+        "note": "The register carries alojamiento_tipo and categoria on every row, so category presence is near total: observed 1027/1027 on 2026-12-06. stayKind is a mapping onto the UI's accommodation filter and 63/1027 (6.1%) fall to 'other', which is HOSTERIAS, a register category the filter has no option for; the register's own value stays on each record. The floors catch the taxonomy disappearing or a parser collapsing every record to unclassified, not a particular distribution."
       },
       "integrity_guardrail": {
-        "min_count": 250,
-        "baseline_count": 613,
-        "calibrated_on": "2026-09-29",
-        "rationale": "~41% of the observed count. Tolerates real catalogue churn; catches a truncated XML parse."
+        "min_count": 700,
+        "baseline_count": 1027,
+        "calibrated_on": "2026-12-06",
+        "min_match_rate": 0.75,
+        "baseline_match_rate": 0.865206,
+        "rationale": "~68% of the observed count. Tolerates real register churn and a callejero edition that renames streets; catches a truncated register, a street-type table that stopped matching, or a crosswalk rebuilt against a broken callejero. The match-rate floor (0.75) sits ~11 points below the observed 0.8652 and is a SEPARATE guard: a crosswalk that still resolves enough records in absolute terms but has started missing a tenth of the register is a regression in the matcher, not churn. Changing a floor is a visible diff justified in its pull request."
       },
-      "interpretation_ceiling": "Accommodation listings curated and published by Madrid Destino / esMADRID, taken as a deployment snapshot of the published XML catalogue and counted one per listing. This is a tourism-promotion catalogue, NOT a complete administrative register of accommodation. It is NOT accommodation capacity, beds, places or rooms (a 300-room hotel and a 4-room pension each count as one); NOT occupancy, price or legal status; NOT the complete municipal accommodation stock and NOT regional stock. Its catalogue universe is heterogeneous and includes objects such as university residences and campsites. Published as 'Alojamientos de la ciudad de Madrid', covering the city of Madrid and its surroundings, so it is neither a strictly municipal register nor a Comunidad de Madrid one, and must not be used as a regional dataset. See docs/ACCOMMODATION_NUMERATOR_AUDIT.md (Gate A)."
+      "interpretation_ceiling": "Non-residential tourist-accommodation establishments entered in the Comunidad de Madrid tourism register, selected to the municipality of Madrid by the register's own localidad field, and each placed on an OFFICIAL municipal callejero address point. Counted ONE PER ESTABLISHMENT: it is NOT capacity, beds, places or rooms, so a 300-room hotel and a 4-room pension each count as one. It is NOT occupancy, price, demand or revenue. It is NOT evidence that an establishment is open on any given day: the register publishes no operating status, so this is a dated register inventory, not a measure of what is trading. It is NOT the accommodation stock of Madrid, and the layer must never be presented as such: viviendas de uso turistico (4,307 register rows in Madrid) and casas de huespedes (387) are excluded by design - the first because the municipality publishes its own licensed-VUT layer with official geometry and a different unit, the second because those are rooms inside private dwellings - and 160 of the 1,187 remaining establishments could not be placed on an official address point and are absent from the map. A count inside a Lens is therefore 'registered establishments placed on an official address point', with 86.5% of the candidate register visible. Its coordinates are official address points, never estimated, interpolated, averaged or geocoded by a third party; 265 of the 1,027 establishments sit on a coordinate shared with another, across 103 shared address points and 865 distinct ones, because several establishments really do share a doorway: Gran Via 44 holds nine registered hostales and pensiones on different floors of one building. Two markers at one point are therefore two establishments, not a duplicate record, and the layer must never be read as one point per building. It is NOT a municipal register: the register's authority is the Comunidad de Madrid. It must never be summed with the licensed-VUT layer, nor with the dead Madrid Destino promotion catalogue whose universe was different again. See docs/ACCOMMODATION_NUMERATOR_GATE_B.md (Candidate B) and docs/CORE_MAP_LAYERS_RESTORATION.md.",
+      "crosswalk_evidence": {
+        "artifact": "data/accommodation/madrid_registered_establishments.json",
+        "metadata": "data/accommodation/madrid_registered_establishments.meta.json",
+        "provenance_state": "committed_fingerprinted_crosswalk",
+        "coordinate_provenance": "OFFICIAL_CALLEJERO_ADDRESS_POINT",
+        "claim": "Every published coordinate is an official municipal address point of kind PORTAL (the street entrance of a building) or FRENTE FACHADA (the building's facade), selected by a key that had to be unique and whose postcode had to equal the register's. Parcels, garages and gardens are refused. There is no fuzzy or phonetic matching, no street or barrio centroid, no number interpolation and no third-party geocoder anywhere in the chain.",
+        "not_a_claim": "The crosswalk does not establish that an establishment occupies that doorway, only that the register states that address and the municipality places that address there. It is not coverage evidence: 160 candidates are unresolved and recorded with their exact residual state.",
+        "unresolved_are_published_as_states": true
+      },
+      "evidence_type_note": "Changed from OBSERVED with #290. The records are no longer observations in a tourism-promotion catalogue: each is an entry in an administrative register of tourist accommodation, placed on an official municipal address point. The register's unit is a registered establishment, so the evidence class is the same family as the population register and distinct from the granted-licence class of vut_licences."
     },
     {
       "id": "park",
@@ -475,7 +488,7 @@
       "source_state": "NOT_DECLARED_BY_PUBLISHER",
       "freshness_evidence": "retrieved_at is the snapshot capture date recorded per layer in data/snapshot_provenance.json (2026-09-25; date precision). This curated MIXED-provenance sample is not an edition of any source and has no source period of its own, so reference_date and published_at are explicit nulls. No single publisher cadence or status applies.",
       "display_name": "Curated multi-source packaged fallback sample",
-      "authority": "MIXED - curated in this repository from several different upstream sources, which are NOT the same set of authorities the deployment sources use. Per-layer provenance is recorded in data/snapshot_provenance.json and is the authoritative description of where each fallback record came from. Notably the accommodation records in this sample are OpenStreetMap-derived (ODbL, via Overpass), not Madrid Destino / esmadrid records.",
+      "authority": "MIXED - curated in this repository from several different upstream sources, which are NOT the same set of authorities the deployment sources use. Per-layer provenance is recorded in data/snapshot_provenance.json and is the authoritative description of where each fallback record came from. It carries museums and tourist information only. The OpenStreetMap-derived accommodation sample was REMOVED on 7 December 2026 (#290): it sat ahead of the official accommodation register in the fallback ladder, so a missing deployment artefact would have drawn six curated OpenStreetMap points where 1,027 registered establishments exist. A sample from a different publisher, under a different licence, with a different universe, is not a degraded version of an official register and must never stand in for one.",
       "provenance_reference": "data/snapshot_provenance.json",
       "dataset_url": null,
       "artifact": "snapshot_poi.json",
@@ -490,12 +503,18 @@
       "source_period_exposed_by_source": false,
       "source_period_semantics": "Capture dates are recorded per layer in data/snapshot_provenance.json. This is a sample, not an edition of any source, and it has no source period of its own.",
       "integrity_guardrail": {
-        "min_count": 10,
-        "baseline_count": 12,
-        "calibrated_on": "2026-09-29",
-        "rationale": "Committed last-resort fallback (4 museums, 2 information points, 6 accommodation records). Checked for presence and coordinate sanity so the fallback path cannot silently become empty."
+        "min_count": 6,
+        "baseline_count": 6,
+        "calibrated_on": "2026-12-07",
+        "superseded": {
+          "min_count": 10,
+          "baseline_count": 12,
+          "calibrated_on": "2026-09-29",
+          "reason": "Recalibrated on 7 December 2026 (#290) when the six OpenStreetMap-derived accommodation records were removed from the sample. The floor is not a judgement about how large a last-resort sample ought to be: it is a tripwire against the sample silently emptying, so it tracks what the sample actually carries."
+        },
+        "rationale": "Committed last-resort fallback (4 museums, 2 information points). Checked for presence and coordinate sanity so the fallback path cannot silently become empty. Accommodation is deliberately absent: that layer is an official register committed to this repository and must never be served from another publisher's sample."
       },
-      "interpretation_ceiling": "A deliberately small, non-exhaustive curated sample, never a complete inventory: a count from this layer means 'records present in this sample', not 'records that exist at this location'. It carries the separate SNAPSHOT SAMPLE evidence state in the UI and must never be presented as current authoritative Madrid evidence. In particular its accommodation records are OpenStreetMap-derived and are NOT official Madrid Destino accommodation evidence; they must not be read as the authoritative accommodation register, and no count from them may be compared with a deployment-snapshot accommodation count. Retiring this OpenStreetMap-derived accommodation fallback is a separate, separately-reviewable behaviour change."
+      "interpretation_ceiling": "A deliberately small, non-exhaustive curated sample, never a complete inventory: a count from this layer means 'records present in this sample', not 'records that exist at this location'. It carries the separate SNAPSHOT SAMPLE evidence state in the UI and must never be presented as current authoritative Madrid evidence. It covers museums and tourist information ONLY. Accommodation has no packaged fallback by design: that layer is the Comunidad de Madrid tourism register on official callejero address points, committed to this repository, so it needs no third-party stand-in and must never be served from an OpenStreetMap-derived sample."
     },
     {
       "id": "geography",

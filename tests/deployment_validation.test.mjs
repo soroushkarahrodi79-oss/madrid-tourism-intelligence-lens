@@ -907,7 +907,7 @@ function healthyArtifacts() {
   for (const [id, records] of Object.entries(layers)) {
     status[id] = { ok: true, count: records.length, error: null };
   }
-  status.stay.source = "Madrid Destino / esmadrid.com";
+  status.stay.source = "Comunidad de Madrid tourism register + Official Madrid Callejero";
   // The build records the rectangle the CRTM rail query used (F-01).
   status.rail.extraction = extractionBounds.RAIL_EXTRACTION_RECORD;
   // F-02: and the reconciliation of what each CRTM service answered to that query.
@@ -1373,7 +1373,7 @@ test("a non-authoritative accommodation source fails the build", () => {
   const result = run(artifacts);
   assert.equal(result.ok, false);
   assert.match(errorText(result), /does not identify an authoritative source/);
-  assert.match(errorText(result), /must not be published as the Madrid Destino accommodation deployment artifact/);
+  assert.match(errorText(result), /must not be published as this layer's deployment artifact/);
 });
 
 test("an accommodation artifact with no source attribution fails the build", () => {
@@ -2499,10 +2499,14 @@ test("the manifest cannot present the packaged fallback as authoritative Madrid 
 
   // It must say where its records really come from, and say it is a sample.
   assert.equal(fallback.provenance_reference, "data/snapshot_provenance.json");
-  assert.match(fallback.authority, /OpenStreetMap/);
   assert.match(fallback.interpretation_ceiling, /non-exhaustive/i);
   assert.match(fallback.interpretation_ceiling, /SNAPSHOT SAMPLE/);
-  assert.match(fallback.interpretation_ceiling, /NOT official Madrid Destino accommodation evidence/);
+  // #290: the sample covers museums and tourist information only. Accommodation
+  // is an official register committed to this repository, so it has no packaged
+  // stand-in and can never be served from another publisher's records.
+  assert.match(fallback.interpretation_ceiling, /museums and tourist information ONLY/);
+  assert.match(fallback.interpretation_ceiling, /never be served from an OpenStreetMap-derived sample/);
+  assert.match(fallback.authority, /REMOVED on 7 December 2026/);
 
   // Only a mixed-provenance layer needs the pointer; the rest stay null.
   const stay = result.manifest.layers.find((l) => l.source_id === "stay");
@@ -2922,46 +2926,74 @@ test("the licensed-VUT registry entry states its ceiling and refuses the forbidd
   assert.match(vut.zero_semantics, /must never be degraded into a zero/);
 });
 
-test("the accommodation scope is named and described as city-and-surroundings, not regional", () => {
+test("the accommodation layer declares a strictly municipal scope, never a regional one", () => {
   const scopes = REAL_REGISTRY.spatial_scopes;
 
-  // The old name invited reading this feed as a Comunidad de Madrid contract.
+  // The old name invited reading an accommodation layer as a Comunidad de Madrid contract.
   assert.ok(!("madrid_region" in scopes), "no scope may be named madrid_region");
 
+  // With #290 the layer stopped being the Madrid Destino city-and-surroundings
+  // feed and became the regional register SELECTED TO THE MUNICIPALITY by the
+  // register's own localidad field, placed on municipal address points. Its
+  // envelope is therefore the municipal one, and the scope tightened rather
+  // than widened: the authority is regional, the extent is not.
   const stay = REAL_REGISTRY.sources.find((s) => s.id === "stay");
-  assert.equal(stay.expected_spatial_scope, "madrid_city_and_surroundings_feed_area");
-
-  const scope = scopes[stay.expected_spatial_scope];
-  assert.equal(scope.is_coverage_contract, false, "this box is an integrity envelope, not a coverage contract");
-  assert.match(scope.note, /INTEGRITY ENVELOPE ONLY/);
-  assert.match(scope.note, /la ciudad de Madrid y alrededores/);
-  assert.match(scope.not_a_regional_dataset, /never be read as Comunidad de Madrid coverage/);
-  assert.match(scope.not_a_regional_dataset, /must not inherit this feed as a proxy/);
-
-  // The outlying records stay reported rather than filtered.
+  assert.equal(stay.expected_spatial_scope, "madrid_city_area");
   assert.equal(stay.warn_outside_scope, "madrid_city_area");
-  assert.match(scope.note, /deliberately NOT filtered/);
 
-  // Nothing in the registry may call this source regional evidence.
-  const serialised = JSON.stringify(REAL_REGISTRY);
-  assert.doesNotMatch(serialised, /feed is regional/);
-  assert.match(stay.interpretation_ceiling, /neither a strictly municipal register nor a Comunidad de Madrid one/);
+  // The municipal box is an integrity envelope and says so itself: its job is
+  // to catch null-island, swapped or unconverted coordinates, not to assert a
+  // boundary or a coverage claim.
+  const scope = scopes[stay.expected_spatial_scope];
+  assert.match(scope.note, /not to assert an administrative boundary/);
+
+  // Nothing in the registry may read this source as regional evidence, and the
+  // ceiling must say in words whose register it is.
+  assert.doesNotMatch(JSON.stringify(REAL_REGISTRY), /feed is regional/);
+  assert.match(stay.interpretation_ceiling, /NOT a municipal register: the register's authority is the Comunidad de Madrid/);
+  assert.match(stay.interpretation_ceiling, /selected to the municipality of Madrid by the register's own localidad field/);
 });
 
-test("the accommodation catalogue is not presented as an official register", () => {
-  // Gate A (docs/ACCOMMODATION_NUMERATOR_AUDIT.md) established that this feed is
-  // a Madrid Destino tourism-promotion catalogue, not an administrative
-  // register. The deployed evidence contract must not overclaim it: no
-  // "Official …" name and no "registered establishments" ceiling.
+test("the accommodation layer is an administrative register and says what it is not", () => {
+  // Gate A ruled the Madrid Destino feed a tourism-promotion catalogue, not a
+  // register, and #290 replaced it: the source IS now an administrative
+  // register, so the overclaim to guard against changed. The layer must not be
+  // read as the accommodation stock of Madrid, as capacity, or as what is
+  // trading today, and it must never be summed with the licensed-VUT layer.
   const stay = REAL_REGISTRY.sources.find((s) => s.id === "stay");
-  assert.doesNotMatch(stay.display_name, /^Official/i);
-  assert.match(stay.display_name, /catalogue|listings/i);
-  assert.doesNotMatch(stay.interpretation_ceiling, /registered establishment/i);
-  assert.doesNotMatch(stay.interpretation_ceiling, /count of registered/i);
-  assert.match(stay.interpretation_ceiling, /not a complete administrative register/i);
-  // The Gate A correction relabels the presentation only; the evidence class is
-  // unchanged pending a separate evidence-taxonomy analysis.
-  assert.equal(stay.evidence_type, "OBSERVED");
+
+  assert.equal(stay.evidence_type, "ADMINISTRATIVE_REGISTER");
+  assert.match(stay.evidence_type_note, /no longer observations in a tourism-promotion catalogue/);
+
+  assert.match(stay.interpretation_ceiling, /Counted ONE PER ESTABLISHMENT/);
+  assert.match(stay.interpretation_ceiling, /NOT capacity, beds, places or rooms/);
+  assert.match(stay.interpretation_ceiling, /NOT evidence that an establishment is open on any given day/);
+  assert.match(stay.interpretation_ceiling, /NOT the accommodation stock of Madrid/);
+  assert.match(stay.interpretation_ceiling, /must never be summed with the licensed-VUT layer/);
+
+  // The exclusions and the unresolved remainder are stated as numbers, so the
+  // ceiling itself carries the layer's coverage limit.
+  assert.match(stay.interpretation_ceiling, /viviendas de uso turistico \(4,307 register rows in Madrid\) and casas de huespedes \(387\) are excluded by design/);
+  assert.match(stay.interpretation_ceiling, /160 of the 1,187 remaining establishments could not be placed on an official address point/);
+  assert.match(stay.interpretation_ceiling, /86\.5% of the candidate register visible/);
+
+  // Several establishments really do share a doorway, so the ceiling says that a
+  // second marker at one point is a second establishment and not a duplicate.
+  assert.match(stay.interpretation_ceiling, /265 of the 1,027 establishments sit on a coordinate shared with another/);
+  assert.match(stay.interpretation_ceiling, /never be read as one point per building/);
+
+  // Every coordinate is an official address point, and the registry says so.
+  assert.equal(stay.crosswalk_evidence.coordinate_provenance, "OFFICIAL_CALLEJERO_ADDRESS_POINT");
+  assert.equal(stay.crosswalk_evidence.provenance_state, "committed_fingerprinted_crosswalk");
+  assert.match(stay.crosswalk_evidence.claim, /no street or barrio centroid, no number interpolation and no\s+third-party geocoder/);
+  assert.match(stay.crosswalk_evidence.not_a_claim, /not coverage evidence/);
+  assert.equal(stay.crosswalk_evidence.unresolved_are_published_as_states, true);
+
+  // The dead feed must not be reachable as this layer's authority any more.
+  assert.doesNotMatch(stay.authority, /Madrid Destino|esmadrid/i);
+  assert.ok(stay.authoritative_builder.must_not_include_any.includes("esmadrid"));
+  assert.ok(stay.authoritative_builder.must_not_include_any.includes("Madrid Destino"));
+  assert.ok(stay.authoritative_builder.must_include_any.includes("Comunidad de Madrid tourism register"));
 });
 
 test("the packaged fallback declares mixed provenance and points at its record", () => {
@@ -2970,7 +3002,9 @@ test("the packaged fallback declares mixed provenance and points at its record",
   assert.match(fallback.display_name, /multi-source/i);
   assert.match(fallback.authority, /^MIXED/);
   assert.match(fallback.authority, /NOT the same set of authorities/);
-  assert.match(fallback.authority, /OpenStreetMap-derived/);
+  // The OpenStreetMap-derived accommodation sample is gone (#290) and the
+  // registry says so, with the reason, rather than quietly dropping it.
+  assert.match(fallback.authority, /REMOVED on 7 December 2026/);
   assert.equal(fallback.provenance_reference, "data/snapshot_provenance.json");
   assert.equal(fallback.provenance_state, "packaged_sample");
   assert.match(fallback.interpretation_ceiling, /non-exhaustive/i);
@@ -2981,8 +3015,14 @@ test("the packaged fallback declares mixed provenance and points at its record",
   const provenance = JSON.parse(
     fs.readFileSync(new URL("../data/snapshot_provenance.json", import.meta.url), "utf8")
   );
-  assert.match(provenance.layers.accommodation.live_source, /OpenStreetMap/);
   assert.match(provenance.layers.museums.live_source, /Madrid Open Data/);
+  // Accommodation can no longer be served from a sample of another publisher's
+  // records: the layer is an official register with no third-party stand-in.
+  assert.equal(provenance.layers.accommodation, undefined);
+  assert.match(provenance.layers_removed.accommodation.former_live_source, /OpenStreetMap/);
+  assert.match(provenance.layers_removed.accommodation.reason, /never stand in for one/);
+  const snapshot = JSON.parse(fs.readFileSync(new URL("../data/snapshot_poi.json", import.meta.url), "utf8"));
+  assert.equal(snapshot.stay, undefined, "no packaged accommodation sample may remain in the fallback ladder");
 });
 
 // ------------------------------------- planning ámbito evidence (K6, #68)

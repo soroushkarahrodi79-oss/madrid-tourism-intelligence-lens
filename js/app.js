@@ -1795,6 +1795,11 @@ let layerStatus = {};
 // loaded layer states none). It is verified against the extraction contract in
 // js/extraction-bounds.js before any Lens circle is judged against it.
 let railExtractionRecord = null;
+// What the loaded accommodation layer states about its own composition: the
+// editions of the register and the callejero it was built from, and how far the
+// published subset is from the register. Null when the loaded layer states
+// nothing, and then nothing is claimed.
+let stayComposition = null;
 let stayKindFilter = "all";
 const radii = createLensRadii();
 let active = "A";
@@ -3416,6 +3421,15 @@ if (haloRegressionRequested && haloRegressionLocal) {
     stayKindFilterValue() {
       return stayKindFilter;
     },
+    // Whether loadAllLayers() has resolved and the operational layers, their
+    // statuses and the rail extraction record are in place. A browser scenario
+    // that reads a metric before this is true reads a PRE-LOAD state — Mobility
+    // withheld because the extraction record is still unverified, a museum zero
+    // that is only "not loaded yet" — and would be asserting the loading state
+    // instead of the contract. Read-only; it drives nothing.
+    layersLoaded() {
+      return deploymentPoiRecordsReady;
+    },
     // Both Lens centres, so an invalidation regression can prove the live
     // analytical geography was left untouched.
     lensCenters() {
@@ -3843,10 +3857,20 @@ function tooltipFor(p) {
     const lines = p.lines ? ` · ${p.lines}` : "";
     return `<b>${p.name}</b><br>${mode}${lines}<br>CRTM · ${src}`;
   }
+  // Accommodation is the regional tourism register placed on official municipal
+  // address points (#290). The popup names the register's own category, the
+  // official address the coordinate comes from, and which kind of address point
+  // that is, so a building entrance is never read as a surveyed position and a
+  // facade point is never read as an entrance.
   if (p.type === "stay") {
     const accommodationFamily = p.accommodationCategory || p.accommodationType || "Accommodation";
     const subcategory = p.accommodationSubcategory ? ` · ${p.accommodationSubcategory}` : "";
-    return `<b>${p.name}</b><br>${accommodationFamily}${subcategory}<br>${LAYER_LABEL[p.type]} · ${src}`;
+    const address = p.address ? `<br>${p.address}` : "";
+    const pointKind = p.addressPoint === "FRENTE FACHADA" ? shellT("stay.point.facade")
+      : p.addressPoint === "PORTAL" ? shellT("stay.point.portal")
+      : "";
+    const point = pointKind ? `<br><span class="muted">${pointKind}</span>` : "";
+    return `<b>${p.name}</b><br>${accommodationFamily}${subcategory}${address}${point}<br>${LAYER_LABEL[p.type]} · ${src}`;
   }
   // Tourist information is the deduplicated union of two municipal catalogues
   // (#290), and some of its offices are run by other administrations. The record
@@ -7942,6 +7966,30 @@ function mobilityWithheldFoot(extractionState) {
     ? "Metro/Cercanías extraction area could not be verified"
     : "Lens extends beyond the Metro/Cercanías extraction area";
 }
+// The accommodation card's own coverage statement, built from what the loaded
+// artefact states and never from the deployment date. Two dates are involved and
+// they are not the same thing: the callejero edition the addresses come from,
+// and the day the register was retrieved — the register's publisher declares no
+// edition date of its own, so that is as far as the date evidence goes.
+function stayCompositionFoot() {
+  const c = stayComposition;
+  if (!c || !Number.isFinite(c.published) || !Number.isFinite(c.candidates)) return null;
+  const retrieved = planningDate(String(c.register_retrieved_at || "").slice(0, 10));
+  const subset = `${licenceNumber(c.published)} of ${licenceNumber(c.candidates)} registered establishments`;
+  return retrieved ? `${subset} · register retrieved ${retrieved}` : subset;
+}
+function stayCompositionNote() {
+  const c = stayComposition;
+  if (!c || !Number.isFinite(c.published) || !Number.isFinite(c.candidates)) return "";
+  const unresolved = Number.isFinite(c.unresolved) ? c.unresolved : c.candidates - c.published;
+  const edition = planningDate(c.callejero_edition);
+  const retrieved = planningDate(String(c.register_retrieved_at || "").slice(0, 10));
+  // Two catalogued sentences, not a concatenation: the copy catalogue matches a
+  // title as one whole string, so each variant is a phrase of its own.
+  const subset = `${licenceNumber(c.published)} of ${licenceNumber(c.candidates)} registered establishments could be placed on an official address point; ${licenceNumber(unresolved)} could not and are absent from the map. A zero in this card is a zero of the subset drawn here, not demonstrated absence of accommodation in the territory.`;
+  if (!edition || !retrieved) return subset;
+  return `${subset} Addresses come from the official callejero edition of ${edition}; the register was retrieved on ${retrieved} and its publisher declares no edition date. Neither is the date this deployment was published.`;
+}
 function mobilityExtractionNote(evidence) {
   if (!evidence) return "";
   return evidence.withheld
@@ -8029,9 +8077,12 @@ function renderPlaceIndicators(s, geometry, heat) {
     value: s.stay,
     status: combinedStatus(layerStatus, ["stays"]),
     liveFoot: `${stayFilterLabel()} · within lens`,
-    publishedFoot: `${stayFilterLabel()} · deployment snapshot`,
+    publishedFoot: stayCompositionFoot()
+      ? `${stayFilterLabel()} · ${stayCompositionFoot()}`
+      : `${stayFilterLabel()} · deployment snapshot`,
     snapshotFoot: `${stayFilterLabel()} · sample, not exhaustive`,
     unavailableFoot: shellT("coverage.stayUnavailable"),
+    note: stayCompositionNote(),
   });
   renderCountMetric({
     valueId: "mobilityValue",
@@ -10083,13 +10134,14 @@ async function boot() {
   drawHatiStudyArea();
   hatiAssets.forEach((a) => addMarker(hatiPointFor(a, timestep)));
 
-  const { points, layerStatus: status, extraction } = await loadAllLayers(snapshotPOI, runtimePOI);
+  const { points, layerStatus: status, extraction, composition } = await loadAllLayers(snapshotPOI, runtimePOI);
   poiPoints = points;
   layerStatus = status;
   loadedPoiSourceStatus = status;
   loadedPoiVersion = runtimePOI.generatedAt ?? null;
   loadedPoiLiveRetrievedAt = new Date().toISOString();
   railExtractionRecord = extraction?.rail ?? null;
+  stayComposition = composition?.stay ?? null;
   deploymentPoiRecordsReady = true;
   renderDeploymentPoiCount();
 

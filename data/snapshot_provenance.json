@@ -16,13 +16,6 @@
       "exhaustive": false,
       "count": 2
     },
-    "accommodation": {
-      "live_source": "OpenStreetMap via Overpass API (tourism=hotel|hostel|guest_house|apartment)",
-      "snapshot_captured": "2026-09-25",
-      "snapshot_method": "Manually curated from OpenStreetMap (ODbL) for well-known hotels in the study area.",
-      "exhaustive": false,
-      "count": 6
-    },
     "bicimad": {
       "live_source": "EMT Madrid - BiciMAD station CSV (https://datos.emtmadrid.es)",
       "snapshot_captured": null,
@@ -31,5 +24,13 @@
       "count": 0
     }
   },
-  "note": "Snapshot layers exist to keep the spatial-lens interaction demonstrable when a live API is unavailable. The UI must label points sourced from a snapshot as 'SNAPSHOT SAMPLE' (never as if it were a live, exhaustive count) and must never present them with the same live-data badge as a successful live fetch. A layer with no reliable fallback (BiciMAD) must be shown as UNAVAILABLE, never approximated."
+  "note": "Snapshot layers exist to keep the spatial-lens interaction demonstrable when a live API is unavailable. The UI must label points sourced from a snapshot as 'SNAPSHOT SAMPLE' (never as if it were a live, exhaustive count) and must never present them with the same live-data badge as a successful live fetch. A layer with no reliable fallback (BiciMAD) must be shown as UNAVAILABLE, never approximated.",
+  "layers_removed": {
+    "accommodation": {
+      "removed": "2026-12-07",
+      "issue": "#290",
+      "former_live_source": "OpenStreetMap via Overpass API (tourism=hotel|hostel|guest_house|apartment)",
+      "reason": "The accommodation layer is the Comunidad de Madrid tourism register placed on official municipal callejero address points, and that crosswalk is committed to this repository, so the layer needs no third-party fallback. An OpenStreetMap-derived sample of six well-known hotels sat AHEAD of that official register in the fallback ladder: had the deployment artefact been missing, the browser would have drawn six curated points where 1,027 registered establishments exist. A sample from a different publisher, under a different licence, with a different universe, is not a degraded version of an official register and must never stand in for one."
+    }
+  }
 }

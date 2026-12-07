@@ -160,7 +160,15 @@ export const PANEL_AUDIT = ({ rootSelector, designed, includeFocus }) => {
       // Only boxes WIDTH-DETERMINED by their parent (block/grid stretch) are
       // asymmetric by accident; flex/inline items size to their content.
       const stretched = /^(block|grid|flow-root|list-item)$/.test(getComputedStyle(parent).display);
-      if (paints(el) && !inline && stretched && !designedRegion) {
+      // A PROPORTIONAL FILL is not chrome: its width is the published value
+      // itself, written by the application as an inline percentage (the category
+      // mix bars, the residence-composition bar). A category at 99% leaves 1% of
+      // the row on the right by definition, and that remainder is the reading,
+      // not an uneven inset. Only the asymmetry rule is waived — such a fill
+      // that genuinely left its row would still be reported as an `escape`, and
+      // every other finding still applies to it.
+      const proportionalFill = /%\s*$/.test(el.style.width || "");
+      if (paints(el) && !inline && stretched && !designedRegion && !proportionalFill) {
         let vis = parent;
         while (vis !== root && !paints(vis)) vis = vis.parentElement;
         const vb = contentBox(vis);

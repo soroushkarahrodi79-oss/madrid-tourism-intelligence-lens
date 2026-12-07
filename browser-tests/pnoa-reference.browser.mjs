@@ -155,21 +155,21 @@ test("palette follows the imagery actually shown: failure, retry by pan, zoom, o
   assert.equal(await lensStroke(page), baseStroke, "all tiles failed: palette matches the visible basemap");
 
   net.ign = "ok"; // service recovers; a pan requests fresh tiles (retry)
-  await page.evaluate(() => map.panBy([1500, 0], { animate: false }));
+  await page.evaluate(() => { map.panBy([1500, 0], { animate: false }); });
   await waitState(page, "on");
   assert.equal(await lensStroke(page), "#ffffff", "imagery loaded: satellite palette");
 
-  await page.evaluate(() => map.zoomIn(1, { animate: false }));
+  await page.evaluate(() => { map.zoomIn(1, { animate: false }); });
   await waitState(page, "on");
   assert.equal(await lensStroke(page), "#ffffff", "still imagery after zoom");
 
   net.ign = "down"; // new view cannot be fetched: the old imagery is gone with it
-  await page.evaluate(() => map.panBy([1500, 0], { animate: false }));
+  await page.evaluate(() => { map.panBy([1500, 0], { animate: false }); });
   await waitState(page, "error");
   assert.equal(await lensStroke(page), baseStroke, "failure after success returns to the basemap palette");
 
   net.ign = "ok";
-  await page.evaluate(() => map.panBy([-1500, 0], { animate: false }));
+  await page.evaluate(() => { map.panBy([-1500, 0], { animate: false }); });
   await waitState(page, "on");
   assert.equal(await lensStroke(page), "#ffffff");
 
