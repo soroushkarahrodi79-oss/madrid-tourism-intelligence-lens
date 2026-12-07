@@ -205,6 +205,15 @@ The station layer is a dated official inventory of station locations. It is not
 evidence that a station is in service on any given day, and no live schedule,
 frequency or routing claim is made or implied.
 
+The tourist-information layer is the deduplicated union of two municipal
+catalogues, 201105 (municipal information points) and 206577 (tourist offices and
+information points in the city). **Some of its records are offices operated by
+other administrations**, such as the Comunidad de Madrid, the Madrid Film Office
+and Oficina Joven TIVE. A count from this layer is a count of official tourist
+information service points of any operator, never a count of municipal provision.
+Each record names its catalogue and its operator in the popup. Presence is not
+service hours, staffing, languages offered or quality.
+
 Accommodation type filters are descriptive source classifications. They do
 not imply quality, price, legal status, availability, occupancy, or suitability.
 Records without source type metadata remain unclassified rather than being

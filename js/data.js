@@ -6,11 +6,24 @@
 const LIVE_SOURCES = {
   museums: "https://datos.madrid.es/dataset/201132-0-museos/resource/201132-2-museos-json/download/201132-2-museos-json.json",
   info: "https://datos.madrid.es/dataset/201105-0-informacion-turismo/resource/201105-0-informacion-turismo-json/download/201105-0-informacion-turismo-json.json",
+  // Tourist information is published in two independent municipal datasets and
+  // the layer is their deduplicated union (#290); see scripts/build_runtime_poi.mjs.
+  offices: "https://datos.madrid.es/dataset/206577-0-oficinas-turismo/resource/206577-0-oficinas-turismo-json/download/206577-0-oficinas-turismo.json",
   bikes: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv",
   metroStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M4_Red/FeatureServer/0/query",
   cercaniasStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M5_Red/FeatureServer/0/query",
   overpass: "https://overpass.kumi.systems/api/interpreter",
 };
+
+// Tourist information is published in TWO independent municipal catalogues, and
+// the layer is their declared, deduplicated union (#290). The descriptors live
+// here so the deployment builder and the browser fallback union the SAME two
+// catalogues, in the same order: the first catalogue wins a tie, so a record
+// published by both keeps the municipal 201105 attribution it already had.
+const MADRID_INFO_CATALOGUES = [
+  { id: "201105", urlKey: "info", dataset: "https://datos.madrid.es/dataset/201105-0-informacion-turismo" },
+  { id: "206577", urlKey: "offices", dataset: "https://datos.madrid.es/dataset/206577-0-oficinas-turismo" },
+];
 
 // The rail query rectangle is defined once in js/extraction-bounds.js (shared with
 // scripts/build_runtime_poi.mjs). It is an extraction query boundary, not proof of
@@ -28,22 +41,74 @@ function coordsOfMadridRecord(r) {
   return [Number(loc.latitude ?? r.latitude), Number(loc.longitude ?? r.longitude)];
 }
 
-function parseMadridOpenData(data, type) {
+// The catalogue's OWN identifier for a record, e.g. "178759". It is the only
+// stable identity the publisher gives: a record keeps it across editions and
+// across the catalogues that republish it, while its position in `@graph` does
+// not. Everything that has to recognise the same record twice — deduplicating
+// the two tourist-information catalogues above all — keys on this and never on
+// an index.
+function officialRecordId(record) {
+  const id = String(record?.id ?? "").trim();
+  return id || null;
+}
+
+// One parser for both callers: the deployment builder (scripts/build_runtime_poi.mjs
+// imports it from here) and the browser fallback. `provenance` is the only thing
+// that differs between them, so the two can never drift into parsing the same
+// catalogue into two different universes.
+//
+// A record WITHOUT an official id keeps a positional id, but one scoped to the
+// catalogue it came from (`scope`), so two different records that merely sit at
+// the same index in two catalogues can never collide and silently delete one
+// another. A record with an official id is identified by it alone, so the same
+// record published by both catalogues is recognised as one.
+function parseMadridOpenData(data, type, provenance = "live", scope = null) {
   const arr = data["@graph"] || data.graph || [];
   return arr
     .map((r, i) => {
       const [lat, lon] = coordsOfMadridRecord(r);
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+      const recordId = officialRecordId(r);
+      const identity = recordId ?? `${scope ? `${scope}-` : ""}index-${i}`;
       return {
-        id: `${type}-live-${i}`,
+        id: `${type}-${provenance}-${identity}`,
         type,
         name: cleanText(r.title || r.name || r.organization?.["organization-name"] || type),
         lat,
         lon,
-        provenance: "live",
+        recordId,
+        // The operator the catalogue itself names, carried so a Comunidad de
+        // Madrid office is never read as a municipal one. Never inferred from
+        // the record's name.
+        operator: cleanText(r.organization?.["organization-name"] || "") || null,
+        provenance,
       };
     })
     .filter(Boolean);
+}
+
+// The union of the tourist-information catalogues, keyed on the OFFICIAL
+// catalogue record id. Two things it must do, and the reason each exists:
+//
+//   - A record published by BOTH catalogues appears once. 206577 republishes
+//     201105's single record under the same official id (178759), so without
+//     this the layer would hold the same information point twice.
+//   - Two DIFFERENT records never delete each other. Keying on a position in
+//     `@graph` would have dropped 206577's first record merely because 201105
+//     also has a first record, losing a real tourist office with no trace.
+//
+// A record the publisher gives no id is never deduplicated against anything: it
+// is kept under its own catalogue-scoped key, because an absent identity is not
+// evidence of sameness.
+function unionInfoCatalogues(perCatalogue) {
+  const byIdentity = new Map();
+  for (const points of perCatalogue) {
+    for (const point of points) {
+      const identity = point.recordId ? `record:${point.recordId}` : `point:${point.id}`;
+      if (!byIdentity.has(identity)) byIdentity.set(identity, point);
+    }
+  }
+  return [...byIdentity.values()];
 }
 
 // EMT station CSV (";"-separated). Shared with scripts/build_runtime_poi.mjs.
@@ -255,9 +320,20 @@ async function loadAllLayers(snapshotPOI, runtimePOI = {}) {
     loadLayer("museums", "museum", () =>
       fetchJSON(LIVE_SOURCES.museums).then((d) => parseMadridOpenData(d, "museum"))
     ),
-    loadLayer("info", "info", () =>
-      fetchJSON(LIVE_SOURCES.info).then((d) => parseMadridOpenData(d, "info"))
-    ),
+    // The live fallback unions the SAME two catalogues as the deployment builder,
+    // through the SAME union helper and keyed on the SAME official catalogue
+    // record id, so the browser can never show a narrower — or a different —
+    // universe than the published artefact. Each record carries the catalogue it
+    // came from, so a Comunidad de Madrid office is never read as a municipal
+    // one. One catalogue failing fails the layer, as before.
+    loadLayer("info", "info", async () => {
+      const perCatalogue = await Promise.all(MADRID_INFO_CATALOGUES.map(async (catalogue) => {
+        const data = await fetchJSON(LIVE_SOURCES[catalogue.urlKey]);
+        return parseMadridOpenData(data, "info", "live", catalogue.id)
+          .map((point) => ({ ...point, catalogue: catalogue.id }));
+      }));
+      return unionInfoCatalogues(perCatalogue);
+    }),
     loadLayer("bikes", "bike", () => fetchJSON(LIVE_SOURCES.bikes, 8000, "text").then((csv) => parseBiciMadCsv(csv).points)),
     loadLayer("rail", "rail", async () => {
       const [metro, cercanias] = await Promise.all([
@@ -297,6 +373,9 @@ if (typeof module !== "undefined" && module.exports) {
     publishedFor,
     declaredUnavailable,
     parseMadridOpenData,
+    officialRecordId,
+    unionInfoCatalogues,
+    MADRID_INFO_CATALOGUES,
     parseBiciMadCsv,
     parseCrtmStations,
     crtmStationQuery,

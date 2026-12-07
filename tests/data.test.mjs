@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadAllLayers, parseCrtmStations, crtmStationQuery, parseBiciMadCsv } from "../js/data.js";
+import fs from "node:fs";
+import {
+  loadAllLayers, parseCrtmStations, crtmStationQuery, parseBiciMadCsv,
+  parseMadridOpenData, unionInfoCatalogues, officialRecordId, MADRID_INFO_CATALOGUES,
+} from "../js/data.js";
 
 const snapshotPOI = {
   museum: [{ id: "m1", name: "Test Museum", lat: 40.41, lon: -3.69 }],
@@ -252,4 +256,169 @@ test("loadAllLayers: an artefact that says nothing about a layer still uses the 
   } finally {
     global.fetch = realFetch;
   }
+});
+
+// --- #290: tourist information is a deduplicated union of two catalogues ------
+
+const infoGraph = (...records) => ({
+  "@graph": records.map(([id, title, lat, lon]) => ({ id, title, location: { latitude: lat, longitude: lon } })),
+});
+
+test("loadAllLayers: the info layer unions BOTH municipal catalogues and deduplicates on the record id", async () => {
+  const realFetch = global.fetch;
+  // 201105 collapsed to one record; 206577 publishes three, INCLUDING that one.
+  const byUrl = {
+    "201105": infoGraph(["178759", "Barajas T4", 40.4519, -3.5860]),
+    "206577": infoGraph(
+      ["178759", "Barajas T4", 40.4519, -3.5860],
+      ["7805", "Centro de Turismo Plaza Mayor", 40.4158, -3.7074],
+      ["11209095", "Centro de Turismo de Sol. Comunidad de Madrid", 40.4166, -3.7028],
+    ),
+  };
+  global.fetch = async (url) => {
+    const key = Object.keys(byUrl).find((k) => String(url).includes(k));
+    if (!key) throw new Error("simulated network failure");
+    return { ok: true, json: async () => byUrl[key] };
+  };
+  try {
+    const { points, layerStatus } = await loadAllLayers({ museum: [], info: [], stay: [] });
+    const info = points.filter((p) => p.type === "info");
+    assert.equal(layerStatus.info, "live");
+    assert.equal(info.length, 3, "the union, not the larger catalogue copied over the smaller one");
+    assert.equal(new Set(info.map((p) => p.id)).size, 3, "no record is published twice");
+    assert.ok(info.some((p) => p.name === "Centro de Turismo de Sol. Comunidad de Madrid"),
+      "offices run by other administrations are part of the declared universe");
+  } finally {
+    global.fetch = realFetch;
+  }
+});
+
+test("loadAllLayers: one broken info catalogue fails the layer closed, it is never silently dropped", async () => {
+  const realFetch = global.fetch;
+  global.fetch = async (url) => {
+    if (String(url).includes("206577")) throw new Error("simulated catalogue outage");
+    if (String(url).includes("201105")) return { ok: true, json: async () => infoGraph(["178759", "Barajas T4", 40.4519, -3.586]) };
+    throw new Error("simulated network failure");
+  };
+  try {
+    const { points, layerStatus } = await loadAllLayers({ museum: [], info: [], stay: [] });
+    assert.equal(layerStatus.info, "unavailable");
+    assert.equal(points.some((p) => p.type === "info"), false, "a partial universe is never published as the layer");
+  } finally {
+    global.fetch = realFetch;
+  }
+});
+
+// The two catalogues publish DIFFERENT records at the same position, and share
+// one record at different positions. A union keyed on a position in `@graph`
+// satisfies neither: it deletes a real tourist office that happens to sit where
+// another catalogue also has a record, and it keeps the shared record twice.
+// This is the real shape of the two catalogues on 6 December 2026: 206577's
+// first record is Plaza Mayor (7805), and the record it shares with 201105
+// (178759) is its ninth.
+test("loadAllLayers: different records at the same position both survive the union", async () => {
+  const realFetch = global.fetch;
+  const byUrl = {
+    "201105": infoGraph(["178759", "Barajas T4", 40.4519, -3.5860]),
+    "206577": infoGraph(
+      ["7805", "Centro de Turismo Plaza Mayor", 40.4158, -3.7074],
+      ["3344", "Faro de Moncloa", 40.4352, -3.7196],
+      ["178759", "Barajas T4", 40.4519, -3.5860],
+    ),
+  };
+  global.fetch = async (url) => {
+    const key = Object.keys(byUrl).find((k) => String(url).includes(k));
+    if (!key) throw new Error("simulated network failure");
+    return { ok: true, json: async () => byUrl[key] };
+  };
+  try {
+    const { points } = await loadAllLayers({ museum: [], info: [], stay: [] });
+    const info = points.filter((p) => p.type === "info");
+    assert.deepEqual(info.map((p) => p.recordId).sort(), ["178759", "3344", "7805"]);
+    assert.ok(info.some((p) => p.name === "Centro de Turismo Plaza Mayor"),
+      "a real tourist office must not be deleted for sharing an index with another catalogue's record");
+    // The record BOTH catalogues publish appears once, under the first
+    // catalogue's attribution, not once per catalogue.
+    const shared = info.filter((p) => p.recordId === "178759");
+    assert.equal(shared.length, 1);
+    assert.equal(shared[0].catalogue, "201105");
+  } finally {
+    global.fetch = realFetch;
+  }
+});
+
+test("a record the publisher gives no id is never deduplicated against another", async () => {
+  const realFetch = global.fetch;
+  const anonymous = (title, lat, lon) => ({ title, location: { latitude: lat, longitude: lon } });
+  const byUrl = {
+    "201105": { "@graph": [anonymous("Sin identificador A", 40.4100, -3.7000)] },
+    "206577": { "@graph": [anonymous("Sin identificador B", 40.4200, -3.7100)] },
+  };
+  global.fetch = async (url) => {
+    const key = Object.keys(byUrl).find((k) => String(url).includes(k));
+    if (!key) throw new Error("simulated network failure");
+    return { ok: true, json: async () => byUrl[key] };
+  };
+  try {
+    const info = (await loadAllLayers({ museum: [], info: [], stay: [] })).points.filter((p) => p.type === "info");
+    assert.equal(info.length, 2, "an absent identity is not evidence of sameness");
+    assert.deepEqual(info.map((p) => p.recordId), [null, null]);
+    assert.equal(new Set(info.map((p) => p.id)).size, 2, "each keeps a key scoped to its own catalogue");
+  } finally {
+    global.fetch = realFetch;
+  }
+});
+
+test("the official record id is the catalogue's own, never a position", () => {
+  assert.equal(officialRecordId({ id: "178759" }), "178759");
+  assert.equal(officialRecordId({ id: " 7805 " }), "7805");
+  assert.equal(officialRecordId({ id: "" }), null);
+  assert.equal(officialRecordId({}), null);
+  assert.equal(officialRecordId(null), null);
+});
+
+test("the builder and the browser fallback parse one catalogue into the same universe", () => {
+  // Semantic parity: the same bytes must yield the same records, the same
+  // official identities and the same attribution on both paths. Only the
+  // provenance marker differs, which is the point of the marker.
+  const graph = infoGraph(
+    ["178759", "Barajas T4", 40.4519, -3.5860],
+    ["7805", "Plaza Mayor", 40.4158, -3.7074],
+  );
+  const published = parseMadridOpenData(graph, "info", "published", "201105");
+  const live = parseMadridOpenData(graph, "info", "live", "201105");
+
+  assert.deepEqual(published.map((p) => p.recordId), live.map((p) => p.recordId));
+  assert.deepEqual(published.map((p) => p.name), live.map((p) => p.name));
+  assert.deepEqual(published.map((p) => p.operator), live.map((p) => p.operator));
+  assert.deepEqual(published.map((p) => p.id), ["info-published-178759", "info-published-7805"]);
+  assert.deepEqual(live.map((p) => p.id), ["info-live-178759", "info-live-7805"]);
+
+  // And the union helper is the same function, so both reach the same universe.
+  const other = parseMadridOpenData(infoGraph(["7805", "Plaza Mayor", 40.4158, -3.7074]), "info", "published", "206577");
+  assert.deepEqual(
+    unionInfoCatalogues([published, other]).map((p) => p.recordId).sort(),
+    ["178759", "7805"],
+  );
+});
+
+test("both callers union the same two catalogues, in the same order", () => {
+  assert.deepEqual(MADRID_INFO_CATALOGUES.map((c) => c.id), ["201105", "206577"]);
+  const data = fs.readFileSync(new URL("../js/data.js", import.meta.url), "utf8");
+  // The fallback resolves each catalogue's URL from the one source table.
+  assert.match(data, /LIVE_SOURCES\[catalogue\.urlKey\]/);
+});
+
+test("the deployment builder declares both catalogues and unions them on the record id", () => {
+  const builder = fs.readFileSync(new URL("../scripts/build_runtime_poi.mjs", import.meta.url), "utf8");
+  assert.match(builder, /206577-0-oficinas-turismo/);
+  // The catalogues and the union come from js/data.js, so the published artefact
+  // and the browser fallback can never disagree about which records exist.
+  assert.match(builder, /lensData\.MADRID_INFO_CATALOGUES/);
+  assert.match(builder, /lensData\.unionInfoCatalogues\(perCatalogue\)/);
+  assert.doesNotMatch(builder, /byId\.set\(point\.id, point\)/, "no second, drifting union implementation");
+  // The floor is applied to the union, which is the universe the layer claims.
+  assert.match(builder, /points\.length < infoFloor/);
+  // Every member catalogue is validated on its own, so one bad catalogue fails closed.
+  assert.match(builder, /function validatedInfoCatalogue\(catalogue, data\)/);
 });

@@ -778,6 +778,33 @@ state, distinct from source unavailability, the layer being OFF and an observed
 zero. BiciMAD, museums and tourist-information points are downloaded without a
 spatial filter and are unchanged.
 
+#### Tourist information: a declared union of two catalogues (#290)
+
+The municipal catalogue publishes tourist information in **two independent
+datasets**, and the layer is their **deduplicated union**, keyed on the catalogue
+record id:
+
+| catalogue | title | universe |
+|---|---|---|
+| [201105](https://datos.madrid.es/dataset/201105-0-informacion-turismo) | Puntos de información turística | Municipal tourist information points. |
+| [206577](https://datos.madrid.es/dataset/206577-0-oficinas-turismo) | Oficinas de turismo en Madrid | Tourist offices and information points in the city, **including** ones operated by other administrations and bodies (Comunidad de Madrid, Madrid Film Office, Oficina Joven TIVE). |
+
+On 2026-12-06 catalogue 201105 published a single record (Barajas T4, id 178759),
+below its structural floor of four, so the layer withheld itself and the map lost
+tourist information entirely — while catalogue 206577 was publishing 16
+well-formed records, **including that same record under the same id**.
+
+This is a **declared widening of the layer's universe, not a substitution**. Every
+published record carries the catalogue it came from and the operator that
+catalogue names, the popup shows both, and no record is reattributed. The layer is
+therefore no longer described as municipal-only: a count from it is a count of
+official tourist information service points of any operator. Each catalogue is
+validated separately — schema, ids, coordinates, scope — and a malformed one still
+fails the layer closed. The structural floor of four is unchanged and is applied
+to the union, which is the universe the layer claims. Per-catalogue counts, the
+size of the union and the number of duplicates removed are recorded in every build
+at `runtime_poi.json` → `status.info.composition`.
+
 #### Rail retrieval reconciliation (F-02)
 
 A **second, separate claim** from the extraction boundary above. Before the
