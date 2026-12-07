@@ -2499,10 +2499,14 @@ test("the manifest cannot present the packaged fallback as authoritative Madrid 
 
   // It must say where its records really come from, and say it is a sample.
   assert.equal(fallback.provenance_reference, "data/snapshot_provenance.json");
-  assert.match(fallback.authority, /OpenStreetMap/);
   assert.match(fallback.interpretation_ceiling, /non-exhaustive/i);
   assert.match(fallback.interpretation_ceiling, /SNAPSHOT SAMPLE/);
-  assert.match(fallback.interpretation_ceiling, /NOT official Madrid Destino accommodation evidence/);
+  // #290: the sample covers museums and tourist information only. Accommodation
+  // is an official register committed to this repository, so it has no packaged
+  // stand-in and can never be served from another publisher's records.
+  assert.match(fallback.interpretation_ceiling, /museums and tourist information ONLY/);
+  assert.match(fallback.interpretation_ceiling, /never be served from an OpenStreetMap-derived sample/);
+  assert.match(fallback.authority, /REMOVED on 7 December 2026/);
 
   // Only a mixed-provenance layer needs the pointer; the rest stay null.
   const stay = result.manifest.layers.find((l) => l.source_id === "stay");
@@ -2998,7 +3002,9 @@ test("the packaged fallback declares mixed provenance and points at its record",
   assert.match(fallback.display_name, /multi-source/i);
   assert.match(fallback.authority, /^MIXED/);
   assert.match(fallback.authority, /NOT the same set of authorities/);
-  assert.match(fallback.authority, /OpenStreetMap-derived/);
+  // The OpenStreetMap-derived accommodation sample is gone (#290) and the
+  // registry says so, with the reason, rather than quietly dropping it.
+  assert.match(fallback.authority, /REMOVED on 7 December 2026/);
   assert.equal(fallback.provenance_reference, "data/snapshot_provenance.json");
   assert.equal(fallback.provenance_state, "packaged_sample");
   assert.match(fallback.interpretation_ceiling, /non-exhaustive/i);
@@ -3009,8 +3015,14 @@ test("the packaged fallback declares mixed provenance and points at its record",
   const provenance = JSON.parse(
     fs.readFileSync(new URL("../data/snapshot_provenance.json", import.meta.url), "utf8")
   );
-  assert.match(provenance.layers.accommodation.live_source, /OpenStreetMap/);
   assert.match(provenance.layers.museums.live_source, /Madrid Open Data/);
+  // Accommodation can no longer be served from a sample of another publisher's
+  // records: the layer is an official register with no third-party stand-in.
+  assert.equal(provenance.layers.accommodation, undefined);
+  assert.match(provenance.layers_removed.accommodation.former_live_source, /OpenStreetMap/);
+  assert.match(provenance.layers_removed.accommodation.reason, /never stand in for one/);
+  const snapshot = JSON.parse(fs.readFileSync(new URL("../data/snapshot_poi.json", import.meta.url), "utf8"));
+  assert.equal(snapshot.stay, undefined, "no packaged accommodation sample may remain in the fallback ladder");
 });
 
 // ------------------------------------- planning ámbito evidence (K6, #68)

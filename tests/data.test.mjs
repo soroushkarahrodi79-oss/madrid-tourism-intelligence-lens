@@ -422,3 +422,44 @@ test("the deployment builder declares both catalogues and unions them on the rec
   // Every member catalogue is validated on its own, so one bad catalogue fails closed.
   assert.match(builder, /function validatedInfoCatalogue\(catalogue, data\)/);
 });
+
+// -------------------------------------------------- accommodation composition
+// #290 review point 4: the card that shows an accommodation count must be able
+// to say which subset of the register it is showing, and from which source
+// editions, without inferring either from the deployment date.
+test("loadAllLayers: the accommodation composition is carried only when the loaded layer is the published artefact", async () => {
+  const realFetch = global.fetch;
+  global.fetch = async () => { throw new Error("simulated network failure"); };
+  const composition = { published: 1027, candidates: 1187, unresolved: 160, register_retrieved_at: "2026-12-06T22:06:29Z", callejero_edition: "2026-11-29" };
+  const runtimePOI = {
+    layers: { stay: [{ id: "r1", name: "Registered hotel", lat: 40.41, lon: -3.7, stayKind: "hotel" }] },
+    status: { stay: { ok: true, count: 1, composition } },
+  };
+  try {
+    const published = await loadAllLayers(snapshotPOI, runtimePOI);
+    assert.equal(published.layerStatus.stays, "published");
+    assert.deepEqual(published.composition.stay, composition);
+
+    // No published accommodation layer: the browser read the committed
+    // crosswalk itself, which carries no metadata file, so nothing is stated.
+    const unpublished = await loadAllLayers(snapshotPOI, { layers: {}, status: {} });
+    assert.notEqual(unpublished.layerStatus.stays, "published");
+    assert.equal(unpublished.composition.stay, null);
+  } finally {
+    global.fetch = realFetch;
+  }
+});
+
+test("the accommodation card states the subset and the source dates, and never the deployment date", async () => {
+  const app = fs.readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(app, /stayComposition = composition\?\.stay \?\? null/);
+  // The published foot carries the subset; it does not say "deployment
+  // snapshot" when the artefact states its composition.
+  assert.match(app, /publishedFoot: stayCompositionFoot\(\)/);
+  assert.match(app, /of \$\{licenceNumber\(c\.candidates\)\} registered establishments/);
+  // The zeros statement the review asked for, verbatim in the note.
+  assert.match(app, /a zero of the subset drawn here, not demonstrated absence of accommodation in the territory/);
+  // Two distinct source dates, neither of them the deployment date.
+  assert.match(app, /callejero edition of \$\{edition\}/);
+  assert.match(app, /publisher declares no edition date/);
+});

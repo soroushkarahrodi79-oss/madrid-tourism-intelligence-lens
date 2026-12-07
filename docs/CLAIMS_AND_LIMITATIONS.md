@@ -132,13 +132,30 @@ establish, measure, or infer:
   HOLD). The pilot supports keeping the circle free of "within X minutes' walk",
   "nearby on foot" and "accessible" wording; it does not turn the circle into an
   accessibility measure.
+- Any individual location of a licensed tourist dwelling (VUT). The municipal
+  source (dataset 300694) carries 1,031 verified points with official geometry,
+  and this application deliberately does **not** draw them: they are dwellings,
+  and publishing them individually would publish private homes as map points.
+  Licensed VUT activity is read only as the aggregated per-barrio figure that
+  already exists. Decided by the owner on 2026-12-07 (#290); an evaluation of
+  any aggregated representation and its privacy conditions is registered as
+  separate work.
 - Any accommodation-per-resident, hotels-per-1,000-residents, tourism-density
-  or tourism-pressure figure. The application holds a Madrid Destino
-  accommodation layer and a resident denominator and deliberately computes **no
-  ratio between them**: a Gate A audit examined exactly that division and ruled
-  NO-GO, because that layer is a tourism-promotion catalogue, not an
-  administrative register
-  ([ACCOMMODATION_NUMERATOR_AUDIT.md](ACCOMMODATION_NUMERATOR_AUDIT.md)). The
+  or tourism-pressure figure. The application holds an accommodation layer and a
+  resident denominator and deliberately computes **no ratio between them**. A
+  Gate A audit examined exactly that division and ruled NO-GO on the then
+  accommodation source, the Madrid Destino promotion catalogue, because it was
+  not an administrative register
+  ([ACCOMMODATION_NUMERATOR_AUDIT.md](ACCOMMODATION_NUMERATOR_AUDIT.md)). That
+  catalogue is gone, and since 2026-12-07 (#290) the layer is built from the
+  Comunidad de Madrid tourism register, which **is** an administrative register —
+  but the NO-GO stands on its own second ground: the published layer is the
+  **georeferenced subset** of that register (1,027 of 1,187 candidate
+  establishments, after excluding viviendas de uso turístico and casas de
+  huéspedes by design), so a ratio built on it would divide a known-incomplete
+  numerator by a complete denominator and read as a rate of the territory. A
+  zero in the layer is a zero of the represented subset, not demonstrated
+  absence of accommodation. Re-opening the ratio would need its own gate. The
   one per-resident figure the application does publish uses a **different,
   separately qualified source** — granted municipal VUT activity licences,
   admitted at Gate B

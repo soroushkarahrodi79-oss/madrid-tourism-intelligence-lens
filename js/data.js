@@ -375,7 +375,17 @@ async function loadAllLayers(snapshotPOI, runtimePOI = {}) {
         : null,
   };
 
-  return { points, layerStatus, extraction };
+  // What the loaded accommodation layer states about its own composition: the
+  // register and callejero editions it was built from, and how far the published
+  // subset is from the register. Only a published artefact can state this; a
+  // live read of the committed crosswalk carries the crosswalk's own metadata
+  // file, which the browser does not fetch, so it states nothing rather than
+  // guessing.
+  const composition = {
+    stay: layerStatus.stays === "published" ? runtimePOI?.status?.stay?.composition ?? null : null,
+  };
+
+  return { points, layerStatus, extraction, composition };
 }
 
 if (typeof module !== "undefined" && module.exports) {

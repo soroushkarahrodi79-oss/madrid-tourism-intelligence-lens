@@ -23,6 +23,7 @@ Run after `scripts/build_runtime_poi.mjs`:
 from __future__ import annotations
 
 import json
+import re
 import pathlib
 import sys
 from collections import Counter
@@ -88,6 +89,14 @@ def main() -> int:
     records = [r for r in crosswalk.get("records", []) if r.get("state") == "RESOLVED"]
     points = [point_from(r) for r in records]
     counts = crosswalk.get("counts", {})
+    sources_meta = meta.get("sources") or {}
+    register = sources_meta.get("accommodation_register") or {}
+    callejero = sources_meta.get("callejero") or {}
+    # The callejero resource is published one dated file at a time
+    # (direccionesvigentes_YYYYMMDD.csv); that date is the edition, and it is
+    # read from the URL the crosswalk actually downloaded, never assumed.
+    edition_match = re.search(r"direccionesvigentes_(\d{4})(\d{2})(\d{2})", callejero.get("download_url") or "")
+    callejero_edition = "-".join(edition_match.groups()) if edition_match else None
 
     layers["stay"] = points
     status["stay"] = {
@@ -102,6 +111,15 @@ def main() -> int:
         "composition": {
             "crosswalk_contract_version": crosswalk.get("contract_version"),
             "crosswalk_generated_at": meta.get("generated_at"),
+            # The dates of the SOURCES, kept apart from the crosswalk build date
+            # and from the deployment date. The register declares no edition
+            # date of its own, so what is published is the date it was retrieved
+            # and the fact that the publisher declared none; the callejero
+            # edition is the dated resource the Ayuntamiento published.
+            "register_retrieved_at": register.get("retrieved_at"),
+            "register_edition_state": register.get("source_state"),
+            "callejero_edition": callejero_edition,
+            "callejero_retrieved_at": callejero.get("retrieved_at"),
             "register_rows_in_madrid": counts.get("register_rows_in_madrid"),
             "excluded_universes": {
                 key: value.get("records_in_madrid")
