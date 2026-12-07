@@ -37,7 +37,7 @@ linkage and no apportionment of any figure into a Lens circle.
 
 | Role | Source | Licence |
 |---|---|---|
-| **Geometry + identifier** | `Ámbitos Ordenación`, from the Geoportal-catalogued planning service (§6) | Ayuntamiento de Madrid general reuse conditions, with attribution |
+| **Geometry + identifier** | `Ámbitos Ordenación`, from the Geoportal-catalogued planning service (§6) | Ayuntamiento de Madrid general reuse conditions recorded at build time, with attribution; later Geoportal CC BY 4.0 clarification (R-1409), see §6.3 |
 | **S1 — development state** | `datos.madrid.es` **203200** *PGOUM 97. Estado de desarrollo de los ámbitos* | CC BY 4.0 |
 | **S2 — available buildability** | `datos.madrid.es` **203182** *PGOUM 97. Edificabilidad remanente en ámbitos* | CC BY 4.0 |
 
@@ -237,6 +237,15 @@ deployment validator independently refuses any geometry artifact whose sidecar
 does not record `route_equivalence.equivalent: true`.
 
 ### 6.3 Reuse basis and attribution
+
+**Subsequent institutional clarification (R-1409, 2026-11-24).** The
+Ayuntamiento identifies CC BY 4.0 as the current Geoportal licence reference
+and explains that service envelopes extend beyond the municipal coordinate
+extrema by a margin. Documentary identifier equivalence, the licence change's
+effective date, specific derived-output reuse and actual extramunicipal feature
+presence were not resolved. The original build-time conditions below remain
+historical evidence, not a statement of the current Geoportal licence. See
+[the evidence and public limitations](DATA_PROVENANCE.md#institutional-clarification-r-1409-2026-11-24).
 
 The Geoportal record's *Limitaciones de acceso público* field points to the
 [Ayuntamiento's general reuse conditions](https://datos.madrid.es/pages/condiciones-generales-ayuntamiento-de-madrid),
@@ -496,7 +505,7 @@ Carried verbatim on every value, in both readings, in both languages:
 5. **No Lens-circle apportionment is performed.** Every figure describes the whole
    ámbito.
 6. **Geometry and dated quantities come through distinct official source
-   routes**, with different licences and different temporal semantics; the two
+   routes**, with separately documented reuse conditions and different temporal semantics; the two
    are never presented as one shared period.
 7. **`No Necesita` has no official definition** and is never equated with
    anything.
