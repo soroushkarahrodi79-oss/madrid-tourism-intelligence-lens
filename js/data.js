@@ -328,6 +328,9 @@ async function loadAllLayers(snapshotPOI, runtimePOI = {}) {
     }
   }
 
+  // Set by the live accommodation read below, from the file itself.
+  let stayRegisterContract = null;
+
   await Promise.all([
     loadLayer("museums", "museum", () =>
       fetchJSON(LIVE_SOURCES.museums).then((d) => parseMadridOpenData(d, "museum"))
@@ -358,7 +361,10 @@ async function loadAllLayers(snapshotPOI, runtimePOI = {}) {
     // directly. The browser therefore never shows a different accommodation
     // universe from the artefact, and never an OpenStreetMap-derived one.
     loadLayer("stays", "stay", () =>
-      fetchJSON(LIVE_SOURCES.establishments).then(parseRegisteredEstablishments)
+      fetchJSON(LIVE_SOURCES.establishments).then((d) => {
+        stayRegisterContract = d?.contract_version ?? null;
+        return parseRegisteredEstablishments(d);
+      })
     ),
   ]);
 
@@ -385,7 +391,18 @@ async function loadAllLayers(snapshotPOI, runtimePOI = {}) {
     stay: layerStatus.stays === "published" ? runtimePOI?.status?.stay?.composition ?? null : null,
   };
 
-  return { points, layerStatus, extraction, composition };
+  // The identity a LIVE read of the committed crosswalk can state about itself:
+  // the artefact's own contract version. It is deliberately NOT the moment this
+  // page fetched the file. The crosswalk is immutable and committed to this
+  // repository, so a wall clock would make two readings of the SAME file look
+  // like two different source versions, and a reader could never reproduce a
+  // figure from a saved session. It is also not the register edition, which
+  // lives in the crosswalk's metadata file that the browser does not fetch.
+  const sourceVersions = {
+    stay: layerStatus.stays === "live" ? stayRegisterContract : null,
+  };
+
+  return { points, layerStatus, extraction, composition, sourceVersions };
 }
 
 if (typeof module !== "undefined" && module.exports) {

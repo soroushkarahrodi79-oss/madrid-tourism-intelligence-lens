@@ -62,6 +62,55 @@ function sessionFor(geomA, geomB) {
 const parse = (file, options = {}) => parseSessionFile(JSON.stringify(file), { snapshotId: "snap-1", createPolygon: createPolygonGeometry, ...options });
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
+// --- #290: the rail network a saved reading was taken over --------------------
+//
+// A session file has to carry it for the same reason a link does: a reader who
+// restores the session must get the SAME evidence universe the figures were
+// computed over, not a wider one.
+
+test("a saved session carries the rail network, and restores it exactly", () => {
+  const file = buildSessionFile({
+    state: { ...base, railMode: "cercanias" },
+    geometries: { A: circleGeometry(lensA), B: circleGeometry(lensB) },
+    readings: { A: {}, B: {} }, evidence: [], limitations: [],
+    meta: { generatedAt: "2026-12-07T10:00:00.000Z", snapshotId: "snap-1", appVersion: "v1" },
+  });
+  assert.equal(file.state.railMode, "cercanias");
+  const result = parse(file, { knownRailModes: ["all", "metro", "cercanias"] });
+  assert.equal(result.ok, true, JSON.stringify(result.issues));
+  assert.equal(result.state.railMode, "cercanias");
+});
+
+test("a session over both networks carries no rail network at all", () => {
+  const file = buildSessionFile({
+    state: base,
+    geometries: { A: circleGeometry(lensA), B: circleGeometry(lensB) },
+    readings: { A: {}, B: {} }, evidence: [], limitations: [],
+    meta: { generatedAt: "2026-12-07T10:00:00.000Z", snapshotId: "snap-1", appVersion: "v1" },
+  });
+  assert.equal("railMode" in file.state, false);
+  // And an older session, written before the control existed, still restores.
+  const result = parse(file, { knownRailModes: ["all", "metro", "cercanias"] });
+  assert.equal(result.ok, true);
+  assert.equal(result.state.railMode, undefined);
+  assert.equal(result.issues.some((i) => i.dimension === "railMode"), false);
+});
+
+test("a session naming a network this deployment lacks is a stated partial, not a silent widening", () => {
+  const file = buildSessionFile({
+    state: { ...base, railMode: "tranvia" },
+    geometries: { A: circleGeometry(lensA), B: circleGeometry(lensB) },
+    readings: { A: {}, B: {} }, evidence: [], limitations: [],
+    meta: { generatedAt: "2026-12-07T10:00:00.000Z", snapshotId: "snap-1", appVersion: "v1" },
+  });
+  const result = parse(file, { knownRailModes: ["all", "metro", "cercanias"] });
+  assert.equal(result.ok, true, "the rest of the saved reading still restores");
+  const issue = (result.issues || []).find((i) => i.dimension === "railMode");
+  assert.ok(issue, JSON.stringify(result.issues));
+  assert.equal(issue.code, "INVALID_RAIL_MODE");
+  assert.equal(result.state.railMode, undefined);
+});
+
 // ------------------------------------------------------------------ links
 
 test("legacy circle links carry no geometry key and restore EXACT with no geometry", () => {

@@ -238,7 +238,7 @@ test("outside Madrid there is no barrio statistic: the block is absent, emptied 
 // id does not move. A browser can then never pair a new app.js with a cached registry,
 // dictionary, scope rail or Area Profile module.
 test("actual request URLs: modified resources carry the release version, unmodified data keeps its asset identity", async () => {
-  const RELEASE = "20261206-coverage-reason";
+  const RELEASE = "20261207-core-layers";
   const ASSET = "20261029-m3-dossier-v1";
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await context.newPage();
@@ -263,6 +263,10 @@ test("actual request URLs: modified resources carry the release version, unmodif
     const modified = [
       "css/app.css", "js/app.js", "js/scope-rail.js", "js/shell-copy.js", "js/legacy-copy.js",
       "js/area-profile.js", "data/source_registry.json",
+      // Moved to the same release by #290: the layer loader, the extraction
+      // contract, the evidence-state codec and the rail-mode helpers. A browser
+      // must not pair a new app.js with any cached one of them.
+      "js/data.js", "js/extraction-bounds.js", "js/evidence-url.js", "js/mobility-modes.js",
     ];
     for (const resource of modified) {
       assert.deepEqual([...(requested.get(resource) || [])], [RELEASE], `${resource} is requested once, under ${RELEASE}`);

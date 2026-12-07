@@ -60,6 +60,7 @@ async function openApp({ locale = null, appearance = "light", viewport = { width
   // otherwise a "circle unchanged" comparison is against a still-loading panel.
   await page.waitForFunction(() => document.getElementById("tourismValue").textContent.trim() !== "—");
   await page.waitForFunction(() => window.__visiblePoints().length > 0);
+  await page.waitForFunction(() => !/Locating|Localizando/.test(document.getElementById("areaHeadline").textContent));
   if (locale) await page.locator("#languageSelect").selectOption(locale);
   if (tools) await page.locator("#spatialToolsToggle").click();
   return { context, page, pageErrors };
@@ -529,7 +530,17 @@ test("A and B keep independent polygons across mode changes, editing and deletio
   for (const [i, ring] of [RING, ringB].entries()) {
     const inside = observed.points.filter((p) => lens.geometryContainsPoint(lens.createPolygonGeometry(ring), p));
     assert.equal(parseInt(observed.cells[i], 10), inside.filter((p) => p.type === "museum" || p.type === "info").length);
-    assert.equal(observed.cells[i + 2], "Unavailable", "the curated sample is not the official stays catalogue");
+    // Accommodation is read from the official register, which the browser gets
+    // from the committed register-to-callejero crosswalk whether or not a
+    // deployment artefact is present (#290): the same universe either way, so
+    // the comparison publishes it instead of abstaining, and the figure must be
+    // exactly the establishments inside this polygon. Before #290 this cell read
+    // "Unavailable" because the only non-artefact source was an OpenStreetMap
+    // sample, which must never be presented as the register; that sample no
+    // longer exists in the fallback at all.
+    const stays = inside.filter((p) => p.type === "stay").length;
+    assert.notEqual(observed.cells[i + 2], "Unavailable", "the official register is read on both routes");
+    assert.equal(parseInt(observed.cells[i + 2], 10), stays, "the accommodation figure is the establishments inside this polygon");
   }
   assert.match(observed.cue, /overlap or touch/);
   assert.match(await page.locator("#cmpPoi").textContent(), /Partial sample/);
@@ -634,6 +645,12 @@ async function reopen(browserContext, search) {
   await page.goto(`http://127.0.0.1:${port}/?${search}&haloRegressionTest=1`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => Boolean(window.__HALO_REGRESSION__) && typeof window.__addVertex === "function");
   await page.waitForFunction(() => window.__visiblePoints().length > 0);
+  // The municipal geography decides whether an areal reading (rec./km²) can be
+  // published at all, and it is fetched separately from the POI layers; the app
+  // re-renders the comparison when it lands. A reading taken before that is a
+  // loading state ("Coverage unavailable"), not the restored evidence, so a
+  // restored page must be compared with the original only once it is resolved.
+  await page.waitForFunction(() => !/Locating|Localizando/.test(document.getElementById("areaHeadline").textContent));
   return page;
 }
 

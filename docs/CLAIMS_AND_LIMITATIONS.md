@@ -139,7 +139,7 @@ establish, measure, or infer:
   Licensed VUT activity is read only as the aggregated per-barrio figure that
   already exists. Decided by the owner on 2026-12-07 (#290); an evaluation of
   any aggregated representation and its privacy conditions is registered as
-  separate work.
+  separate work in #296.
 - Any accommodation-per-resident, hotels-per-1,000-residents, tourism-density
   or tourism-pressure figure. The application holds an accommodation layer and a
   resident denominator and deliberately computes **no ratio between them**. A

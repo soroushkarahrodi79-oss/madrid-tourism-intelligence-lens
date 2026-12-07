@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261206-coverage-reason";
-const AREA_PROFILE_MODULE_VERSION = "20261206-coverage-reason";
-const REGISTRY_ASSET_VERSION = "20261206-coverage-reason";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261207-core-layers";
+const AREA_PROFILE_MODULE_VERSION = "20261207-core-layers";
+const REGISTRY_ASSET_VERSION = "20261207-core-layers";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -1734,6 +1734,9 @@ let deploymentPoiRecordsReady = false;
 let loadedPoiSourceStatus = {};
 let loadedPoiVersion = null;
 let loadedPoiLiveRetrievedAt = null;
+// What a live read of the committed accommodation crosswalk states about itself.
+// Reproducible by construction: see js/data.js.
+let loadedStayRegisterVersion = null;
 let hatiSourceVersion = null;
 let lastShapeComparison = null;
 let spatialGeographyReady = null;
@@ -1801,6 +1804,10 @@ let railExtractionRecord = null;
 // nothing, and then nothing is claimed.
 let stayComposition = null;
 let stayKindFilter = "all";
+// Which rail network the map represents and the Lens counts: "all", "metro"
+// or "cercanias". It narrows the SAME published rail layer; it never merges
+// the two networks into one figure and never adds a station to either.
+let railModeFilter = "all";
 const radii = createLensRadii();
 let active = "A";
 let bEnabled = false;
@@ -2511,6 +2518,7 @@ function spatialEvidenceKey() {
   return [
     isHatiVisible() ? `hati:${timestep}` : "hati:off",
     `stay:${stayKindFilter}`,
+    `railMode:${railModeFilter}`,
     `tourismSource:${combinedStatus(layerStatus, ["museums", "info"])}`,
     `staySource:${combinedStatus(layerStatus, ["stays"])}`,
     `mobilitySource:${combinedStatus(layerStatus, ["bikes", "rail"])}`,
@@ -3421,6 +3429,12 @@ if (haloRegressionRequested && haloRegressionLocal) {
     stayKindFilterValue() {
       return stayKindFilter;
     },
+    setRailModeFilterForTest(mode) {
+      setRailModeFilter(mode);
+    },
+    railModeFilterValue() {
+      return railModeFilter;
+    },
     // Whether loadAllLayers() has resolved and the operational layers, their
     // statuses and the rail extraction record are in place. A browser scenario
     // that reads a metric before this is true reads a PRE-LOAD state — Mobility
@@ -4028,7 +4042,7 @@ function addClusterMarker(type, cluster) {
 }
 
 function visiblePoiPoints() {
-  return filterPoiPointsByStayKind(poiPoints, stayKindFilter);
+  return filterPoiPointsByRailMode(filterPoiPointsByStayKind(poiPoints, stayKindFilter), railModeFilter);
 }
 
 function stayFilterLabel() {
@@ -4093,6 +4107,10 @@ function rebuildDenseLayers() {
 function renderPoiLayers() {
   groups.museum.clearLayers();
   groups.info.clearLayers();
+  // Rail is a sparse layer re-rendered whenever the represented network
+  // changes, so it must be cleared here too: otherwise a second render would
+  // draw the stations a second time on top of the first.
+  groups.rail.clearLayers();
   visiblePoiPoints()
     .filter((p) => !DENSE_LAYER_TYPES.has(p.type))
     .forEach(addMarker);
@@ -4659,11 +4677,19 @@ function shapeSource(id, row) {
   const resolvedId = state === "snapshot" ? "snapshot_fallback" : id;
   const provenance = k11SourceProvenance(resolvedId);
   const publisher = shell.registry?.sources.find((source) => source.id === id);
+  // A live read of the committed accommodation crosswalk is NOT a third-party
+  // retrieval: the file ships with this deployment and does not change between
+  // two page loads. It is identified by its own contract version, and it claims
+  // no retrieval date, because this page's clock is not when the project
+  // retrieved the register. Stamping the clock here made two readings of the
+  // same immutable file compare as different source versions, so a saved session
+  // could not be reproduced (#290).
+  const liveStayRegister = state === "live" && id === "stay";
   const version = id === "hati" ? hatiSourceVersion : id === "pedestrian" ? pedestrianMeta.generatedAt ?? null
     : state === "published" || (state === "unavailable" && id === "stay") ? loadedPoiVersion
     : state === "snapshot" ? provenance.freshness?.retrieved_at ?? null
-    : state === "live" ? loadedPoiLiveRetrievedAt : null;
-  const retrieved = id === "pedestrian" || (id !== "hati" && ["published", "live"].includes(state));
+    : state === "live" ? (liveStayRegister ? loadedStayRegisterVersion : loadedPoiLiveRetrievedAt) : null;
+  const retrieved = id === "pedestrian" || (id !== "hati" && !liveStayRegister && ["published", "live"].includes(state));
   return { ...provenance, state, version, component: id,
     dataset_url: publisher?.dataset_url ?? null, license: publisher?.license ?? null,
     reuse_terms: publisher?.reuse_terms ?? null,
@@ -4691,6 +4717,10 @@ function renderShapeEvidence(model) {
       [source.display_name || source.id, source.freshness?.reference_date ?? source.freshness?.retrieved_at, shapeText(source.state)]
         .filter(Boolean).join(" · "));
     const context = id === "stays" ? `${shapeText("filter")} ${model.filters.stayKind === "all" ? shapeText("all") : model.filters.stayKind}`
+      // Mobility is rail + BiciMAD, so a reader has to be told which rail
+      // network the figure was read over, exactly as for accommodation.
+      : id === "mobility" && model.filters.railMode && model.filters.railMode !== "all"
+        ? `${shapeText("filter")} ${model.filters.railMode}`
       : id === "utci" ? row.period : "";
     const periods = id === "pedestrian" ? ["A", "B"].map((side) => {
       const reading = row.sides[side];
@@ -4713,9 +4743,13 @@ function renderShapeCompare(cached) {
   const museum = layerStatus.museums ?? "unavailable";
   const info = layerStatus.info ?? "unavailable";
   const tourism = combinedStatus({ museum, info }, ["museum", "info"]);
-  // Only the deployment catalogue is Madrid Destino. Live and packaged
-  // accommodation fallbacks originate in OSM and use a different universe.
-  const stays = layerStatus.stays === "published" ? "published" : "unavailable";
+  // Accommodation is eligible from the official register only. Since #290 the
+  // live route reads the SAME committed register-to-callejero crosswalk the
+  // deployment artefact is built from, so it is the same universe and is
+  // eligible; a packaged sample never is (and accommodation now has none).
+  const stays = layerStatus.stays === "published" || layerStatus.stays === "live"
+    ? layerStatus.stays
+    : "unavailable";
   const mobility = combinedStatus({ bike: layerStatus.bikes ?? "unavailable", rail: layerStatus.rail ?? "unavailable" }, ["bike", "rail"]);
   const pair = (key, sourceState) => ({
     A: { value: stats.A[key], sourceState }, B: { value: stats.B[key], sourceState },
@@ -4734,7 +4768,7 @@ function renderShapeCompare(cached) {
     pedestrian: { ...samples(isPedestrianVisible(), cached?.pedestrian, pedestrianStatsFor), sourceState: pedestrianStatus,
       period: pedestrianMeta?.source?.year == null ? null : String(pedestrianMeta.source.year) },
     utci: { ...samples(isHatiVisible(), cached?.heat, heatStatsFor), period: timestep },
-    filters: { stayKind: stayKindFilter },
+    filters: { stayKind: stayKindFilter, railMode: railModeFilter },
   });
   lastShapeComparison = model;
   shapeLayout(true);
@@ -8457,6 +8491,20 @@ function setStayKindFilter(nextKind) {
 document.getElementById("stayKindFilter").onchange = (e) => {
   setStayKindFilter(e.target.value);
 };
+
+// The represented rail network. Like the accommodation category, this is an
+// evidence-CONFIGURATION change, not a geography change: it feeds
+// spatialEvidenceKey() and therefore invalidates a captured Spatial Sensitivity
+// baseline. One named helper so the <select> handler and the gated regression
+// seam drive the identical transition.
+function setRailModeFilter(nextMode) {
+  railModeFilter = nextMode;
+  renderPoiLayers();
+  refresh();
+}
+document.getElementById("railModeFilter").onchange = (e) => {
+  setRailModeFilter(e.target.value);
+};
 document.getElementById("timeSelect").onchange = (e) => {
   timestep = e.target.value;
   rebuildHeatLayer();
@@ -10134,7 +10182,7 @@ async function boot() {
   drawHatiStudyArea();
   hatiAssets.forEach((a) => addMarker(hatiPointFor(a, timestep)));
 
-  const { points, layerStatus: status, extraction, composition } = await loadAllLayers(snapshotPOI, runtimePOI);
+  const { points, layerStatus: status, extraction, composition, sourceVersions } = await loadAllLayers(snapshotPOI, runtimePOI);
   poiPoints = points;
   layerStatus = status;
   loadedPoiSourceStatus = status;
@@ -10142,6 +10190,7 @@ async function boot() {
   loadedPoiLiveRetrievedAt = new Date().toISOString();
   railExtractionRecord = extraction?.rail ?? null;
   stayComposition = composition?.stay ?? null;
+  loadedStayRegisterVersion = sourceVersions?.stay ?? null;
   deploymentPoiRecordsReady = true;
   renderDeploymentPoiCount();
 
@@ -10174,8 +10223,25 @@ async function boot() {
   });
   stayFilter.disabled = stayKinds.size === 0;
   stayFilter.title = stayKinds.size
-    ? "Filter the official accommodation layer by Madrid Destino category"
+    ? "Filter the official accommodation layer by its register category"
     : "Accommodation type metadata unavailable in the current fallback";
+
+  // Each rail network carries its own count, read from the published layer
+  // itself. A network with no station in this deployment is offered as a
+  // disabled option with its zero, never hidden: an absent network is a fact
+  // about the published layer, and hiding it would make it unreadable.
+  const railFilter = document.getElementById("railModeFilter");
+  const railModes = countRailModes(points);
+  railFilter.querySelectorAll("option[data-mode]").forEach((option) => {
+    const count = railModes.get(option.dataset.mode) || 0;
+    option.disabled = count === 0;
+    option.textContent = `${option.dataset.label} · ${count}`;
+  });
+  const railModesPresent = [...railModes.values()].filter(Boolean).length;
+  railFilter.disabled = railModesPresent < 2;
+  railFilter.title = railModesPresent >= 2
+    ? "Represent Metro and Cercanías together or one network on its own"
+    : "Only one rail network is present in this deployment";
 
   renderPoiLayers();
 
@@ -10819,6 +10885,7 @@ const K11_COPY = Object.freeze({
     "reason.INVALID_BASELINE": "an invalid sensitivity baseline",
     "reason.INVALID_TIMESTEP": "an invalid heat time",
     "reason.INVALID_STAY_KIND": "an unknown accommodation filter",
+    "reason.INVALID_RAIL_MODE": "a rail network this deployment does not publish",
     "reason.INVALID_ORIGIN_MONTH": "a domestic-origin month not in the published set",
     "reason.ORIGIN_UNAVAILABLE": "the domestic-origin source month (its data is unavailable in this deployment)",
     "reason.INVALID_LICENCE_WINDOW": "a licence grant-date window outside the register (it would have been clamped to a different window)",
@@ -10888,6 +10955,7 @@ const K11_COPY = Object.freeze({
     "reason.INVALID_BASELINE": "una línea base de sensibilidad no válida",
     "reason.INVALID_TIMESTEP": "una hora de calor no válida",
     "reason.INVALID_STAY_KIND": "un filtro de alojamiento desconocido",
+    "reason.INVALID_RAIL_MODE": "una red ferroviaria que este despliegue no publica",
     "reason.INVALID_ORIGIN_MONTH": "un mes de origen nacional que no está en el conjunto publicado",
     "reason.ORIGIN_UNAVAILABLE": "el mes de origen nacional (sus datos no están disponibles en este despliegue)",
     "reason.INVALID_LICENCE_WINDOW": "una ventana de fechas de licencia fuera del registro (se habría ajustado a una ventana distinta)",
@@ -10989,6 +11057,7 @@ function k11CurrentState() {
   if (polygonOfB) state.geometryB = polygonOfB;
   if (isHatiVisible()) state.timestep = timestep;
   if (stayKindFilter && stayKindFilter !== "all") state.stayKind = stayKindFilter;
+  if (railModeFilter && railModeFilter !== "all") state.railMode = railModeFilter;
   if (typeof originMonth !== "undefined" && originMonth) state.originMonth = originMonth;
   // Licence grant-date window — carried only while the licences layer is on, since
   // the window only shapes evidence when the layer is shown. Both bounds or none.
@@ -11143,6 +11212,22 @@ function k11ApplyState(s) {
   if (s.stayKind) {
     const sel = document.getElementById("stayKindFilter");
     if (sel && !sel.disabled) { sel.value = s.stayKind; if (typeof sel.onchange === "function") sel.onchange({ target: sel }); }
+  }
+  // A shared link names the rail network its figure was computed over. If this
+  // deployment does not publish that network — the option is absent, disabled
+  // (no station) or the whole control stood down — the reading is NOT the one
+  // that was shared, so it is reported as a PARTIAL restore and the layer stays
+  // on the combined view. Silently widening it back to both networks would hand
+  // the reader a different universe under the same link.
+  if (s.railMode) {
+    const sel = document.getElementById("railModeFilter");
+    const option = sel ? [...sel.options].find((o) => o.value === s.railMode) : null;
+    if (sel && !sel.disabled && option && !option.disabled) {
+      sel.value = s.railMode;
+      if (typeof sel.onchange === "function") sel.onchange({ target: sel });
+    } else if (s.railMode !== "all") {
+      k11.railModeIssue = { dimension: "railMode", code: "INVALID_RAIL_MODE", raw: s.railMode };
+    }
   }
   if (s.reading) {
     shell.reading = s.reading;
@@ -11419,6 +11504,7 @@ function k11RenderNotice(result) {
   // notice reflects everything that could not be restored.
   if (k11.originMonthIssue && !interfaceIssues.some((i) => i.dimension === "originMonth")) interfaceIssues.push(k11.originMonthIssue);
   if (k11.licenceWindowIssue && !interfaceIssues.some((i) => i.dimension === "licenceWindow")) interfaceIssues.push(k11.licenceWindowIssue);
+  if (k11.railModeIssue && !interfaceIssues.some((i) => i.dimension === "railMode")) interfaceIssues.push(k11.railModeIssue);
   if (k11.hospitalityMetricIssue && !interfaceIssues.some((i) => i.dimension === "hospitalityMetric")) interfaceIssues.push(k11.hospitalityMetricIssue);
   if (k11.hospitalityBarrioIssue && !interfaceIssues.some((i) => i.dimension === "hospitalityBarrio")) interfaceIssues.push(k11.hospitalityBarrioIssue);
   for (const issue of k11.geometryIssues) if (!interfaceIssues.some((i) => i.dimension === issue.dimension)) interfaceIssues.push(issue);
@@ -12398,6 +12484,7 @@ async function k11RestoreSessionFile(file) {
     createPolygon: createPolygonGeometry,
     knownTimesteps: optionsOf("timeSelect"),
     knownStayKinds: optionsOf("stayKindFilter"),
+    knownRailModes: optionsOf("railModeFilter"),
   });
   // Validation is complete before anything is touched: a refused file leaves the
   // previous workspace exactly as it was.

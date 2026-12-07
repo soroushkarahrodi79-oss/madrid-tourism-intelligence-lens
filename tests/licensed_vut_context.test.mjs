@@ -881,6 +881,10 @@ test("no global time control is introduced: each source keeps its own state", ()
     '<select id="histPickRight"',
     '<select id="hospitalityMetricSelect"',
     '<select id="languageSelect"',
+    // Which rail network the map represents (Metro, Cercanías or both). Like
+    // the accommodation category, it is non-temporal and scoped to one layer:
+    // it narrows the published rail layer and changes no other source's state.
+    '<select id="railModeFilter"',
     '<select id="stayKindFilter"',
     '<select id="textSizeSelect"',
     '<select id="timeSelect"',

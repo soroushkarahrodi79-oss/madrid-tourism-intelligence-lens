@@ -31,6 +31,7 @@ const SHARDS = Object.freeze({
     "browser-tests/mobile-layers-ux-h1-2.browser.mjs",
     "browser-tests/pedestrian-availability.browser.mjs",
     "browser-tests/accommodation-register.browser.mjs",
+    "browser-tests/rail-modes.browser.mjs",
     "browser-tests/polygon-analysis.browser.mjs",
     "browser-tests/polygon-draw-mobile.browser.mjs",
     "browser-tests/edge-panels.browser.mjs",
