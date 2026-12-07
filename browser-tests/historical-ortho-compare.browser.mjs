@@ -160,9 +160,9 @@ test("both images share one pan/zoom: tile rectangles stay aligned", async () =>
   await toggleHist(page);
   await waitHist(page, "on");
   for (const move of [
-    () => map.panBy([260, -140], { animate: false }),
-    () => map.zoomIn(1, { animate: false }),
-    () => map.setZoom(16, { animate: false }),
+    () => { map.panBy([260, -140], { animate: false }); },
+    () => { map.zoomIn(1, { animate: false }); },
+    () => { map.setZoom(16, { animate: false }); },
   ]) {
     await page.evaluate(move);
     await waitHist(page, "on");
@@ -198,7 +198,7 @@ test("the divider really splits the two images, by keyboard", async () => {
   assert.equal(await page.evaluate(() => document.getElementById("histDivider").style.left), "25%");
   assert.match(await page.locator("#histDivider").getAttribute("aria-valuetext"), /^25% of the map shows 2006, 75% shows 2023$/);
 
-  await page.evaluate(() => map.panBy([300, 0], { animate: false })); // the split is screen-fixed
+  await page.evaluate(() => { map.panBy([300, 0], { animate: false }); }); // the split is screen-fixed
   s = await splits(page);
   assert.ok(Math.abs(s.leftEnd - s.width * 0.25) < 1, "split stays at the same screen position after a pan");
   await context.close();
@@ -240,7 +240,7 @@ test("exit restores view, palette, URL and the previous PNOA state exactly (PNOA
   await page.locator("label.switch:has(#pnoaToggle)").click();
   await waitPnoa(page, "on");
   await page.selectOption("#basemapSelect", "dark");
-  await page.evaluate(() => map.setView([40.43, -3.68], 15, { animate: false }));
+  await page.evaluate(() => { map.setView([40.43, -3.68], 15, { animate: false }); });
   const urlBefore = await page.evaluate(() => location.search + location.hash);
   const strokeBefore = await lensStroke(page);
   const viewBefore = await page.evaluate(() => ({ ...map.getCenter(), zoom: map.getZoom() }));
@@ -635,7 +635,7 @@ test("repeated enter/exit keeps view, selection, radius, appearance and the Lens
   await selectSearchResult(page, "APR.02.09");
   await page.selectOption("#appearanceSelect", "dark");
   await page.selectOption("#basemapSelect", "dark");
-  await page.evaluate(() => map.setView([40.43, -3.68], 15, { animate: false }));
+  await page.evaluate(() => { map.setView([40.43, -3.68], 15, { animate: false }); });
   const start = await analytic(page);
   const startView = await view(page);
   const startUrl = await page.evaluate(() => location.search + location.hash);
@@ -667,7 +667,7 @@ const CHOSEN = [40.4435, -3.7106];
 test("compare here: keeps the chosen view and requests tiles for it (no jump to Madrid Río)", async () => {
   const { page, context, histRequests } = await openPage();
   await settled(page);
-  await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
+  await page.evaluate((c) => { map.setView(c, 16, { animate: false }); }, CHOSEN);
   const chosen = await view(page);
   await toggleHist(page);
   await waitHist(page, "on");
@@ -683,7 +683,7 @@ test("compare here: keeps the chosen view and requests tiles for it (no jump to 
 test("compare here outside the covered area explains the limit first and moves nothing", async () => {
   const { page, context, histRequests } = await openPage();
   await settled(page);
-  await page.evaluate(() => map.setView([41.65, -0.88], 15, { animate: false })); // Zaragoza
+  await page.evaluate(() => { map.setView([41.65, -0.88], 15, { animate: false }); }); // Zaragoza
   const before = await view(page);
   await toggleHist(page);
   const note = await page.locator("#histEntryNote").innerText();
@@ -694,7 +694,7 @@ test("compare here outside the covered area explains the limit first and moves n
   assert.equal(await page.locator("#histCompareBar").isVisible(), false);
   assert.equal(histRequests.length, 0, "no imagery request for an uncovered view");
   // Too wide to compare: also stated, nothing moves.
-  await page.evaluate(() => map.setView([40.4168, -3.7038], 8, { animate: false }));
+  await page.evaluate(() => { map.setView([40.4168, -3.7038], 8, { animate: false }); });
   await toggleHist(page);
   assert.match(await page.locator("#histEntryNote").innerText(), /too wide/);
   assert.equal(histRequests.length, 0);
@@ -704,7 +704,7 @@ test("compare here outside the covered area explains the limit first and moves n
 test("guided example and back to my view are explicit and reversible", async () => {
   const { page, context } = await openPage();
   await settled(page);
-  await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
+  await page.evaluate((c) => { map.setView(c, 16, { animate: false }); }, CHOSEN);
   const mine = await view(page);
   await toggleHist(page);
   await waitHist(page, "on");
@@ -733,7 +733,7 @@ test("guided example and back to my view are explicit and reversible", async () 
 test("share: link carries only centre, zoom, pair and divider; a new page restores the same view", async () => {
   const { page, context } = await openPage();
   await settled(page);
-  await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
+  await page.evaluate((c) => { map.setView(c, 16, { animate: false }); }, CHOSEN);
   await toggleHist(page);
   await waitHist(page, "on");
   await page.locator('[data-hist-fraction="1"]').click();
@@ -807,10 +807,10 @@ test("share is only offered for a view that would restore exactly", async () => 
   await toggleHist(page);
   await waitHist(page, "on");
   assert.equal(await page.locator("#histCopy").isDisabled(), false);
-  await page.evaluate(() => map.setView([41.65, -0.88], 15, { animate: false }));
+  await page.evaluate(() => { map.setView([41.65, -0.88], 15, { animate: false }); });
   assert.equal(await page.locator("#histCopy").isDisabled(), true);
   assert.match(await page.locator("#histNote").innerText(), /cannot be shared/);
-  await page.evaluate(() => map.setView([40.4168, -3.7038], 15, { animate: false }));
+  await page.evaluate(() => { map.setView([40.4168, -3.7038], 15, { animate: false }); });
   assert.equal(await page.locator("#histCopy").isDisabled(), false);
   assert.equal(await page.locator("#histNote").innerText(), "");
   await context.close();
@@ -820,7 +820,7 @@ test("repeated enter/exit with example, return and divider loses no state; A/B g
   const { page, context } = await openPage();
   await settled(page);
   await selectSearchResult(page, "APR.02.09");
-  await page.evaluate(() => map.setView([40.43, -3.68], 15, { animate: false })); // settle the halo layout note, as the sibling test does
+  await page.evaluate(() => { map.setView([40.43, -3.68], 15, { animate: false }); }); // settle the halo layout note, as the sibling test does
   await settled(page);
   const evidence = await evidenceFingerprint(page);
   const start = await analytic(page);
@@ -869,7 +869,7 @@ test("phone width: the new actions fit inside the screen and are 44px targets", 
   const { page, context } = await openPage({ viewport: { width: 390, height: 780 } });
   await settled(page);
   await dismissInvite(page);
-  await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
+  await page.evaluate((c) => { map.setView(c, 16, { animate: false }); }, CHOSEN);
   await page.evaluate(() => document.getElementById("histToggle").click());
   await waitHist(page, "on");
   await openHistMenu(page);
@@ -1142,7 +1142,7 @@ test("#219 phone: compact bottom sheet, no free drag, 44px targets, exit reachab
     const { page, context } = await openPage({ viewport });
     await settled(page);
     await dismissInvite(page);
-    await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
+    await page.evaluate((c) => { map.setView(c, 16, { animate: false }); }, CHOSEN);
     await page.evaluate(() => document.getElementById("histToggle").click());
     await waitHist(page, "on");
     const box = await histBox(page);
@@ -1179,7 +1179,7 @@ test("#219 phone sheet never covers the map attribution, even with the info pane
   const { page, context } = await openPage({ viewport: { width: 360, height: 640 } });
   await settled(page);
   await dismissInvite(page);
-  await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
+  await page.evaluate((c) => { map.setView(c, 16, { animate: false }); }, CHOSEN);
   await page.evaluate(() => document.getElementById("histToggle").click());
   await waitHist(page, "on");
   await openHistInfo(page);
@@ -1310,7 +1310,7 @@ test("time machine: a date with no imagery here is named as unavailable, not as 
 
 test("time machine: the shared link carries the chosen pair and a new page restores exactly that pair", async () => {
   const { page, context } = await openPage();
-  await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
+  await page.evaluate((c) => { map.setView(c, 16, { animate: false }); }, CHOSEN);
   await openCompare(page);
   await openDates(page);
   await page.locator("#histPickLeft").selectOption("ams1956");
@@ -1331,7 +1331,7 @@ test("time machine: Spanish copy, local number format and a phone-width date pan
   const { page, context } = await openPage({ viewport: { width: 390, height: 844 } });
   await dismissInvite(page);
   await page.selectOption("#languageSelect", "es");
-  await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
+  await page.evaluate((c) => { map.setView(c, 16, { animate: false }); }, CHOSEN);
   await page.evaluate(() => document.getElementById("histToggle").click());
   await waitHist(page, "on");
   await openDates(page);
@@ -1385,7 +1385,7 @@ const lensSnapshot = (page) => page.evaluate(() => ({ a: lenses.A.marker.getLatL
 test("Gate 2: compare here works outside the city (Navalcarnero) and the link is offered", async () => {
   const { page, context, histRequests } = await openPage();
   await settled(page);
-  await page.evaluate((c) => map.setView(c, 16, { animate: false }), NAVALCARNERO);
+  await page.evaluate((c) => { map.setView(c, 16, { animate: false }); }, NAVALCARNERO);
   const chosen = await view(page);
   await toggleHist(page);
   await waitHist(page, "on");
@@ -1405,7 +1405,7 @@ test("Gate 2: free regional navigation keeps zoom, divider and dates; a date wit
   await page.locator('[data-hist-fraction="1"]').click();
   await openDates(page);
   await page.locator("#histPickLeft").selectOption("pnoa10_2016");
-  await page.evaluate((c) => map.setView(c, 15, { animate: false }), RASCAFRIA);
+  await page.evaluate((c) => { map.setView(c, 15, { animate: false }); }, RASCAFRIA);
   await waitHist(page, "error");
   assert.match((await histState(page)).text, /2016 · 10 cm \(left\) has no imagery in this view/);
   assert.match((await histState(page)).text, /missing imagery, not evidence of no change/);
@@ -1414,7 +1414,7 @@ test("Gate 2: free regional navigation keeps zoom, divider and dates; a date wit
   assert.equal((await view(page)).zoom, 15);
   assert.equal(await page.locator("#histCopy").isDisabled(), false);
   // Beyond the frame the view is still explorable, but the link is withheld with a stated reason.
-  await page.evaluate(() => map.setView([41.65, -0.88], 15, { animate: false }));
+  await page.evaluate(() => { map.setView([41.65, -0.88], 15, { animate: false }); });
   assert.equal(await page.locator("#histCopy").isDisabled(), true);
   assert.match(await page.locator("#histNote").innerText(), /outside the Comunidad de Madrid frame/);
   await context.close();
@@ -1438,7 +1438,7 @@ test("Gate 2: a regional link restores exactly; an old Madrid link still restore
 test("Gate 2: 'whole Comunidad' frames the region, is reversible, and moves no Lens", async () => {
   const { page, context } = await openPage();
   await settled(page);
-  await page.evaluate((c) => map.setView(c, 16, { animate: false }), CHOSEN);
+  await page.evaluate((c) => { map.setView(c, 16, { animate: false }); }, CHOSEN);
   const mine = await view(page);
   const lensBefore = await lensSnapshot(page);
   await toggleHist(page);
@@ -1465,7 +1465,7 @@ test("Gate 2: exiting from outside the Lens envelope returns to the Lens view an
   const lensBefore = await lensSnapshot(page);
   const panelBefore = await panelText(page);
   await openCompare(page);
-  await page.evaluate((c) => map.setView(c, 15, { animate: false }), RASCAFRIA); // north of lat 40.9
+  await page.evaluate((c) => { map.setView(c, 15, { animate: false }); }, RASCAFRIA); // north of lat 40.9
   await page.mouse.click(400, 400); // a click under regional imagery never reaches a Lens
   await histAction(page, "histExit");
   assert.equal(await page.evaluate(() => histCompare.active), false);
@@ -1496,9 +1496,9 @@ test("Gate 2: Spanish copy for the regional action, link limit and exit note on 
   const box = await item.boundingBox();
   assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= 390, `44px target inside the screen: ${JSON.stringify(box)}`);
   await page.locator("#histMenuBtn").click();
-  await page.evaluate(() => map.setView([41.65, -0.88], 15, { animate: false }));
+  await page.evaluate(() => { map.setView([41.65, -0.88], 15, { animate: false }); });
   assert.match(await page.locator("#histNote").innerText(), /fuera del marco de la Comunidad de Madrid/);
-  await page.evaluate((c) => map.setView(c, 15, { animate: false }), RASCAFRIA);
+  await page.evaluate((c) => { map.setView(c, 15, { animate: false }); }, RASCAFRIA);
   await histAction(page, "histExit");
   assert.match(await page.locator("#histEntryNote").innerText(), /Comparación cerrada/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no horizontal scroll");
@@ -1632,7 +1632,7 @@ test("Gate 3: a frame reloading after a pan suspends the display time until it h
   await page.locator("#histPlayToggle").click();
   await waitPhase(page, "showing");
   net.held["AMS_1956-1957"] = true;
-  await page.evaluate(() => map.panBy([900, 0], { animate: false }));
+  await page.evaluate(() => { map.panBy([900, 0], { animate: false }); });
   await waitPhase(page, "waiting");
   await page.waitForTimeout(1200); // twice the display time
   assert.equal(await page.evaluate(() => histCompare.pair.right), "ams1956", "no advance while the frame on screen is reloading");
@@ -1771,7 +1771,7 @@ test("Gate 3: the whole-Comunidad view (zoom 9) can be shared and restores exact
   const restored = await second.page.evaluate(() => ({ zoom: map.getZoom(), lat: map.getCenter().lat.toFixed(5), lon: map.getCenter().lng.toFixed(5) }));
   assert.deepEqual(restored, { zoom: 9, lat: state.lat.toFixed(5), lon: state.lon.toFixed(5) });
   await second.context.close();
-  await page.evaluate(() => map.setZoom(8, { animate: false }));
+  await page.evaluate(() => { map.setZoom(8, { animate: false }); });
   assert.equal(await page.locator("#histCopy").isDisabled(), true);
   assert.match(await page.locator("#histNote").innerText(), /zoom must be between 9 and 19/);
   await context.close();
