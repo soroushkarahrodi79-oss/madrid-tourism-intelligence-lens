@@ -263,6 +263,47 @@ function allowedInfoUnderFloorAbstention(source, layerStatus, records) {
     && layerStatus.error.startsWith("official catalogue coverage below structural floor:");
 }
 
+// A deployment may be published with a blocking layer missing ONLY when the
+// publisher could not be reached, and only when the registry says so for that
+// layer. The condition is deliberately narrow:
+//
+//   - the REGISTRY authorises it for this source (a build cannot declare itself
+//     tolerable, and `blocks_deployment` stays true: the layer still blocks for
+//     every other kind of failure);
+//   - the builder classified the failure as a transport failure AND named a
+//     class from this closed list - a new failure mode is not tolerated until
+//     someone adds it here deliberately, so a generic caught exception is never
+//     enough;
+//   - the layer really is empty and declares itself empty: an unavailable layer
+//     must not be published with records, and a zero must not be dressed up as
+//     a reading.
+//
+// Everything else - a 403, a malformed CSV, inconsistent ids, coordinates out of
+// scope, a count under the structural floor - stays an error and keeps the
+// previous good deployment in place.
+const TRANSPORT_DEGRADATION_CLASSES = new Set([
+  "transport_timeout", "transport_connection_failed",
+  "transport_econnrefused", "transport_econnreset", "transport_enotfound",
+  "transport_eai_again", "transport_etimedout", "transport_ehostunreach",
+  "transport_enetunreach", "transport_enetdown", "transport_epipe", "transport_eproto",
+  "transport_und_err_connect_timeout", "transport_und_err_headers_timeout",
+  "transport_und_err_body_timeout", "transport_und_err_socket",
+  "transport_http_408", "transport_http_425", "transport_http_429",
+  "transport_http_500", "transport_http_502", "transport_http_503", "transport_http_504",
+  "transport_http_507", "transport_http_508", "transport_http_509",
+  "transport_http_598", "transport_http_599",
+]);
+
+function allowedExternalTransportOutage(source, layerStatus, records) {
+  return source.unavailable_under_external_transport_failure_is_allowed === true
+    && layerStatus.degradation_reason === "external_transport_failure"
+    && typeof layerStatus.degradation_class === "string"
+    && TRANSPORT_DEGRADATION_CLASSES.has(layerStatus.degradation_class)
+    && layerStatus.ok !== true
+    && layerStatus.count === 0
+    && records.length === 0;
+}
+
 // ---------------------------------------------------------------- per-shape checks
 
 function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
@@ -307,12 +348,22 @@ function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
   if (layerStatus.ok !== true) {
     const detail = layerStatus.error ? ` (builder reported: ${layerStatus.error})` : "";
     const allowedUnderFloor = allowedInfoUnderFloorAbstention(source, layerStatus, records);
-    if (blocking && source.unavailable_is_allowed !== true && !allowedUnderFloor) {
+    const transportOutage = allowedExternalTransportOutage(source, layerStatus, records);
+    if (blocking && source.unavailable_is_allowed !== true && !allowedUnderFloor && !transportOutage) {
       errors.push(`${label}: build reported the layer as unavailable${detail}, and this layer blocks deployment`);
+    } else if (transportOutage) {
+      warnings.push(
+        `${label}: the publisher could not be reached in this build${detail} [${layerStatus.degradation_class}]. ` +
+        `Declared an external transport outage: the layer is published as unavailable - never as zero and never from older data - ` +
+        `and the remaining valid layers are published. Its structural and scientific gates are unchanged and still block any corrupt response.`
+      );
     } else {
       warnings.push(`${label}: unavailable in this build${detail}. Allowed: the app shows an explicit unavailable state.`);
     }
-    return { record_count: records.length, state: "unavailable", source_period: null, warnings: layerWarnings };
+    return {
+      record_count: records.length, state: "unavailable", source_period: null, warnings: layerWarnings,
+      ...(transportOutage ? { degradation: { reason: layerStatus.degradation_reason, class: layerStatus.degradation_class, error: layerStatus.error ?? null } } : {}),
+    };
   }
 
   if (records.length === 0) {
@@ -3013,6 +3064,11 @@ export function validateDeployment({
       analytical_scope: source.scope ?? null,
       record_count: result.record_count,
       state: result.state,
+      // Why a layer is missing, when the reason is a declared external transport
+      // outage: an auditable record that the publisher could not be reached, so a
+      // reader of this manifest is never left to guess whether a missing layer
+      // means "no data in the territory" or "we could not reach the publisher".
+      ...(result.degradation ? { degradation: result.degradation } : {}),
       // generated_at is when WE built; source_period is what the data describes.
       // They are deliberately separate, and source_period stays null when the
       // source publishes no period rather than being filled with the build time.

@@ -295,6 +295,81 @@ point membership and not a published areal figure.
 
 ---
 
+## When a publisher cannot be reached: controlled degradation per source
+
+On 7 December 2026 the restored layers were built correctly and still did not
+reach production. Three deployments in a row were refused, each with one error:
+
+```
+[runtime-poi] bike unavailable: fetch failed
+ERROR: BiciMAD stations: build reported the layer as unavailable
+       (builder reported: fetch failed), and this layer blocks deployment
+refusing to publish a degraded deployment. GitHub Pages keeps the previous good deployment.
+```
+
+`datos.emtmadrid.es` was unreachable (connection timeout) while
+`datos.madrid.es` answered normally. One unreachable third party was keeping
+four valid official layers — registered accommodation, tourist information,
+Metro and Cercanías — invisible in production. That is the gate of this issue,
+*an unavailable source must not hide another valid source*, failing at the
+publication step instead of inside a panel.
+
+**What changed.** Two kinds of failure are now distinguished, and only the first
+may degrade a deployment:
+
+| | | |
+|---|---|---|
+| **External transport failure** | The publisher could not be reached: timeout, connection failure or reset, DNS failure, or a transient HTTP unavailability status (408, 425, 429, 5xx). | May degrade, if the registry authorises it for that source. |
+| **Integrity failure** | The publisher answered and what it served is unusable: a 401/403/404, an empty response, a malformed CSV, inconsistent or duplicate ids, coordinates outside the declared scope, a count under the structural guardrail. | Always blocks. |
+
+The classification is made in `scripts/build_runtime_poi.mjs`, at the only place
+that sees the error, and is carried on the status record as
+`degradation_reason: "external_transport_failure"` with a named
+`degradation_class`. It is a **closed list**, not any caught exception: an error
+the builder does not recognise is not a transport failure, so a new failure mode
+blocks until someone adds it deliberately. An empty response is raised as a
+plain error precisely so that it cannot be classified as transport.
+
+`scripts/validate_deployment.mjs` tolerates the state only when all of this
+holds: the registry authorises it for that source, the builder named a class
+from the validator's own closed list, and the layer really is empty and declares
+itself empty. Every other gate — authority, coordinates, ids, taxonomy, the
+collapse guardrail — is untouched and still blocks. The validator is never
+disabled and `continue-on-error` is not used anywhere.
+
+**BiciMAD keeps `blocks_deployment: true`.** It loses only the power to withhold
+the other layers, and only for a classified transport failure
+(`unavailable_under_external_transport_failure_is_allowed` in
+`data/source_registry.json`, with its rationale beside it). No other source has
+that allowance.
+
+**What the reader sees during an outage.** The layer is published as
+*unavailable*, which the app renders as "No data" — the source state, distinct
+from "Withheld" (a geographic truncation) and from a genuine observed zero. No
+record is invented and no older sample is substituted. The combined Mobility
+metric needs both BiciMAD and rail, so it abstains. Metro and Cercanías stay
+published and independently filterable. The deployment manifest records why the
+layer is missing, so nobody reading it has to guess whether a missing layer means
+"nothing in the territory" or "we could not reach the publisher".
+
+**The last valid BiciMAD snapshot as dated historical reference: evaluated, not
+built.** There is no compatible mechanism. `data/snapshot_poi.json` carries only
+museums and tourist information; it has never held a BiciMAD sample, because
+exact station coordinates could not be verified against the official dataset.
+Publishing an older station set during an outage would also be the one thing the
+gate forbids — older data presented as current. Building a dated-historical
+route is therefore out of scope here and is not attempted.
+
+Regressions: `tests/external_transport_degradation.test.mjs` runs the real
+builder offline against a timeout, a DNS failure, a 503, a 403, a corrupt CSV
+and a healthy response; `tests/deployment_validation.test.mjs` covers the five
+scenarios A–E (reachable, unreachable, corrupt, under floor, recovered);
+`browser-tests/mobility-extraction.browser.mjs` covers what the reader sees.
+Recovery needs no code change: the next build that reaches EMT publishes the
+layer again.
+
+---
+
 ## Still open
 
 **The licensed-VUT layer (`datos.madrid.es` 300694) is ready and not yet

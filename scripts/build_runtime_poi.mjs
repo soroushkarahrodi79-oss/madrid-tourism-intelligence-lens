@@ -139,6 +139,50 @@ function crtmStationQuery(url) {
   return `${url}?${params.toString()}`;
 }
 
+// A failure to REACH the publisher, as opposed to a failure of what it served.
+// The distinction is made here, at the only place that knows it, and is carried
+// on the error itself; nothing downstream infers it from a message string.
+//
+// Transport (the publisher could not be reached, and a later build may well
+// reach it): the request timed out, the connection failed or was reset, the name
+// did not resolve, or the server answered with a transient unavailability
+// status. Everything else - a 401/403/404, an empty response, a malformed CSV,
+// an invalid coordinate, a count under a floor - is NOT transport. Those say
+// something about the data, and they must keep blocking.
+const TRANSIENT_HTTP_STATUS = new Set([408, 425, 429, 500, 502, 503, 504, 507, 508, 509, 598, 599]);
+const TRANSPORT_ERROR_CODES = new Set([
+  "ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "EHOSTUNREACH",
+  "ENETUNREACH", "ENETDOWN", "EPIPE", "EPROTO", "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT", "UND_ERR_SOCKET",
+]);
+
+class TransportFailure extends Error {
+  constructor(message, transportClass) {
+    super(message);
+    this.name = "TransportFailure";
+    this.transportClass = transportClass;
+  }
+}
+
+// The class of a thrown error, or null when it is not a transport failure. Only
+// errors this function recognises can degrade a deployment, so a new failure
+// mode is non-transport until it is named here deliberately.
+function transportClassOf(error) {
+  if (error instanceof TransportFailure) return error.transportClass;
+  if (error?.name === "AbortError" || error?.name === "TimeoutError") return "transport_timeout";
+  for (const node of [error, error?.cause, error?.cause?.cause]) {
+    const code = node?.code;
+    if (typeof code === "string" && TRANSPORT_ERROR_CODES.has(code)) return `transport_${code.toLowerCase()}`;
+  }
+  // Node's fetch reports an unreachable host as TypeError("fetch failed") and
+  // keeps the reason in `cause`. When the cause carries no recognised code the
+  // request still never reached an HTTP response, which is a transport failure.
+  if (error instanceof TypeError && /fetch failed|network|socket/i.test(error.message ?? "")) {
+    return "transport_connection_failed";
+  }
+  return null;
+}
+
 async function fetchJson(url, timeoutMs = 15000, read = "json") {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -150,7 +194,12 @@ async function fetchJson(url, timeoutMs = 15000, read = "json") {
         "user-agent": "madrid-tourism-intelligence-lens/1.0 (+https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens)",
       },
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+    if (!response.ok) {
+      const message = `HTTP ${response.status} for ${url}`;
+      throw TRANSIENT_HTTP_STATUS.has(response.status)
+        ? new TransportFailure(message, `transport_http_${response.status}`)
+        : new Error(message);
+    }
     return await response[read]();
   } finally {
     clearTimeout(timer);
@@ -160,11 +209,17 @@ async function fetchJson(url, timeoutMs = 15000, read = "json") {
 async function tryLayer(name, loader) {
   try {
     const points = await loader();
+    // An empty response is NOT a transport failure: the publisher answered, and
+    // what it answered is unusable.
     if (!points.length) throw new Error("empty response");
     return { name, points, ok: true, error: null };
   } catch (error) {
-    console.warn(`[runtime-poi] ${name} unavailable: ${error.message}`);
-    return { name, points: [], ok: false, error: error.message };
+    const transportClass = transportClassOf(error);
+    console.warn(`[runtime-poi] ${name} unavailable: ${error.message}${transportClass ? ` [${transportClass}]` : ""}`);
+    return {
+      name, points: [], ok: false, error: error.message,
+      ...(transportClass ? { degradationReason: "external_transport_failure", degradationClass: transportClass } : {}),
+    };
   }
 }
 
@@ -254,7 +309,14 @@ async function tryInfoLayer() {
     }
     return { name: "info", points, ok: true, error: null, composition };
   } catch (error) {
-    return { name: "info", points: [], ok: false, error: error.message };
+    // Classified like every other layer, so the manifest states WHY the layer is
+    // missing. Whether that failure may degrade a deployment is the registry's
+    // decision, not this builder's.
+    const transportClass = transportClassOf(error);
+    return {
+      name: "info", points: [], ok: false, error: error.message,
+      ...(transportClass ? { degradationReason: "external_transport_failure", degradationClass: transportClass } : {}),
+    };
   }
 }
 
@@ -350,6 +412,7 @@ const output = {
         count: r.points.length,
         error: r.error,
         ...(r.degradationReason ? { degradation_reason: r.degradationReason } : {}),
+        ...(r.degradationClass ? { degradation_class: r.degradationClass } : {}),
         ...(Number.isInteger(r.observedCount) ? { observed_count: r.observedCount } : {}),
         // The rectangle the rail query used, recorded so the browser can verify
         // it interprets the same contract (and fail closed when it does not).
