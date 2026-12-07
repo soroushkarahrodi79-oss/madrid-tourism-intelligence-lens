@@ -15,7 +15,63 @@ const SOURCES = {
 // The rail query rectangle is defined ONCE, in js/extraction-bounds.js, and shared
 // with the browser fallback in js/data.js and with the Lens eligibility test. It
 // is an extraction query boundary, not evidence of complete source coverage.
-const CENTRAL_MADRID_ENVELOPE = extraction.envelopeParam(extraction.RAIL_EXTRACTION_BOUNDS);
+// Contract 2.0.0 (#290): the municipal envelope, checked below against the
+// official municipal polygon before a single request is sent.
+const MUNICIPAL_ENVELOPE = extraction.envelopeParam(extraction.RAIL_EXTRACTION_BOUNDS);
+
+// The official municipal polygon of Madrid (INE 28079), read from the canonical
+// administrative artefact. Used for TWO distinct jobs that must not be confused:
+//   1. a build-time assertion that the queried rectangle really does contain the
+//      whole municipality (otherwise the rectangle silently under-queries);
+//   2. a DESCRIPTIVE breakdown of how many returned stations fall inside the
+//      municipality. That breakdown is evidence recorded in the manifest. It is
+//      NEVER used to filter the published layer: filtering to the municipality
+//      would make the published set smaller than the queried rectangle, and a
+//      Lens just outside the boundary would then read a fabricated zero.
+const municipalGeometry = await (async () => {
+  // Read relative to this module, not to the working directory: it is a
+  // committed repository input, unlike data/runtime_poi.json, which is the
+  // build's output and stays cwd-relative.
+  const admin = JSON.parse(await fs.readFile(new URL("../data/geography/madrid_admin.geojson", import.meta.url), "utf8"));
+  const feature = (admin.features || []).find((f) => f.properties?.geography_level === "municipality");
+  if (!feature) throw new Error("madrid_admin.geojson has no municipality feature");
+  const g = feature.geometry;
+  const polygons = g.type === "MultiPolygon" ? g.coordinates : [g.coordinates];
+  return { officialId: feature.properties.official_id, polygons };
+})();
+
+// Ray casting against every ring of every polygon part. A point on a hole is
+// counted out by the same parity rule, which is what GeoJSON holes mean.
+function insideMunicipality(lat, lon) {
+  for (const polygon of municipalGeometry.polygons) {
+    let crossings = 0;
+    for (const ring of polygon) {
+      for (let i = 0; i < ring.length - 1; i += 1) {
+        const [x1, y1] = ring[i];
+        const [x2, y2] = ring[i + 1];
+        if ((y1 > lat) !== (y2 > lat) && lon < x1 + ((lat - y1) * (x2 - x1)) / (y2 - y1)) crossings += 1;
+      }
+    }
+    if (crossings % 2 === 1) return true;
+  }
+  return false;
+}
+
+// Fail the build rather than query a rectangle that no longer contains the
+// municipality: an under-sized rectangle produces absences that look like
+// observations. Checked against the real vertices, not a stored bbox.
+(function assertEnvelopeContainsMunicipality() {
+  const b = extraction.RAIL_EXTRACTION_BOUNDS;
+  for (const polygon of municipalGeometry.polygons) {
+    for (const ring of polygon) {
+      for (const [lon, lat] of ring) {
+        if (lon < b.west || lon > b.east || lat < b.south || lat > b.north) {
+          throw new Error(`rail extraction rectangle does not contain the municipality (vertex ${lat},${lon})`);
+        }
+      }
+    }
+  }
+})();
 const sourceRegistry = JSON.parse(await fs.readFile(new URL("../data/source_registry.json", import.meta.url), "utf8"));
 const infoSource = sourceRegistry.sources.find((source) => source.id === "info");
 const infoFloor = infoSource?.integrity_guardrail?.min_count;
@@ -84,7 +140,7 @@ function crtmStationQuery(url) {
     where: "1=1",
     outFields: "IDESTACION,CODIGOESTACION,DENOMINACION,DENOMINACIONABREVIADA,LINEAS",
     returnGeometry: "true",
-    geometry: CENTRAL_MADRID_ENVELOPE,
+    geometry: MUNICIPAL_ENVELOPE,
     geometryType: "esriGeometryEnvelope",
     inSR: "4326",
     spatialRel: "esriSpatialRelIntersects",
@@ -182,6 +238,39 @@ async function reconciledCrtmResponse(url, mode) {
 }
 
 let bikeRetrieval = null;
+let railComposition = null;
+
+// DESCRIPTIVE evidence about the rail stations the query returned, recorded in
+// the manifest so the composition of the layer can be audited without opening
+// it. Nothing here filters the layer.
+//
+//   per_mode          how many stations each service contributed, so Metro and
+//                     Cercanias can be read (and toggled) separately.
+//   inside_municipality  how many of them fall inside the official municipal
+//                     polygon. This is the number the #290 CRTM candidate
+//                     audit reports (242 Metro / 39 Cercanias); reproducing it
+//                     from a DIFFERENT extraction rectangle corroborates the
+//                     candidate, it does not define the layer.
+//   duplicate_ids     identity check: CRTM IDESTACION must be unique per mode.
+function describeRailComposition(points) {
+  const modes = {};
+  for (const mode of ["metro", "cercanias"]) {
+    const ofMode = points.filter((point) => point.mode === mode);
+    const ids = ofMode.map((point) => point.id);
+    modes[mode] = {
+      queried: ofMode.length,
+      inside_municipality: ofMode.filter((point) => insideMunicipality(point.lat, point.lon)).length,
+      duplicate_ids: ids.length - new Set(ids).size,
+      unnamed: ofMode.filter((point) => !point.name || /^(metro|cercanias) station$/.test(point.name)).length,
+    };
+  }
+  return {
+    municipality_official_id: municipalGeometry.officialId,
+    municipality_source: "data/geography/madrid_admin.geojson",
+    per_mode: modes,
+    note: "Descriptive composition of the stations the extraction rectangle returned. `inside_municipality` is evidence about the layer, never a filter applied to it: the published set is everything the rectangle returned, so a Lens near the municipal boundary cannot read a fabricated zero.",
+  };
+}
 
 const results = await Promise.all([
   tryLayer("museum", () => fetchJson(SOURCES.museums).then((d) => parseMadridOpenData(d, "museum"))),
@@ -200,7 +289,9 @@ const results = await Promise.all([
     ]);
     const rejected = settled.find((r) => r.status === "rejected");
     if (rejected) throw rejected.reason;
-    return settled.flatMap((r) => r.value);
+    const points = settled.flatMap((r) => r.value);
+    railComposition = describeRailComposition(points);
+    return points;
   }),
   tryLayer("park", () =>
     fetchJson(SOURCES.parks)
@@ -224,7 +315,7 @@ const output = {
         ...(Number.isInteger(r.observedCount) ? { observed_count: r.observedCount } : {}),
         // The rectangle the rail query used, recorded so the browser can verify
         // it interprets the same contract (and fail closed when it does not).
-        ...(r.name === "rail" ? { extraction: extraction.RAIL_EXTRACTION_RECORD, retrieval: buildRetrievalRecord(railRetrievalEvidence) } : {}),
+        ...(r.name === "rail" ? { extraction: extraction.RAIL_EXTRACTION_RECORD, retrieval: buildRetrievalRecord(railRetrievalEvidence), ...(railComposition ? { composition: railComposition } : {}) } : {}),
         ...(r.name === "bike" && bikeRetrieval ? { retrieval: bikeRetrieval } : {}),
       },
     ])

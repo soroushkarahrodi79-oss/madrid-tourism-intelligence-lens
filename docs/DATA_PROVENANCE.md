@@ -729,8 +729,8 @@ Comunidad de Madrid level will require its own authoritative regional datasets a
 must not inherit this feed as a proxy for them.
 
 For CRTM rail data, the deployment builder queries the official station feature
-layers only inside the app's central-Madrid envelope
-(40.385–40.455 N, -3.745–-3.645 E), requests WGS84 output, and preserves
+layers only inside the municipal envelope
+(40.312–40.644 N, -3.889–-3.518 E), requests WGS84 output, and preserves
 the station mode and line metadata where provided. Metro and Cercanías must
 both load successfully for the combined rail layer to be marked available.
 
@@ -738,7 +738,7 @@ both load successfully for the combined rail layer to be marked available.
 
 That rectangle is an **extraction query boundary**: stations outside it were
 never requested. It is defined once, in `js/extraction-bounds.js`
-(`RAIL_EXTRACTION_BOUNDS`, contract `1.0.0`), and shared by
+(`RAIL_EXTRACTION_BOUNDS`, contract `2.0.0`), and shared by
 `scripts/build_runtime_poi.mjs`, the browser fallback in `js/data.js`, the
 registry (`source_registry.json` → `rail.extraction_bounds`), the artefact
 (`runtime_poi.json` → `status.rail.extraction`, written by every build) and the
@@ -746,13 +746,28 @@ Lens eligibility test. `scripts/validate_deployment.mjs` fails the build when th
 registry, the contract and the recorded rectangle disagree, or when the registry
 declares the boundary to be coverage evidence.
 
-It is **not** the `central_madrid_area` integrity envelope, which only
+It is **not** the `madrid_city_area` integrity envelope, which only
 sanity-checks coordinates, and it is **not** proof of complete source coverage. A
 Lens circle wholly inside it establishes only that the query covered the circle;
 completeness of the CRTM services inside it is not verified. Provenance of the
-rectangle: the `CENTRAL_MADRID_ENVELOPE` constant the app already used as its
-central-Madrid study window (40.385–40.455 N, −3.745…−3.645 E). It covers about
-11 % of the municipal area.
+rectangle: the bounding box of the official municipal polygon of Madrid
+(INE 28079) in `data/geography/madrid_admin.geojson`, rounded outwards to five
+decimals so the rectangle can only be larger than the municipality, never smaller.
+`scripts/build_runtime_poi.mjs` re-checks the rectangle against the real municipal
+vertices before it issues a single request and fails the build rather than
+querying a rectangle that stopped containing the city.
+
+Contract `1.0.0` (superseded by #290, kept on the record under
+`rail.extraction_bounds.superseded`) was the `CENTRAL_MADRID_ENVELOPE` study
+window, 40.385–40.455 N / −3.745…−3.645 E, about 11 % of the municipal area. It
+returned 138 Metro and 10 Cercanías stations and left whole districts unqueried.
+
+Every build also records a descriptive composition of what the rectangle returned
+(`status.rail.composition`): per-mode counts, a duplicate-identifier check, and
+how many stations fall inside the official municipal polygon (242 Metro and 39
+Cercanías on 2026-12-06, which reproduces the independently audited CRTM municipal
+candidate from a different extraction geometry). That breakdown is evidence about
+the layer and is never applied as a filter to it.
 
 The combined Mobility count (BiciMAD + rail) is therefore shown only for a Lens
 circle that fits inside the rectangle with a 100 m safety margin

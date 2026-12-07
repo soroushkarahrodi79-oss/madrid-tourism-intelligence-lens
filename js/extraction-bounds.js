@@ -1,5 +1,16 @@
 // Geographic extraction boundary of the CRTM rail layer (Metro M4 + Cercanías M5).
 //
+// CONTRACT 2.0.0 (#290). The rectangle now covers the WHOLE municipality of
+// Madrid instead of a central study window. Contract 1.0.0 queried
+// 40.385-40.455 N, -3.745--3.645 E, which returned 138 Metro and 10 Cercanías
+// stations and left Villaverde, Barajas, Chamartin and most of Ciudad Lineal
+// outside the query: a Lens there could only withhold its Mobility count, and
+// those absences were an artefact of the rectangle, not an observation. The new
+// rectangle is the bounding box of the official municipal polygon
+// (data/geography/madrid_admin.geojson), so every municipal station is inside
+// the query. Completeness of the source within the rectangle stays unverified,
+// exactly as before: a bigger rectangle is still not coverage evidence.
+//
 // SCOPE. This module is the single definition of the rectangle the deployment
 // builder sends to the CRTM feature services (`esriGeometryEnvelope`) and of the
 // pure, whole-circle test the browser uses to decide whether a Lens circle may
@@ -26,12 +37,18 @@
 // extremes in latitude and longitude), not by sampling the perimeter and not by
 // degree-to-metre factors.
 (function () {
-  const CONTRACT_VERSION = "1.0.0";
+  const CONTRACT_VERSION = "2.0.0";
   const EARTH_RADIUS_M = 6371000;
 
   // The queried rectangle, WGS84 degrees. Changing it is a deliberate, versioned
   // change of the extraction contract (bump CONTRACT_VERSION).
-  const RAIL_EXTRACTION_BOUNDS = Object.freeze({ west: -3.745, south: 40.385, east: -3.645, north: 40.455 });
+  // The bounding box of the official municipal polygon of Madrid (INE 28079) as
+  // published in data/geography/madrid_admin.geojson, rounded OUTWARDS to five
+  // decimals so the rectangle can only ever be larger than the municipality,
+  // never smaller. Derived once and frozen here; scripts/build_runtime_poi.mjs
+  // checks it against the geometry at build time and fails rather than querying
+  // a rectangle that no longer contains the municipality.
+  const RAIL_EXTRACTION_BOUNDS = Object.freeze({ west: -3.889, south: 40.312, east: -3.518, north: 40.644 });
 
   // Safety margin applied to every containment test: the circle must clear every
   // edge by at least this distance to be WITHIN. It is deliberately larger than
@@ -55,7 +72,7 @@
     kind: "QUERY_ENVELOPE",
     crs: "EPSG:4326",
     bounds: RAIL_EXTRACTION_BOUNDS,
-    origin: "CENTRAL_MADRID_ENVELOPE: the esriGeometryEnvelope parameter sent to the CRTM M4_Red and M5_Red feature services by scripts/build_runtime_poi.mjs (and by the browser fallback in js/data.js). Defined once, in js/extraction-bounds.js.",
+    origin: "MUNICIPAL_ENVELOPE: the esriGeometryEnvelope parameter sent to the CRTM M4_Red and M5_Red feature services by scripts/build_runtime_poi.mjs (and by the browser fallback in js/data.js). It is the outward-rounded bounding box of the official municipal polygon of Madrid (INE 28079, data/geography/madrid_admin.geojson). Defined once, in js/extraction-bounds.js.",
     is_coverage_evidence: false,
     completeness: "NOT_VERIFIED",
   });
