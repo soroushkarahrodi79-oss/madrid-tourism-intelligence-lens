@@ -352,7 +352,8 @@ The owner reviewed the built-ready layer and **held** the publication of the
   points, and nothing sums them with the `stay` metric.
 
 A **future evaluation of an aggregated representation and its privacy
-conditions** is registered as work of its own, independent of closing #290: it
+conditions** is registered as work of its own in **#296**, independent of
+closing #290: it
 is not a prerequisite for this restoration and must not be bundled into it. The
 question it has to answer is whether any aggregation of licensed-dwelling
 locations (barrio counts already published, or a coarser grid) adds evidence the
