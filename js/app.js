@@ -3432,6 +3432,15 @@ if (haloRegressionRequested && haloRegressionLocal) {
     railModeFilterValue() {
       return railModeFilter;
     },
+    // Whether loadAllLayers() has resolved and the operational layers, their
+    // statuses and the rail extraction record are in place. A browser scenario
+    // that reads a metric before this is true reads a PRE-LOAD state — Mobility
+    // withheld because the extraction record is still unverified, a museum zero
+    // that is only "not loaded yet" — and would be asserting the loading state
+    // instead of the contract. Read-only; it drives nothing.
+    layersLoaded() {
+      return deploymentPoiRecordsReady;
+    },
     // Both Lens centres, so an invalidation regression can prove the live
     // analytical geography was left untouched.
     lensCenters() {

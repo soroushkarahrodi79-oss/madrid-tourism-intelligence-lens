@@ -48,13 +48,19 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const { port } = server.address();
 const browser = await chromium.launch({ headless: true });
 
-async function newPage(viewport = { width: 1366, height: 900 }, contextOptions = {}) {
+async function newPage(viewport = { width: 1366, height: 900 }, contextOptions = {}, { fixture = null } = {}) {
   const context = await browser.newContext({ viewport, ...contextOptions });
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost") return route.abort();
+    // A scenario that asserts a COUNT needs a deployment artefact it controls:
+    // served this way, every operational layer is published from the fixture and
+    // no layer reaches a repository file whose size is free to change.
+    if (fixture && url.pathname.endsWith("/data/runtime_poi.json")) {
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fixture) });
+    }
     return route.continue();
   });
   await page.goto(`http://127.0.0.1:${port}/?haloRegressionTest=1`, { waitUntil: "domcontentloaded" });
@@ -876,18 +882,54 @@ test("source status is a compact accessible disclosure with grouped states and i
   assert.equal(await disclosure.getAttribute("open"), "", "locale switch does not dismiss source limits");
 });
 
+// The map-wide loaded count sums the five OPERATIONAL layers, whichever route
+// each one took. It was derived from data/snapshot_poi.json alone, which stopped
+// being the whole input the moment accommodation began reading the committed
+// official register instead of a packaged sample (#290): the browser then loaded
+// 1,027 establishments the packaged file knows nothing about, and the scenario
+// read 1,033 against an expectation of 6. The fix is a deployment artefact this
+// scenario controls, so the input is deterministic and the guard — the published
+// count must equal the records actually loaded — is unchanged and still exact.
+const DEPLOYMENT_COUNT_FIXTURE = {
+  generatedAt: "2026-12-07T09:00:00.000Z",
+  sourceMode: "deployment-snapshot",
+  layers: {
+    museum: [{ id: "m1", name: "Museo 1", lat: 40.4138, lon: -3.6921 }, { id: "m2", name: "Museo 2", lat: 40.4156, lon: -3.6946 }],
+    info: [{ id: "i1", name: "Punto 1", lat: 40.4169, lon: -3.7035 }],
+    bike: [{ id: "b1", name: "BiciMAD 1", lat: 40.4171, lon: -3.7032 }, { id: "b2", name: "BiciMAD 2", lat: 40.4166, lon: -3.7040 }],
+    rail: [{ id: "r1", name: "Sol", mode: "metro", lines: "1", lat: 40.4168, lon: -3.7038 }],
+    stay: [{ id: "s1", name: "Hotel 1", lat: 40.4165, lon: -3.7031, stayKind: "hotel" },
+      { id: "s2", name: "Hostal 2", lat: 40.4173, lon: -3.7048, stayKind: "hostal" },
+      { id: "s3", name: "Pensión 3", lat: 40.4150, lon: -3.7010, stayKind: "guest" }],
+    park: [{ id: "p1", name: "Parque 1", lat: 40.4150, lon: -3.6880 }],
+  },
+  status: {
+    museum: { ok: true, count: 2, error: null }, info: { ok: true, count: 1, error: null },
+    bike: { ok: true, count: 2, error: null }, rail: { ok: true, count: 1, error: null },
+    stay: { ok: true, count: 3, error: null }, park: { ok: true, count: 1, error: null },
+  },
+  sources: {},
+};
+
 test("deployment metadata is compact, scoped, accessible and responsive at the target viewports", async (t) => {
-  const snapshot = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "snapshot_poi.json"), "utf8"));
+  // Counted here, outside the application, from the artefact the browser is
+  // served: the five operational layers only, so the park layer the note
+  // excludes by contract must not appear in the total.
   const expectedCount = ["museum", "info", "bike", "rail", "stay"]
-    .reduce((sum, type) => sum + (snapshot[type] || []).length, 0);
+    .reduce((sum, type) => sum + DEPLOYMENT_COUNT_FIXTURE.layers[type].length, 0);
+  assert.equal(expectedCount, 9, "the independent recount is fixed by the fixture, not by a repository file");
 
   for (const [width, height, contextOptions] of [
     [1440, 900, {}],
     [1180, 820, { hasTouch: true }],
     [390, 844, { isMobile: true, hasTouch: true }],
   ]) {
-    const page = await newPage({ width, height }, contextOptions);
+    const page = await newPage({ width, height }, contextOptions, { fixture: DEPLOYMENT_COUNT_FIXTURE });
     t.after(() => closePage(page));
+    // The layer load itself, not prose: the note reads "loading" until
+    // loadAllLayers() resolves, and a slow layer fetch used to let a scenario
+    // read the app mid-load.
+    await page.waitForFunction(() => window.__HALO_REGRESSION__.layersLoaded() === true);
     await page.waitForFunction(() => /Operational map records currently loaded:/.test(document.getElementById("deploymentPoiCount").textContent));
 
     const geometry = await page.evaluate(() => {
