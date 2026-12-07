@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261206-coverage-reason";
-const AREA_PROFILE_MODULE_VERSION = "20261206-coverage-reason";
-const REGISTRY_ASSET_VERSION = "20261206-coverage-reason";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261207-core-layers";
+const AREA_PROFILE_MODULE_VERSION = "20261207-core-layers";
+const REGISTRY_ASSET_VERSION = "20261207-core-layers";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
