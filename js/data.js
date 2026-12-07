@@ -230,6 +230,39 @@ function crtmStationQuery(url) {
 // The committed register-to-callejero crosswalk. Only RESOLVED records carry a
 // coordinate; the unresolved ones are kept in the artefact with their residual
 // state and must never be placed on the map, so they are dropped here.
+// A content fingerprint of the accommodation artefact the browser actually read.
+// The crosswalk's contract version names the SHAPE of the file, not its edition:
+// two editions can both declare 1.0.0 and still differ record by record. Without
+// this, a session saved against one edition and restored against another reported
+// the two as the same evidence, because the source identity was identical and the
+// figures inside the saved geometries happened not to move (#290). It is an
+// unkeyed hash of the bytes as parsed, in the file's own order: it identifies an
+// edition, it proves nothing about authorship, and anyone who rewrites the file
+// and recomputes it defeats it.
+function contentFingerprint(value) {
+  const text = JSON.stringify(value);
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, "0");
+}
+
+// The identity of one edition of the committed crosswalk: the contract it
+// declares AND the fingerprint of its contents, so a reader can tell two
+// editions apart. Null only when the file states no contract and carries nothing.
+function registerEditionIdentity(d) {
+  if (!d || typeof d !== "object") return null;
+  const contract = typeof d.contract_version === "string" ? d.contract_version : null;
+  const fingerprint = contentFingerprint(d);
+  return contract ? `${contract}+fp${fingerprint}` : `fp${fingerprint}`;
+}
+
 function parseRegisteredEstablishments(d) {
   return (d?.records || [])
     .filter((r) => r && r.state === "RESOLVED" && Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon)))
@@ -329,7 +362,7 @@ async function loadAllLayers(snapshotPOI, runtimePOI = {}) {
   }
 
   // Set by the live accommodation read below, from the file itself.
-  let stayRegisterContract = null;
+  let stayRegisterEdition = null;
 
   await Promise.all([
     loadLayer("museums", "museum", () =>
@@ -362,7 +395,7 @@ async function loadAllLayers(snapshotPOI, runtimePOI = {}) {
     // universe from the artefact, and never an OpenStreetMap-derived one.
     loadLayer("stays", "stay", () =>
       fetchJSON(LIVE_SOURCES.establishments).then((d) => {
-        stayRegisterContract = d?.contract_version ?? null;
+        stayRegisterEdition = registerEditionIdentity(d);
         return parseRegisteredEstablishments(d);
       })
     ),
@@ -391,15 +424,16 @@ async function loadAllLayers(snapshotPOI, runtimePOI = {}) {
     stay: layerStatus.stays === "published" ? runtimePOI?.status?.stay?.composition ?? null : null,
   };
 
-  // The identity a LIVE read of the committed crosswalk can state about itself:
-  // the artefact's own contract version. It is deliberately NOT the moment this
-  // page fetched the file. The crosswalk is immutable and committed to this
-  // repository, so a wall clock would make two readings of the SAME file look
-  // like two different source versions, and a reader could never reproduce a
-  // figure from a saved session. It is also not the register edition, which
-  // lives in the crosswalk's metadata file that the browser does not fetch.
+  // The identity a LIVE read of the committed crosswalk states about itself: the
+  // contract it declares AND a fingerprint of its contents. It is deliberately
+  // NOT the moment this page fetched the file: the file ships with the
+  // deployment and does not change between two page loads, so a wall clock would
+  // make two readings of the SAME file look like two different source versions
+  // and a reader could never reproduce a figure from a saved session. The
+  // fingerprint is what keeps the opposite error out: two editions that both
+  // declare the same contract are two different pieces of evidence.
   const sourceVersions = {
-    stay: layerStatus.stays === "live" ? stayRegisterContract : null,
+    stay: layerStatus.stays === "live" ? stayRegisterEdition : null,
   };
 
   return { points, layerStatus, extraction, composition, sourceVersions };
@@ -413,6 +447,8 @@ if (typeof module !== "undefined" && module.exports) {
     declaredUnavailable,
     parseMadridOpenData,
     officialRecordId,
+    contentFingerprint,
+    registerEditionIdentity,
     unionInfoCatalogues,
     MADRID_INFO_CATALOGUES,
     parseBiciMadCsv,

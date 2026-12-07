@@ -295,6 +295,48 @@ point membership and not a published areal figure.
 
 ---
 
+## Reproducing a figure: the identity of the accommodation edition
+
+A saved session carries the spatial-comparison transcript, and restoring it
+checks the current evidence against that transcript. The check is only as
+honest as the identity each source states about itself, and the accommodation
+layer is read two ways: from the published deployment artefact, which is
+identified by the artefact's own generation time, and — where no artefact
+published it — live from the committed crosswalk in this repository.
+
+For that live read the identity is the crosswalk's **declared contract version
+plus a fingerprint of its contents**, for example `1.0.0+fp025e03b62e385d`:
+
+- It is **not the moment the page fetched the file.** The crosswalk ships with
+  the deployment and does not change between two page loads, so stamping the
+  browser's clock made two readings of the same immutable file compare as two
+  different source versions, and a reader could not reproduce a figure from a
+  saved session. That was the defect; it is fixed.
+- It is **not the contract version alone.** The contract names the shape of the
+  file, not its edition: two editions can both declare `1.0.0` and still differ
+  record by record. Verified in a browser before the fingerprint existed — a
+  session saved against one edition and restored against a second edition whose
+  only change lay outside both polygons was reported as *the same evidence*.
+  With the fingerprint, the same edition still restores as equal and the second
+  edition is reported as differing.
+- It claims **no retrieval date**, because this page's clock is not when the
+  project retrieved the register. The register retrieval and the callejero
+  edition live in the crosswalk's metadata file, which the browser does not
+  fetch; the published artefact states them, and the accommodation card shows
+  them as dates distinct from the deployment date.
+
+Third-party sources that really are queried live keep stamping their retrieval
+time: there a second read genuinely is a second retrieval.
+
+The fingerprint is an unkeyed hash. It identifies an edition and proves nothing
+about authorship: anyone who rewrites the file and recomputes it defeats it.
+
+Regressions: `tests/data.test.mjs` (edition identity, stability across two
+reads of the same file, and that only a live read states it) and the session
+round-trip in `browser-tests/polygon-analysis.browser.mjs`.
+
+---
+
 ## Still open
 
 **The licensed-VUT layer (`datos.madrid.es` 300694) is ready and not yet

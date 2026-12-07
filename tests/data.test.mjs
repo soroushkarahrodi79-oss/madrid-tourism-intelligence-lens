@@ -4,6 +4,7 @@ import fs from "node:fs";
 import {
   loadAllLayers, parseCrtmStations, crtmStationQuery, parseBiciMadCsv,
   parseMadridOpenData, unionInfoCatalogues, officialRecordId, MADRID_INFO_CATALOGUES,
+  contentFingerprint, registerEditionIdentity,
 } from "../js/data.js";
 
 const snapshotPOI = {
@@ -462,4 +463,72 @@ test("the accommodation card states the subset and the source dates, and never t
   // Two distinct source dates, neither of them the deployment date.
   assert.match(app, /callejero edition of \$\{edition\}/);
   assert.match(app, /publisher declares no edition date/);
+});
+
+// #290: the identity a live read of the committed crosswalk states about itself.
+// A session saved against one edition and restored against another must not be
+// told the two are the same evidence, and two reads of the SAME edition must not
+// be told they differ.
+test("the register edition identity names the contract AND the contents", () => {
+  const edition = {
+    contract_version: "1.0.0",
+    counts: { resolved: 2 },
+    records: [
+      { signatura: "AM-1", state: "RESOLVED", denominacion: "Hotel A", lat: 40.41, lon: -3.70 },
+      { signatura: "AM-2", state: "RESOLVED", denominacion: "Hotel B", lat: 40.42, lon: -3.69 },
+    ],
+  };
+  const same = JSON.parse(JSON.stringify(edition));
+  const second = JSON.parse(JSON.stringify(edition));
+  second.records[1].denominacion = "Hotel B (second edition)";
+
+  assert.equal(registerEditionIdentity(edition), registerEditionIdentity(same),
+    "the same edition read twice is the same evidence: no clock, no per-read value");
+  assert.match(registerEditionIdentity(edition), /^1\.0\.0\+fp[0-9a-f]{14}$/);
+  assert.notEqual(registerEditionIdentity(edition), registerEditionIdentity(second),
+    "two editions that both declare 1.0.0 are NOT the same evidence");
+  assert.equal(registerEditionIdentity(edition).startsWith("1.0.0+"), true,
+    "the declared contract stays readable in the identity");
+  assert.equal(registerEditionIdentity(null), null);
+  assert.match(registerEditionIdentity({ records: [] }), /^fp[0-9a-f]{14}$/,
+    "a file with no declared contract is still identified by its contents");
+  assert.notEqual(contentFingerprint(edition), contentFingerprint(second));
+});
+
+test("a live accommodation read reports the edition identity, never the page's clock", async () => {
+  const realFetch = global.fetch;
+  const register = {
+    contract_version: "1.0.0",
+    records: [{ signatura: "AM-1", state: "RESOLVED", denominacion: "Hotel A", lat: 40.41, lon: -3.70, stay_kind: "hotel" }],
+  };
+  global.fetch = async (url) => {
+    if (String(url).includes("madrid_registered_establishments")) {
+      return { ok: true, json: async () => register };
+    }
+    throw new Error("simulated network failure");
+  };
+  try {
+    const first = await loadAllLayers({ museum: [], info: [] });
+    const second = await loadAllLayers({ museum: [], info: [] });
+    assert.equal(first.layerStatus.stays, "live");
+    assert.equal(first.sourceVersions.stay, registerEditionIdentity(register));
+    assert.equal(first.sourceVersions.stay, second.sourceVersions.stay,
+      "two reads of the same committed file state the same source version");
+    assert.doesNotMatch(String(first.sourceVersions.stay), /\d{4}-\d{2}-\d{2}T/,
+      "the identity is not a retrieval timestamp");
+  } finally {
+    global.fetch = realFetch;
+  }
+});
+
+test("a read that did not resolve the register live states no stay source version", async () => {
+  const realFetch = global.fetch;
+  global.fetch = async () => { throw new Error("simulated network failure"); };
+  try {
+    const { layerStatus, sourceVersions } = await loadAllLayers({ museum: [], info: [], stay: [{ id: "s1", name: "Snapshot stay", lat: 40.41, lon: -3.69 }] });
+    assert.equal(layerStatus.stays, "snapshot");
+    assert.equal(sourceVersions.stay, null, "only a live read of the crosswalk can state its edition");
+  } finally {
+    global.fetch = realFetch;
+  }
 });
