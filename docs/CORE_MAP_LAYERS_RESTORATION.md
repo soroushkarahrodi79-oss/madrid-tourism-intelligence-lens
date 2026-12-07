@@ -328,8 +328,12 @@ plus a fingerprint of its contents**, for example `1.0.0+fp025e03b62e385d`:
 Third-party sources that really are queried live keep stamping their retrieval
 time: there a second read genuinely is a second retrieval.
 
-The fingerprint is an unkeyed hash. It identifies an edition and proves nothing
-about authorship: anyone who rewrites the file and recomputes it defeats it.
+The fingerprint is a **non-cryptographic content identifier**. It is not a
+SHA-256 and not an authenticity guarantee: it answers "are these two reads of the
+same edition?" and nothing else. It is unkeyed and cheap to forge, so anyone who
+rewrites the file and recomputes it defeats it, and it proves nothing about
+authorship or integrity against a deliberate edit. The deployment's own
+SHA-256 artefact checksums, verified at build time, are the integrity mechanism.
 
 Regressions: `tests/data.test.mjs` (edition identity, stability across two
 reads of the same file, and that only a live read states it) and the session

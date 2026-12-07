@@ -495,6 +495,15 @@ test("the register edition identity names the contract AND the contents", () => 
   assert.notEqual(contentFingerprint(edition), contentFingerprint(second));
 });
 
+test("the edition fingerprint is declared as a content identifier, not as authenticity", () => {
+  const source = fs.readFileSync(new URL("../js/data.js", import.meta.url), "utf8");
+  assert.match(source, /NON-CRYPTOGRAPHIC content identifier/);
+  assert.match(source, /It is NOT a SHA-256 and it is NOT an authenticity guarantee/);
+  // 14 hex characters, not 64: it cannot be mistaken for a SHA-256 digest.
+  assert.equal(contentFingerprint({ a: 1 }).length, 14);
+  assert.match(contentFingerprint({ a: 1 }), /^[0-9a-f]{14}$/);
+});
+
 test("a live accommodation read reports the edition identity, never the page's clock", async () => {
   const realFetch = global.fetch;
   const register = {

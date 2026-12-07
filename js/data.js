@@ -236,9 +236,13 @@ function crtmStationQuery(url) {
 // this, a session saved against one edition and restored against another reported
 // the two as the same evidence, because the source identity was identical and the
 // figures inside the saved geometries happened not to move (#290). It is an
-// unkeyed hash of the bytes as parsed, in the file's own order: it identifies an
-// edition, it proves nothing about authorship, and anyone who rewrites the file
-// and recomputes it defeats it.
+// NON-CRYPTOGRAPHIC content identifier, computed over the bytes as parsed, in the
+// file's own order. It is NOT a SHA-256 and it is NOT an authenticity guarantee:
+// it says "these two reads are of the same edition" or "they are not", and
+// nothing more. It is unkeyed and cheap to forge, so anyone who rewrites the file
+// and recomputes it defeats it; it proves nothing about authorship or integrity
+// against a deliberate edit. The deployment's own artefact checksums, which are
+// SHA-256 and are checked at build time, are the integrity mechanism.
 function contentFingerprint(value) {
   const text = JSON.stringify(value);
   let h1 = 0xdeadbeef;
