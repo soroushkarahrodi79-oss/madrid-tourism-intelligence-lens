@@ -269,3 +269,28 @@ It will be published as its **own layer with its own toggle**, never merged into
 the `stay` metric: granted municipal activity licences and regional register
 entries are different universes with different units, and the two must not share
 a total.
+
+### Individual VUT publication: HOLD (owner's decision, 7 December 2026)
+
+The owner reviewed the built-ready layer and **held** the publication of the
+1,031 individual points. The decision, recorded here as the operative one:
+
+- The **current per-barrio VUT contract stands unchanged.** Licensed VUT
+  activity continues to be read as the aggregated, separately qualified figure
+  it is read as today.
+- **No residential address is added to the accommodation layer.** The register
+  crosswalk already excludes `CASA HUESPEDES` (387 records in Madrid) for the
+  same reason, and `VIVIENDAS DE USO TU` (4,307) as a different universe. The
+  1,031 municipal licence points are dwellings; publishing them individually
+  would publish private homes as map points, whatever their licence status.
+- The 300694 verification above is kept as evidence of what the source
+  contains, not as a plan to draw it. Nothing in this repository publishes those
+  points, and nothing sums them with the `stay` metric.
+
+A **future evaluation of an aggregated representation and its privacy
+conditions** is registered as work of its own, independent of closing #290: it
+is not a prerequisite for this restoration and must not be bundled into it. The
+question it has to answer is whether any aggregation of licensed-dwelling
+locations (barrio counts already published, or a coarser grid) adds evidence the
+per-barrio figure does not already carry, and under what re-identification
+threshold — not how to draw 1,031 dwellings.

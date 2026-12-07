@@ -488,7 +488,7 @@
       "source_state": "NOT_DECLARED_BY_PUBLISHER",
       "freshness_evidence": "retrieved_at is the snapshot capture date recorded per layer in data/snapshot_provenance.json (2026-09-25; date precision). This curated MIXED-provenance sample is not an edition of any source and has no source period of its own, so reference_date and published_at are explicit nulls. No single publisher cadence or status applies.",
       "display_name": "Curated multi-source packaged fallback sample",
-      "authority": "MIXED - curated in this repository from several different upstream sources, which are NOT the same set of authorities the deployment sources use. Per-layer provenance is recorded in data/snapshot_provenance.json and is the authoritative description of where each fallback record came from. Notably the accommodation records in this sample are OpenStreetMap-derived (ODbL, via Overpass), not Madrid Destino / esmadrid records.",
+      "authority": "MIXED - curated in this repository from several different upstream sources, which are NOT the same set of authorities the deployment sources use. Per-layer provenance is recorded in data/snapshot_provenance.json and is the authoritative description of where each fallback record came from. It carries museums and tourist information only. The OpenStreetMap-derived accommodation sample was REMOVED on 7 December 2026 (#290): it sat ahead of the official accommodation register in the fallback ladder, so a missing deployment artefact would have drawn six curated OpenStreetMap points where 1,027 registered establishments exist. A sample from a different publisher, under a different licence, with a different universe, is not a degraded version of an official register and must never stand in for one.",
       "provenance_reference": "data/snapshot_provenance.json",
       "dataset_url": null,
       "artifact": "snapshot_poi.json",
@@ -503,12 +503,18 @@
       "source_period_exposed_by_source": false,
       "source_period_semantics": "Capture dates are recorded per layer in data/snapshot_provenance.json. This is a sample, not an edition of any source, and it has no source period of its own.",
       "integrity_guardrail": {
-        "min_count": 10,
-        "baseline_count": 12,
-        "calibrated_on": "2026-09-29",
-        "rationale": "Committed last-resort fallback (4 museums, 2 information points, 6 accommodation records). Checked for presence and coordinate sanity so the fallback path cannot silently become empty."
+        "min_count": 6,
+        "baseline_count": 6,
+        "calibrated_on": "2026-12-07",
+        "superseded": {
+          "min_count": 10,
+          "baseline_count": 12,
+          "calibrated_on": "2026-09-29",
+          "reason": "Recalibrated on 7 December 2026 (#290) when the six OpenStreetMap-derived accommodation records were removed from the sample. The floor is not a judgement about how large a last-resort sample ought to be: it is a tripwire against the sample silently emptying, so it tracks what the sample actually carries."
+        },
+        "rationale": "Committed last-resort fallback (4 museums, 2 information points). Checked for presence and coordinate sanity so the fallback path cannot silently become empty. Accommodation is deliberately absent: that layer is an official register committed to this repository and must never be served from another publisher's sample."
       },
-      "interpretation_ceiling": "A deliberately small, non-exhaustive curated sample, never a complete inventory: a count from this layer means 'records present in this sample', not 'records that exist at this location'. It carries the separate SNAPSHOT SAMPLE evidence state in the UI and must never be presented as current authoritative Madrid evidence. In particular its accommodation records are OpenStreetMap-derived and are NOT official Madrid Destino accommodation evidence; they must not be read as the authoritative accommodation register, and no count from them may be compared with a deployment-snapshot accommodation count. Retiring this OpenStreetMap-derived accommodation fallback is a separate, separately-reviewable behaviour change."
+      "interpretation_ceiling": "A deliberately small, non-exhaustive curated sample, never a complete inventory: a count from this layer means 'records present in this sample', not 'records that exist at this location'. It carries the separate SNAPSHOT SAMPLE evidence state in the UI and must never be presented as current authoritative Madrid evidence. It covers museums and tourist information ONLY. Accommodation has no packaged fallback by design: that layer is the Comunidad de Madrid tourism register on official callejero address points, committed to this repository, so it needs no third-party stand-in and must never be served from an OpenStreetMap-derived sample."
     },
     {
       "id": "geography",

@@ -24,14 +24,14 @@ declared counts equal actual record counts, that layer and status names agree,
 that identifiers are present and unique, that coordinates are finite and inside
 the declared scope, and that each source's own integrity rules hold — that the
 combined rail layer still contains both Metro and Cercanías, that accommodation
-came from the authoritative Madrid Destino feed and still carries its published
-taxonomy, and that the pedestrian layer is internally coherent. It runs locally
+came from the Comunidad de Madrid tourism register on official callejero address
+points and still carries that register's own taxonomy, and that the pedestrian layer is internally coherent. It runs locally
 (`node scripts/validate_deployment.mjs`, after the builders) and in CI, and has
 no dependencies.
 
 **Which sources block a deployment.** The five layers that feed the lens's
 operational metrics — museums, tourist information, BiciMAD, Metro/Cercanías and
-the accommodation catalogue — block deployment, because a collapse in any of them
+the accommodation register — block deployment, because a collapse in any of them
 makes a displayed number wrong while it still looks authoritative. The committed
 HATI evidence and the packaged fallback sample block too, since they can only
 change through a commit. So do the three committed administrative artifacts the
@@ -611,7 +611,7 @@ On GitHub Pages the app is **deployment-snapshot first** so markers render immed
 |---|---|---|
 | Museums | [Madrid Open Data — Museos](https://datos.madrid.es/dataset/201132-0-museos) | SNAPSHOT SAMPLE: 4 curated records, captured 2026-09-25 |
 | Tourist info | [Madrid Open Data — Información turística](https://datos.madrid.es/dataset/201105-0-informacion-turismo) | SNAPSHOT SAMPLE: 2 curated records |
-| Accommodation | [Madrid Destino / esmadrid.com — Alojamientos de la ciudad de Madrid](https://datos.madrid.es/dataset/300032-0-turismo-alojamientos) (Spanish XML feed) | NONE when the deployment **declares** the feed unavailable: the layer abstains (see *Accommodation feed withdrawal*, 2026-12-01). The 6-record packaged sample applies only to an artefact that says nothing about the layer |
+| Accommodation | [Comunidad de Madrid — Registro de alojamientos turísticos](https://datos.comunidad.madrid/dataset/alojamientos_turisticos) × [Ayuntamiento de Madrid — Callejero Oficial](https://datos.madrid.es/dataset/213605-0-callejero-numeraciones), as the committed crosswalk `data/accommodation/madrid_registered_establishments.json` | NONE, by design: the crosswalk is committed to this repository, so the browser reads the same official file the artefact was built from. There is **no packaged sample** — the OpenStreetMap-derived one was removed on 2026-12-07 (#290). Former source: Madrid Destino / esmadrid.com, withdrawn 2026-11-30 (see below) |
 | BiciMAD | [EMT Madrid open data](https://datos.emtmadrid.es/) | Deployment snapshot generated from the official [station CSV](https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv) (see note below); no hand-placed coordinates |
 | Metro & Cercanías | [CRTM Open Data](https://datos.crtm.es/) — M4 Estaciones (Metro) + M5 Estaciones (Cercanías) | Deployment snapshot generated from the official CRTM ArcGIS feature services; no hand-placed coordinates |
 
@@ -631,7 +631,8 @@ both, 56 are only in the new layer and 4 only in the old one (`508-old`,
 coordinates). The cause of the difference is not established, so counts from
 before and after this change must not be read as network growth.
 
-The Madrid Destino XML also publishes a categorisation block with accommodation
+**Historical, for the Madrid Destino era only (until 2026-11-30).** That feed
+published a categorisation block with accommodation
 `Tipo` and `Categoria` fields, documented in Madrid Destino's
 [XML structure specification](https://datos.madrid.es/FWProjects/egob/Catalogo/Turismo/ficheros/Estructura_DS_alojamientos.pdf). The deployment builder preserves these fields
 as source metadata and maps `Tipo` into a small UI-only family
@@ -650,14 +651,20 @@ location." Full snapshot metadata (capture date, curation method,
 authoritative description of where each fallback record came from.
 
 The packaged fallback is **multi-source**, and its upstream sources are not the
-same set of authorities the deployment sources use. The museum and tourist
-information records were curated from Madrid Open Data, but the **accommodation
-records are OpenStreetMap-derived (ODbL, via Overpass), not Madrid Destino /
-esmadrid records.** So a fallback accommodation count is not official Madrid
-accommodation evidence, must not be read as the authoritative register, and must
-not be compared with a deployment-snapshot accommodation count. The deployment
+same set of authorities the deployment sources use. It carries **museums and
+tourist information only**, both curated from Madrid Open Data. The deployment
 manifest marks this layer `provenance_state: "packaged_sample"` so it cannot be
 mistaken for current authoritative evidence.
+
+**The OpenStreetMap accommodation sample was removed (2026-12-07, #290).** Until
+then the fallback held six OpenStreetMap-derived hotels (ODbL, via Overpass),
+and they sat **ahead of the official register in the fallback ladder**: had the
+deployment artefact been missing rather than explicitly unavailable, the browser
+would have drawn six curated points where 1,027 registered establishments exist.
+A sample from a different publisher, under a different licence, with a different
+universe, is not a degraded version of an official register and must never stand
+in for one. Accommodation now has no packaged fallback at all, and needs none:
+the crosswalk is committed to this repository.
 
 **Retired for a declared absence (2026-12-01).** That separately-reviewable
 behaviour change has now been made, for one case only: when the deployment
@@ -666,9 +673,10 @@ artefact *declares* the accommodation source unavailable (`status.stay.ok` is
 (`declaredUnavailable` in `js/data.js`), and the interface shows the layer and
 its metric as unavailable. Two reasons: a count over six demonstration records
 is a plausible-looking number where the publisher served nothing, and those six
-records are OpenStreetMap-derived, so publishing them inside the Madrid Destino
-accommodation layer would also misattribute them. An artefact that says nothing
-about the layer still falls back as before: silence is not a declaration.
+records were OpenStreetMap-derived, so publishing them inside the accommodation
+layer would also misattribute them. An artefact that says nothing about the layer
+still falls back as before: silence is not a declaration — but for accommodation
+there is now nothing to fall back to, because the sample itself is gone.
 
 ### Accommodation feed withdrawal (2026-12-01)
 
@@ -707,9 +715,14 @@ No apareció una candidata oficial que permitiera comparar cobertura o esquema.
 Reproducibilidad, URLs y dictamen: [`DATA_RELIABILITY_V1.md`](DATA_RELIABILITY_V1.md)
 § P1.
 
-### Accommodation feed coverage
+### Accommodation feed coverage (Madrid Destino era, historical)
 
-The accommodation feed is published as **"Alojamientos de la ciudad de Madrid"**,
+Everything in this subsection describes the **withdrawn** Madrid Destino feed and
+the envelope the validator applied to it. It is kept as the record of what was
+once published; the current accommodation source and its scope are described in
+*Accommodation: the registered-establishment layer* below.
+
+The accommodation feed was published as **"Alojamientos de la ciudad de Madrid"**,
 and its specification describes the content as accommodation of **"la ciudad de
 Madrid y alrededores"** — the city of Madrid and its surroundings. It is
 therefore neither a strictly municipal register nor a regional one.
@@ -1233,8 +1246,16 @@ requests, which `L.tileLayer.wms` is.
 This repository's own MIT license (`LICENSE`) covers its original code and
 documentation only. It does not relicense the third-party data or software
 listed above — see the [README's License section](../README.md#license) for
-the specific terms that continue to apply to Leaflet, Madrid Open Data, Madrid Destino / esmadrid.com, EMT Madrid open data, CRTM open data, and HATI-Madrid
-evidence. The canonical administrative geography is published by the Ayuntamiento
+the specific terms that continue to apply to Leaflet, Madrid Open Data, the
+Comunidad de Madrid tourism register, the Ayuntamiento's Official Callejero,
+EMT Madrid open data, CRTM open data, and HATI-Madrid
+evidence (and that applied to Madrid Destino / esmadrid.com while that feed was
+the accommodation source, until 2026-11-30). The tourism register of
+accommodation establishments is published by the **Comunidad de Madrid** under
+**CC BY**, and the address points it is placed on by the **Ayuntamiento de
+Madrid** under **CC BY**; both editions are fingerprinted by sha256 in
+`data/accommodation/madrid_registered_establishments.meta.json`, which is where
+their attribution is retained. The canonical administrative geography is published by the Ayuntamiento
 de Madrid (IDEAM) under **CC BY 4.0** and its attribution (© Ayuntamiento de
 Madrid) is retained in `data/geography/madrid_admin.meta.json`. The residential
 population denominator is published by the Ayuntamiento de Madrid (Subdirección
@@ -1253,9 +1274,9 @@ rather than CC BY 4.0 — a different instrument, recorded as such — with
 attribution retained in `data/planning/madrid_ambitos.meta.json`.
 
 
-### Madrid accommodation taxonomy
+### Madrid accommodation taxonomy (Madrid Destino era, historical)
 
-The Madrid Destino XML taxonomy is read from the source fields documented as
+The Madrid Destino XML taxonomy was read from the source fields documented as
 `Tipo`, `Categoria` and `SubCategoria`. In the production feed these may
 appear as `<item name="...">` entries inside `<extradata>`.
 
