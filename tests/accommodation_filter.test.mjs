@@ -50,3 +50,14 @@ test("accommodation filter helper and current app are cache-busted", () => {
   assert.match(html, /js\/accommodation\.js\?v=[\w.-]+/);
   assert.match(html, /js\/app\.js\?v=[\w.-]+/);
 });
+
+// #290 review point 4: the fallback ORDER. The live accommodation route reads
+// the same committed official crosswalk the artefact is built from, so it is
+// the same universe and must not be suppressed as if it were a sample; a
+// packaged sample must never stand in for the register (and there is none).
+test("the spatial comparison admits the official register from either route, and no sample from any", () => {
+  assert.match(app, /layerStatus\.stays === "published" \|\| layerStatus\.stays === "live"/);
+  assert.doesNotMatch(app, /accommodation fallbacks originate in OSM/);
+  const snapshot = JSON.parse(fs.readFileSync(new URL("../data/snapshot_poi.json", import.meta.url), "utf8"));
+  assert.equal(snapshot.stay, undefined, "the packaged fallback carries no accommodation sample at all");
+});

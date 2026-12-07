@@ -4723,9 +4723,13 @@ function renderShapeCompare(cached) {
   const museum = layerStatus.museums ?? "unavailable";
   const info = layerStatus.info ?? "unavailable";
   const tourism = combinedStatus({ museum, info }, ["museum", "info"]);
-  // Only the deployment catalogue is Madrid Destino. Live and packaged
-  // accommodation fallbacks originate in OSM and use a different universe.
-  const stays = layerStatus.stays === "published" ? "published" : "unavailable";
+  // Accommodation is eligible from the official register only. Since #290 the
+  // live route reads the SAME committed register-to-callejero crosswalk the
+  // deployment artefact is built from, so it is the same universe and is
+  // eligible; a packaged sample never is (and accommodation now has none).
+  const stays = layerStatus.stays === "published" || layerStatus.stays === "live"
+    ? layerStatus.stays
+    : "unavailable";
   const mobility = combinedStatus({ bike: layerStatus.bikes ?? "unavailable", rail: layerStatus.rail ?? "unavailable" }, ["bike", "rail"]);
   const pair = (key, sourceState) => ({
     A: { value: stats.A[key], sourceState }, B: { value: stats.B[key], sourceState },
