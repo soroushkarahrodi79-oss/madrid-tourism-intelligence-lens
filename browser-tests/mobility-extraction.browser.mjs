@@ -120,6 +120,16 @@ async function openPage({ fixture = FIXTURE, viewport = { width: 1366, height: 1
   });
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => Boolean(window.__HALO_REGRESSION__));
+  // Wait for the LAYER LOAD to finish, not for text to appear. The card paints
+  // once before loadAllLayers() resolves, and that first paint legitimately
+  // reads Mobility as withheld (the rail extraction record is not in place yet)
+  // and museums as unavailable (not loaded yet). Waiting on mobilityFoot's text
+  // returned during that window whenever a layer fetch was slow — on CI, since
+  // the accommodation layer began reading the committed official register
+  // (#290) — so the scenario asserted the loading state instead of the
+  // contract. This waits on the load itself, so the guards are unchanged and
+  // every assertion below reads a fully loaded app.
+  await page.waitForFunction(() => window.__HALO_REGRESSION__.layersLoaded() === true);
   await page.waitForFunction(() => document.getElementById("mobilityFoot")?.textContent.trim().length > 0 && document.getElementById("mobilityFoot").textContent.trim() !== "—");
   page.context_ = context;
   return page;
