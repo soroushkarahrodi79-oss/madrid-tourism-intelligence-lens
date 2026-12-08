@@ -207,6 +207,8 @@
       "source_period_exposed_by_source": false,
       "source_period_semantics": "Station network as published at the moment of retrieval. The station CSV carries no period field. Records are station nodes, including those flagged NoAvailable and virtual stations; blank, inactive (Activate=0) and uncoordinated rows are excluded.",
       "unique_ids": true,
+      "unavailable_under_external_transport_failure_is_allowed": true,
+      "external_transport_failure_rationale": "EMT Madrid's open-data portal is a third party this project does not operate, and an outage there is a failure to REACH the publisher, not evidence about the city. Before #290 such an outage froze the whole site: four valid official layers - registered accommodation, tourist information, Metro and Cercanias - stayed invisible in production because one unreachable third party blocked the publication. This layer therefore keeps blocks_deployment true and loses only the power to withhold the others when, and ONLY when, the builder classifies the failure as a transport failure from its closed list (timeout, connection failure, transient HTTP unavailability). A 401/403/404, an empty response, a malformed CSV, inconsistent ids, coordinates outside the declared scope or a count under the integrity guardrail still block: those say something about the data. The layer is then published as unavailable - never as zero, never from older data presented as current - and any mobility aggregate that needs it is withheld.",
       "integrity_guardrail": {
         "min_count": 250,
         "baseline_count": 631,

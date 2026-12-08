@@ -3794,3 +3794,136 @@ test("a registered-unemployment sidecar without a passed period verification can
   delete absent["socioeconomic/madrid_registered_unemployment.meta.json"].source_period.period_verification;
   assert.match(errorText(run(absent)), /does not record a passed independent verification/);
 });
+
+// ------------------------------------ external transport outage (#290, P0)
+//
+// One unreachable third party must not keep four valid official layers out of
+// production, and it must not buy a single inch of tolerance for bad data. The
+// five scenarios below are the whole contract: A publishes normally, B publishes
+// the rest while declaring the outage, C and D still block, and E needs no code
+// change to recover.
+
+function transportOutage(artifacts, degradationClass = "transport_connection_failed") {
+  artifacts["runtime_poi.json"].layers.bike = [];
+  artifacts["runtime_poi.json"].status.bike = {
+    ok: false, count: 0, error: "fetch failed",
+    degradation_reason: "external_transport_failure",
+    degradation_class: degradationClass,
+  };
+  return artifacts;
+}
+
+test("A · EMT reachable: the deployment publishes normally, with BiciMAD available", () => {
+  const result = run(healthyArtifacts());
+  assert.equal(errorText(result), "");
+  assert.equal(result.ok, true);
+  const bike = result.manifest.layers.find((l) => l.source_id === "bike");
+  assert.equal(bike.state, "available");
+  assert.equal(bike.record_count, 3);
+});
+
+test("B · EMT unreachable: the other layers are published and the outage is declared", () => {
+  const result = run(transportOutage(healthyArtifacts()));
+  assert.equal(errorText(result), "", "one unreachable third party no longer withholds the whole site");
+  assert.equal(result.ok, true);
+
+  const bike = result.manifest.layers.find((l) => l.source_id === "bike");
+  assert.equal(bike.state, "unavailable", "unavailable is published as unavailable");
+  assert.equal(bike.record_count, 0, "an outage is never turned into a count");
+  assert.deepEqual(bike.degradation, {
+    reason: "external_transport_failure", class: "transport_connection_failed", error: "fetch failed",
+  }, "the manifest records why the layer is missing");
+
+  const notice = result.warnings.join(" | ");
+  assert.match(notice, /BiciMAD stations: the publisher could not be reached/);
+  assert.match(notice, /never as zero and never from older data/);
+  assert.match(notice, /structural and scientific gates are unchanged/);
+
+  // The layers #290 restored are published in the same build.
+  for (const id of ["museum", "info", "rail", "stay"]) {
+    assert.equal(result.manifest.layers.find((l) => l.source_id === id).state, "available", `${id} is published`);
+  }
+});
+
+test("B · every transport class the builder can report is accepted, and nothing else is", () => {
+  for (const cls of ["transport_timeout", "transport_enotfound", "transport_http_503", "transport_http_429"]) {
+    const result = run(transportOutage(healthyArtifacts(), cls));
+    assert.equal(errorText(result), "", `${cls} is a transport failure`);
+  }
+  for (const cls of ["transport_http_403", "parse_error", "below_integrity_floor", "", "transport_"]) {
+    const result = run(transportOutage(healthyArtifacts(), cls));
+    assert.match(errorText(result), /BiciMAD stations: build reported the layer as unavailable/,
+      `${cls || "(empty)"} is not a recognised transport failure and must still block`);
+  }
+});
+
+test("B · the allowance is the registry's, and a build can never declare itself tolerable", () => {
+  const registry = testRegistry();
+  const bike = registry.sources.find((s) => s.id === "bike");
+  delete bike.unavailable_under_external_transport_failure_is_allowed;
+
+  const result = run(transportOutage(healthyArtifacts()), registry);
+  assert.match(errorText(result), /BiciMAD stations: build reported the layer as unavailable/);
+  assert.equal(result.ok, false);
+});
+
+test("B · an outage may not be published with records, nor with a count that disagrees", () => {
+  const withRecords = transportOutage(healthyArtifacts());
+  withRecords["runtime_poi.json"].layers.bike = poiRecords("bike", 3);
+  assert.match(errorText(run(withRecords)), /BiciMAD stations/,
+    "a layer declared unreachable cannot also publish records");
+
+  const withCount = transportOutage(healthyArtifacts());
+  withCount["runtime_poi.json"].status.bike.count = 300;
+  assert.match(errorText(run(withCount)), /BiciMAD stations/);
+});
+
+test("C · a corrupt or incompatible response still blocks the deployment", () => {
+  // The publisher answered; what it served is unusable. That is evidence about
+  // the data, and no transport allowance applies to it.
+  const corruptIds = healthyArtifacts();
+  corruptIds["runtime_poi.json"].layers.bike = poiRecords("bike", 3).map((r) => ({ ...r, id: "bike-0" }));
+  assert.match(errorText(run(corruptIds)), /BiciMAD stations: 1 duplicate id/);
+
+  const corruptCoords = healthyArtifacts();
+  corruptCoords["runtime_poi.json"].layers.bike[0].lat = "not a number";
+  assert.match(errorText(run(corruptCoords)), /BiciMAD stations: 1 record\(s\) have a non-finite/);
+
+  // A parse that yields nothing is reported by the builder as an empty response,
+  // which carries no transport classification and therefore blocks.
+  const empty = healthyArtifacts();
+  empty["runtime_poi.json"].layers.bike = [];
+  empty["runtime_poi.json"].status.bike = { ok: false, count: 0, error: "empty response" };
+  assert.match(errorText(run(empty)), /BiciMAD stations: build reported the layer as unavailable.*empty response/);
+});
+
+test("D · a count under the structural floor still blocks the deployment", () => {
+  const registry = testRegistry();
+  const bike = registry.sources.find((s) => s.id === "bike");
+  bike.integrity_guardrail.min_count = 250;
+  bike.integrity_guardrail.baseline_count = 631;
+
+  const artifacts = healthyArtifacts();
+  artifacts["runtime_poi.json"].layers.bike = poiRecords("bike", 30);
+  artifacts["runtime_poi.json"].status.bike.count = 30;
+
+  const result = run(artifacts, registry);
+  assert.equal(result.ok, false);
+  assert.match(errorText(result), /below the integrity guardrail of 250/);
+});
+
+test("E · recovery needs no intervention: the same registry publishes BiciMAD again", () => {
+  const registry = testRegistry();
+  assert.equal(registry.sources.find((s) => s.id === "bike").blocks_deployment, true,
+    "the layer never stopped blocking");
+
+  const outage = run(transportOutage(healthyArtifacts()), registry);
+  assert.equal(outage.manifest.layers.find((l) => l.source_id === "bike").state, "unavailable");
+
+  const recovered = run(healthyArtifacts(), registry);
+  assert.equal(errorText(recovered), "");
+  assert.equal(recovered.manifest.layers.find((l) => l.source_id === "bike").state, "available");
+  assert.equal(recovered.manifest.layers.find((l) => l.source_id === "bike").record_count, 3);
+  assert.equal(recovered.manifest.layers.find((l) => l.source_id === "bike").degradation, undefined,
+    "a recovered layer carries no degradation record");
+});

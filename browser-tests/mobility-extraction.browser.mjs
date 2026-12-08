@@ -727,3 +727,58 @@ test("the share URL stores no geographic status and restores the same withheld r
     assert.equal((await card(restored)).value, "Withheld");
   } finally { await close(restored); }
 });
+
+// -------------------------------- #290 P0: an external BiciMAD outage ---------
+//
+// A publication that survives an EMT outage must not buy that continuity with a
+// fabricated reading. With the bike layer declared unavailable by a transport
+// failure, the app must show an explicit unavailable state (never a zero and
+// never older data presented as current), the combined mobility aggregate that
+// needs BiciMAD must be withheld, and Metro and Cercanías must stay readable as
+// independent networks.
+const OUTAGE_FIXTURE = {
+  ...FIXTURE,
+  layers: { ...FIXTURE.layers, bike: [] },
+  status: {
+    bike: {
+      ok: false, count: 0, error: "fetch failed",
+      degradation_reason: "external_transport_failure",
+      degradation_class: "transport_connection_failed",
+    },
+    rail: FIXTURE.status.rail,
+  },
+};
+
+test("a declared BiciMAD outage shows an explicit unavailable state, never a zero", async () => {
+  const page = await openPage({ fixture: OUTAGE_FIXTURE });
+  await place(page, "A", SOL, 900);
+  const reading = await card(page);
+  // "No data" is the SOURCE state in this app's vocabulary, distinct from
+  // "Withheld" (a geographic truncation) and from a genuine observed zero.
+  assert.equal(reading.value, "No data", "an unreachable publisher is not a zero and not a truncation");
+  assert.equal(reading.abstain, true);
+  assert.equal(await page.evaluate(() => window.__visiblePoints().filter((p) => p.type === "bike").length), 0,
+    "no bike record is invented, and no older sample is substituted");
+  await close(page);
+});
+
+test("a declared BiciMAD outage leaves Metro and Cercanías readable as independent networks", async () => {
+  const page = await openPage({ fixture: OUTAGE_FIXTURE });
+  await place(page, "A", SOL, 900);
+
+  const filter = page.locator("#railModeFilter");
+  assert.equal(await filter.isVisible(), true, "the rail filter does not disappear with the bike layer");
+  assert.equal(await filter.isDisabled(), false);
+  const options = await page.evaluate(() =>
+    [...document.querySelectorAll("#railModeFilter option")].map((o) => `${o.value}:${o.textContent.trim()}`));
+  assert.ok(options.some((o) => /^metro:.*4$/.test(o)), options.join(" | "));
+  assert.ok(options.some((o) => /^cercanias:.*2$/.test(o)), options.join(" | "));
+
+  const railCount = () => page.evaluate(() => window.__visiblePoints().filter((p) => p.type === "rail").length);
+  for (const [mode, expected] of [["metro", 4], ["cercanias", 2], ["all", 6]]) {
+    await filter.selectOption(mode);
+    await page.waitForFunction((n) => window.__visiblePoints().filter((p) => p.type === "rail").length === n, expected);
+    assert.equal(await railCount(), expected, `${mode} is still readable on its own during the outage`);
+  }
+  await close(page);
+});
