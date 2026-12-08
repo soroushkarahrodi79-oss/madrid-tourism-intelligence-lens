@@ -205,7 +205,7 @@ test("a 5 km circle crossing the northern edge: the truncated count is withheld,
       const c = await card(page);
       assert.equal(c.value, "Withheld");
       assert.equal(c.abstain, true);
-      assert.match(c.foot, /Lens extends beyond the Metro\/Cercanías extraction area/);
+      assert.match(c.foot, /Lens extends beyond the Metro\/Cercanías query bounds/);
       assert.match(c.title, /so missing stations would read as zero/);
       assert.equal(c.summaryValue, "Withheld", "the circle summary reads the same card");
       assert.doesNotMatch(c.value + c.summaryValue, /^\d+$/);
@@ -222,7 +222,7 @@ test("a centre beyond the rectangle at 500 m, 900 m and 2 km: withheld at every 
       assert.equal(c.value, "Withheld", `r=${radius}`);
       assert.notEqual(c.value, "1");
       assert.notEqual(c.value, "0");
-      assert.match(c.foot, /extraction area/);
+      assert.match(c.foot, /query bounds/);
     }
     // The individual record is still a real nearby feature: nothing is hidden.
     await place(page, "A", OUTSIDE, 500);
@@ -250,13 +250,13 @@ test("Place recovers official category readings without turning them into totals
     await place(page, "A", OUTSIDE, 500);
     assert.equal(await text(page, "#tourismComponent"), "");
     assert.equal(await text(page, "#mobilityValue"), "Withheld");
-    assert.match(await text(page, "#mobilityComponent"), /BiciMAD · 1 station record/);
+    assert.match(await text(page, "#mobilityComponent"), /BiciMAD: 1 station\(s\)/);
     assert.equal(await text(page, "#pctBike"), "—");
     const values = await page.evaluate(() => window.__HALO_REGRESSION__.k11Projection().values);
     assert.deepEqual(values.filter((value) => ["tourism", "mobility"].includes(value.id))
       .map(({ id, value, state }) => [id, value, state]), [["tourism", null, "UNAVAILABLE"], ["mobility", null, "WITHHELD"]]);
     await page.locator("#languageSelect").selectOption("es");
-    assert.match(await text(page, "#mobilityComponent"), /BiciMAD · 1 registro de estación/);
+    assert.match(await text(page, "#mobilityComponent"), /BiciMAD: 1 estación\(es\)/);
     await place(page, "A", [40.3, -3.2], 500);
     assert.doesNotMatch(await text(page, "#tourismComponent"), /0 fichas/);
     assert.equal(await text(page, "#mobilityComponent"), "");
@@ -565,7 +565,7 @@ test("ES: the withheld copy and the disclosure are Spanish, on the card and in t
     await place(page, "A", NORTH_PARTIAL, 5000);
     const withheld = await card(page);
     assert.equal(withheld.value, "Retenido");
-    assert.match(withheld.foot, /La Lente excede el área de extracción de Metro\/Cercanías/);
+    assert.match(withheld.foot, /La Lente rebasa el rectángulo de consulta de Metro\/Cercanías/);
     const ariaB = await page.locator(".halo-glyph.halo-b.halo-slot-south").getAttribute("aria-label");
     assert.match(ariaB, /retenido: la Lente excede el área de extracción geográfica/);
   } finally { await close(page); }

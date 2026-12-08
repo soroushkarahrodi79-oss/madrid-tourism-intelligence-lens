@@ -172,7 +172,7 @@ test("a published snapshot activates the layer and opens its reading", async () 
   // Both fixture stations sit inside the default Lens A circle, so the weighted
   // mean of 800 and 1200 over equal observation counts is exactly 1000.
   assert.match(reading.value, /^1,000\b/);
-  assert.match(reading.foot, /2 counters/);
+  assert.match(reading.foot, /2 counter location/);
   assert.deepEqual(pageErrors, []);
   await context.close();
 });

@@ -54,12 +54,20 @@ async function plantRow(page) {
     const c = centerOf(active);
     map.setView(c, 17, { animate: false });
     types.forEach((t, i) => {
+      // This contract tests the Canvas marker itself, so attach each synthetic
+      // fixture layer even when its deployment source is unavailable/off.
+      groups[t].addTo(map);
       groups[t].clearLayers();
       addMarker({ type: t, name: `Synthetic ${t}`, lat: c.lat - 0.0012, lon: c.lon + (i - 2) * 0.0004, ...(t === "stay" ? { stayKind: "hotel" } : {}) });
     });
     shadeMarkersOutsideActiveLens();
   }, TYPES);
-  await page.waitForTimeout(600);
+  await page.waitForFunction((types) => types.every((type) => {
+    let rendered = false;
+    groups[type].eachLayer((layer) => { if (layer._p && layer._renderer?._container) rendered = true; });
+    return rendered;
+  }), TYPES);
+  await page.waitForTimeout(100);
 }
 
 // Read each marker's 24x24 neighbourhood from the renderer canvas.

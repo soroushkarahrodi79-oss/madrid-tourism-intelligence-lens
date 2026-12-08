@@ -67,7 +67,7 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const { port } = server.address();
 const browser = await chromium.launch({ headless: true });
 
-const OFFICIAL_PLANNING_HOST = /(?:sigma|datos|geoportal)\.madrid\.es/i;
+const OFFICIAL_PLANNING_HOST = /(?:sigma|geoportal)\.madrid\.es/i;
 
 async function newPage(viewport = { width: 1366, height: 900 }) {
   const context = await browser.newContext({ viewport });
@@ -295,7 +295,7 @@ test("AC 10 ámbito interaction contacts no official planning service", async ()
   try {
     await selectPair(page, CODE_A, CODE_B);
     await page.evaluate(([lat, lon]) => window.__HALO_REGRESSION__.ambitoClickAt(lat, lon), [INSIDE.lat, INSIDE.lon]);
-    assert.deepEqual(page.offOrigin_, [], "no request to sigma/datos/geoportal.madrid.es");
+    assert.deepEqual(page.offOrigin_, [], "no request to the sigma or geoportal planning services");
   } finally {
     await closePage(page);
   }

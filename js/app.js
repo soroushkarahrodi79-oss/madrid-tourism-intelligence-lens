@@ -4121,16 +4121,20 @@ function renderRailNetworkMapControls(points = poiPoints) {
     const input = document.querySelector(`[data-rail-mode-visible="${mode}"]`);
     const count = counts.get(mode) || 0;
     const declared = runtimeLayerMetadata?.rail?.mode_status?.[mode];
-    const unavailable = declared?.ok === false || count === 0;
+    const sourceUnavailable = declared?.ok === false || layerStatus.rail === "unavailable";
+    const noStations = !sourceUnavailable && count === 0;
+    const unavailable = sourceUnavailable || noStations;
     const countNode = document.getElementById(mode === "metro" ? "railMetroMapCount" : "railCercaniasMapCount");
-    if (countNode) countNode.textContent = declared?.ok === false
+    if (countNode) countNode.textContent = sourceUnavailable
       ? shellT("rail.map.unavailable")
-      : shellTemplate("rail.map.count", { n: count.toLocaleString(shellLanguage() === "es" ? "es-ES" : "en-GB") });
+      : noStations
+        ? shellT("rail.map.noStations")
+        : shellTemplate("rail.map.count", { n: count.toLocaleString(shellLanguage() === "es" ? "es-ES" : "en-GB") });
     if (input) {
       input.disabled = unavailable;
       input.checked = !unavailable && railModeMapVisible[mode] !== false;
-      input.title = declared?.ok === false ? shellTemplate("mobility.componentUnavailable", { name: shellT(`rail.map.${mode}`) })
-        : count === 0 ? shellT("rail.map.noStations") : shellTemplate("rail.map.count", { n: count });
+      input.title = sourceUnavailable ? shellTemplate("mobility.componentUnavailable", { name: shellT(`rail.map.${mode}`) })
+        : noStations ? shellT("rail.map.noStations") : shellTemplate("rail.map.count", { n: count });
     }
   }
 }
@@ -4319,7 +4323,7 @@ function renderPedestrianLayerAvailability() {
     : pedestrianStatus === "locations_only"
       ? shellTemplate("pedestrian.locationOnlyState", { n: pedestrianCounterLocations.length })
       : unavailable
-        ? shellT("pedestrian.unavailableState")
+        ? pedestrianUnavailableReason()
         : shellT("layer.pedestrianAvailable");
   if (toggle) {
     // Deliberately NOT `disabled`: that removes the control from the tab order,
@@ -4328,7 +4332,7 @@ function renderPedestrianLayerAvailability() {
     toggle.setAttribute("aria-disabled", String(unavailable));
     toggle.title = statusText;
   }
-  if (row) row.dataset.state = unavailable ? "unavailable" : pedestrianStatus;
+  if (row) row.dataset.state = unavailable ? "unavailable" : pedestrianStatus === "published" ? "available" : pedestrianStatus;
   if (state) {
     state.textContent = statusText;
     state.hidden = pedestrianStatus === "published";
@@ -8153,16 +8157,18 @@ function renderCountMetric({ valueId, footId, value, status, liveFoot, published
   const f = document.getElementById(footId);
   v.title = note;
   f.title = note;
-  if (withheldFoot) {
+  if (status === "unavailable") {
+    // A geographic query boundary cannot withhold data that the source did not
+    // provide. Keep source availability ahead of the independent geography test.
+    v.textContent = "No data";
+    v.className = "metric-value abstain";
+    f.textContent = unavailableFoot;
+  } else if (withheldFoot) {
     // Geographically withheld: the source IS available, but this Lens extends
     // beyond the area it was extracted for. Not "No data", and never a number.
     v.textContent = "Withheld";
     v.className = "metric-value abstain";
     f.textContent = withheldFoot;
-  } else if (status === "unavailable") {
-    v.textContent = "No data";
-    v.className = "metric-value abstain";
-    f.textContent = unavailableFoot;
   } else {
     v.textContent = value;
     v.className = "metric-value";
@@ -8291,7 +8297,7 @@ function renderPlaceComponents(stats, geometry) {
       : ["published", "historical", "live"].includes(layerStatus.rail);
     if (!available) {
       mobilityParts.push(shellTemplate("mobility.componentUnavailable", { name: label }));
-    } else if (stats.mobilityEvidence.withheld) {
+    } else if (stats.mobilityEvidence.withheld && areaCoverage === "covered") {
       mobilityParts.push(shellT("mobility.componentWithheld"));
     } else if (componentCanShow(count, "published")) {
       mobilityParts.push(shellTemplate(key, { n: count.toLocaleString(shellLanguage() === "es" ? "es-ES" : "en-GB") }));
@@ -8306,6 +8312,7 @@ function renderPlaceComponents(stats, geometry) {
   for (const [component, id] of [[tourism, "placeCircleTourismComponent"], [mobility, "placeCircleMobilityComponent"]]) {
     const compact = document.getElementById(id);
     compact.textContent = component.textContent;
+    compact.title = component.textContent;
     compact.hidden = component.hidden;
   }
 }
@@ -9490,6 +9497,7 @@ function renderCircleSummary() {
     targetValue.textContent = sourceValue.textContent;
     targetValue.classList.toggle("abstain", sourceValue.classList.contains("abstain"));
     targetState.textContent = sourceState.textContent;
+    targetState.title = sourceState.textContent;
   }
 }
 function shellT(key) {

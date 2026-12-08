@@ -114,6 +114,14 @@ const close = (page) => page.context_.close();
 
 const drawn = (page, type) => page.evaluate((t) =>
   Object.values(map._layers).filter((l) => l._p && l._p.type === t).map((l) => l._p.name ?? null), type);
+const representedRailCounts = (page) => page.evaluate(() => {
+  const rail = window.__visiblePoints().filter((point) => point.type === "rail");
+  return {
+    total: rail.length,
+    metro: rail.filter((point) => point.mode === "metro").length,
+    cercanias: rail.filter((point) => point.mode === "cercanias").length,
+  };
+});
 const text = async (page, selector) => (await page.locator(selector).count())
   ? (await page.locator(selector).first().innerText()).replace(/\s+/g, " ").trim() : null;
 const choose = async (page, value) => {
@@ -132,22 +140,59 @@ test("each network carries its own count on the control, read from the published
   } finally { await close(page); }
 });
 
-test("choosing Metro leaves only Metro stations on the map, and the Lens counts them", async () => {
+test("the analytical Metro filter counts Metro while map visibility stays independent", async () => {
   const page = await open();
   try {
     await choose(page, "metro");
-    assert.deepEqual((await drawn(page, "rail")).sort(), ["BANCO", "OPERA", "SOL"]);
+    assert.deepEqual((await drawn(page, "rail")).sort(), ["ATOCHA", "BANCO", "OPERA", "RECOLETOS", "SOL", "UNDECLARED"]);
+    assert.deepEqual(await representedRailCounts(page), { total: 3, metro: 3, cercanias: 0 });
     // Mobility is rail + BiciMAD, and the single bike station never moves.
     assert.equal(await text(page, "#mobilityValue"), "4");
   } finally { await close(page); }
 });
 
-test("choosing Cercanías leaves only Cercanías stations, with no Metro left behind", async () => {
+test("the analytical Cercanías filter counts Cercanías without changing map visibility", async () => {
   const page = await open();
   try {
     await choose(page, "cercanias");
-    assert.deepEqual((await drawn(page, "rail")).sort(), ["ATOCHA", "RECOLETOS"]);
+    assert.equal((await drawn(page, "rail")).length, 6);
+    assert.deepEqual(await representedRailCounts(page), { total: 2, metro: 0, cercanias: 2 });
     assert.equal(await text(page, "#mobilityValue"), "3");
+  } finally { await close(page); }
+});
+
+test("the two map controls hide their own networks without narrowing the analytical reading", async () => {
+  const page = await open();
+  try {
+    const metro = page.locator('[data-rail-mode-visible="metro"]');
+    const cercanias = page.locator('[data-rail-mode-visible="cercanias"]');
+    assert.match(await text(page, "#railMetroMapCount"), /3/);
+    assert.match(await text(page, "#railCercaniasMapCount"), /2/);
+    await metro.uncheck();
+    assert.deepEqual((await drawn(page, "rail")).sort(), ["ATOCHA", "RECOLETOS", "UNDECLARED"]);
+    assert.equal(await text(page, "#mobilityValue"), "7", "hiding a map layer does not alter the count scope");
+    await cercanias.uncheck();
+    assert.deepEqual(await drawn(page, "rail"), ["UNDECLARED"]);
+    assert.equal(await text(page, "#mobilityValue"), "7");
+    await metro.check();
+    assert.deepEqual((await drawn(page, "rail")).sort(), ["BANCO", "OPERA", "SOL", "UNDECLARED"]);
+  } finally { await close(page); }
+});
+
+test("an unavailable rail source is labelled unavailable, never as zero stations", async () => {
+  const unavailable = {
+    ...FIXTURE,
+    layers: { ...FIXTURE.layers, rail: [] },
+    status: { ...FIXTURE.status, rail: { ok: false, count: 0, error: "CRTM transport failure" } },
+  };
+  const page = await open({ fixture: unavailable });
+  try {
+    for (const [mode, countId] of [["metro", "#railMetroMapCount"], ["cercanias", "#railCercaniasMapCount"]]) {
+      assert.equal(await text(page, countId), "Unavailable");
+      const input = page.locator(`[data-rail-mode-visible="${mode}"]`);
+      assert.equal(await input.isDisabled(), true);
+      assert.equal(await input.isChecked(), false);
+    }
   } finally { await close(page); }
 });
 
@@ -173,13 +218,14 @@ test("narrowing the rail layer does not touch the accommodation layer beside it"
   } finally { await close(page); }
 });
 
-test("a station of the hidden network is not merely invisible: it is out of the reading", async () => {
+test("a station outside the analytical network filter is out of the reading but remains on the map", async () => {
   const page = await open();
   try {
     await choose(page, "metro");
-    // The map and the card agree: the hidden network is out of the reading,
-    // not merely painted over. 3 Metro + 1 BiciMAD, with 2 Cercanías excluded.
-    assert.equal((await drawn(page, "rail")).length, 3);
+    // The map-layer toggles control painting; this select controls analysis.
+    // 3 Metro + 1 BiciMAD, with 2 Cercanías excluded from the reading.
+    assert.equal((await drawn(page, "rail")).length, 6);
+    assert.equal((await representedRailCounts(page)).total, 3);
     assert.equal(await text(page, "#mobilityValue"), "4");
   } finally { await close(page); }
 });
@@ -194,12 +240,13 @@ const railModeOf = (page) => page.evaluate(() => window.__HALO_REGRESSION__.rail
 const noticeOf = async (page) => (await page.locator("#k11RestoreNotice").isVisible())
   ? (await page.locator("#k11RestoreMessage").innerText()).replace(/\s+/g, " ").trim() : null;
 
-test("a shared link restores the rail network it names, and the map shows only it", async () => {
+test("a shared link restores the analytical rail network it names while leaving map visibility intact", async () => {
   const page = await open({ extra: "&rm=cercanias" });
   try {
     assert.equal(await railModeOf(page), "cercanias");
     assert.equal(await page.locator("#railModeFilter").inputValue(), "cercanias");
-    assert.deepEqual((await drawn(page, "rail")).sort(), ["ATOCHA", "RECOLETOS"]);
+    assert.equal((await drawn(page, "rail")).length, 6);
+    assert.deepEqual(await representedRailCounts(page), { total: 2, metro: 0, cercanias: 2 });
     assert.equal(await text(page, "#mobilityValue"), "3");
     assert.equal(await noticeOf(page), null, "an exact restore states no degradation");
   } finally { await close(page); }
