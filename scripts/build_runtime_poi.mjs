@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { createHash } from "node:crypto";
 import extraction from "../js/extraction-bounds.js";
 import lensData from "../js/data.js";
 import { reconcileCrtmService, buildRetrievalRecord } from "./crtm_reconciliation.mjs";
@@ -6,7 +7,12 @@ import { reconcileCrtmService, buildRetrievalRecord } from "./crtm_reconciliatio
 const SOURCES = {
   museums: "https://datos.madrid.es/dataset/201132-0-museos/resource/201132-2-museos-json/download/201132-2-museos-json.json",
   info: "https://datos.madrid.es/dataset/201105-0-informacion-turismo/resource/201105-0-informacion-turismo-json/download/201105-0-informacion-turismo-json.json",
-  bikes: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv",
+  // The official catalog now exposes revised resource ids (catalog metadata
+  // modified 2026-07-17). EMT remains the publisher behind the municipal links.
+  bikes: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/bd458215-6265-4941-ab2f-e2bdd849b6c6/download/bikestationbicimad_csv.csv",
+  bikesGeoJson: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/105ce5df-793f-4e0a-a88e-5d3b3f024a5d/download/bikestationbicimad_geojson.json",
+  bikesCatalogCsv: "https://datos.madrid.es/dataset/208327-0-transporte-bicicletas-bicimad/resource/208327-2-transporte-bicicletas-bicimad/download/208327-2-transporte-bicicletas-bicimad.csv",
+  bikesLegacy: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv",
   metroStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M4_Red/FeatureServer/0/query",
   cercaniasStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M5_Red/FeatureServer/0/query",
   offices: "https://datos.madrid.es/dataset/206577-0-oficinas-turismo/resource/206577-0-oficinas-turismo-json/download/206577-0-oficinas-turismo.json",
@@ -77,9 +83,14 @@ const sourceRegistry = JSON.parse(await fs.readFile(new URL("../data/source_regi
 const infoSource = sourceRegistry.sources.find((source) => source.id === "info");
 const infoFloor = infoSource?.integrity_guardrail?.min_count;
 const infoScope = sourceRegistry.spatial_scopes?.[infoSource?.expected_spatial_scope];
+const bikeSource = sourceRegistry.sources.find((source) => source.id === "bike");
+const bikeFloor = bikeSource?.integrity_guardrail?.min_count;
+const railSource = sourceRegistry.sources.find((source) => source.id === "rail");
+const railModeFloors = Object.fromEntries(Object.entries(railSource?.required_modes?.modes || {}).map(([mode, rule]) => [mode, rule.min_count]));
 
-if (!Number.isInteger(infoFloor) || !infoScope) {
-  throw new Error("info integrity guardrail or scope is missing from data/source_registry.json");
+if (!Number.isInteger(infoFloor) || !infoScope || !Number.isInteger(bikeFloor)
+  || !Number.isInteger(railModeFloors.metro) || !Number.isInteger(railModeFloors.cercanias)) {
+  throw new Error("info, BiciMAD or rail integrity guardrail/scope is missing from data/source_registry.json");
 }
 
 function cleanText(v) {
@@ -164,6 +175,14 @@ class TransportFailure extends Error {
   }
 }
 
+class PublisherAccessFailure extends Error {
+  constructor(message, status) {
+    super(message);
+    this.name = "PublisherAccessFailure";
+    this.status = status;
+  }
+}
+
 // The class of a thrown error, or null when it is not a transport failure. Only
 // errors this function recognises can degrade a deployment, so a new failure
 // mode is non-transport until it is named here deliberately.
@@ -171,6 +190,7 @@ function transportClassOf(error) {
   if (error instanceof TransportFailure) return error.transportClass;
   if (error?.name === "AbortError" || error?.name === "TimeoutError") return "transport_timeout";
   for (const node of [error, error?.cause, error?.cause?.cause]) {
+    if (node instanceof TransportFailure) return node.transportClass;
     const code = node?.code;
     if (typeof code === "string" && TRANSPORT_ERROR_CODES.has(code)) return `transport_${code.toLowerCase()}`;
   }
@@ -183,6 +203,13 @@ function transportClassOf(error) {
   return null;
 }
 
+function publisherAccessClassOf(error) {
+  for (const node of [error, error?.cause, error?.cause?.cause]) {
+    if (node instanceof PublisherAccessFailure) return `publisher_http_${node.status}`;
+  }
+  return null;
+}
+
 async function fetchJson(url, timeoutMs = 15000, read = "json") {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -190,16 +217,18 @@ async function fetchJson(url, timeoutMs = 15000, read = "json") {
     const response = await fetch(url, {
       signal: controller.signal,
       headers: {
-        accept: read === "json" ? "application/json" : "text/csv",
+        accept: read === "json" ? "application/json" : read === "bytes" ? "text/csv, application/geo+json, application/json" : "text/csv",
         "user-agent": "madrid-tourism-intelligence-lens/1.0 (+https://github.com/soroushkarahrodi79-oss/madrid-tourism-intelligence-lens)",
       },
     });
     if (!response.ok) {
       const message = `HTTP ${response.status} for ${url}`;
+      if ([401, 403, 404].includes(response.status)) throw new PublisherAccessFailure(message, response.status);
       throw TRANSIENT_HTTP_STATUS.has(response.status)
         ? new TransportFailure(message, `transport_http_${response.status}`)
         : new Error(message);
     }
+    if (read === "bytes") return Buffer.from(await response.arrayBuffer());
     return await response[read]();
   } finally {
     clearTimeout(timer);
@@ -221,6 +250,129 @@ async function tryLayer(name, loader) {
       ...(transportClass ? { degradationReason: "external_transport_failure", degradationClass: transportClass } : {}),
     };
   }
+}
+
+const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+
+function verifiedBikeLastKnownGood(edition) {
+  if (!edition || edition.contract_version !== "1.0.0" || edition.source_id !== "bike") {
+    throw new Error("BiciMAD last-known-good edition has the wrong source or contract");
+  }
+  if (!Array.isArray(edition.records) || edition.records.length !== edition.record_count
+    || edition.record_count < bikeFloor) {
+    throw new Error("BiciMAD last-known-good edition has an invalid record count");
+  }
+  if (sha256(JSON.stringify(edition.records)) !== edition.records_sha256) {
+    throw new Error("BiciMAD last-known-good records SHA-256 does not match");
+  }
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(edition.retrieved_at || "")
+    || edition.license !== "Creative Commons Attribution 4.0 International (CC BY 4.0)"
+    || !String(edition.license_url || "").includes("creativecommons.org/licenses/by/4.0")) {
+    throw new Error("BiciMAD last-known-good edition is missing retrieval or reuse provenance");
+  }
+  const ids = new Set();
+  for (const point of edition.records) {
+    if (!point || point.type !== "bike" || !String(point.id || "").startsWith("bike-")
+      || !Number.isFinite(point.lat) || !Number.isFinite(point.lon)
+      || !(point.lat > 40.2 && point.lat < 40.7 && point.lon > -4 && point.lon < -3.4)
+      || ids.has(point.id)) {
+      throw new Error("BiciMAD last-known-good edition has a duplicate id or invalid station geometry");
+    }
+    ids.add(point.id);
+  }
+  if (!edition.recovered_from?.workflow_run || !edition.recovered_from?.artifact_sha256
+    || !String(edition.dataset_url || "").startsWith("https://datos.emtmadrid.es/")) {
+    throw new Error("BiciMAD last-known-good edition has no auditable capture or official source");
+  }
+  if (edition.capture_report?.station_count !== edition.record_count
+    || !Number.isInteger(edition.capture_report?.unavailable_at_retrieval)
+    || !Number.isInteger(edition.capture_report?.virtual_stations)
+    || !String(edition.capture_report?.attribute_granularity_note || "").trim()) {
+    throw new Error("BiciMAD last-known-good edition has no complete station-level attribute limitation note");
+  }
+  return edition;
+}
+
+async function tryBicimadLayer() {
+  const candidates = [
+    { url: SOURCES.bikes, format: "csv", route: "emt_current_csv" },
+    { url: SOURCES.bikesGeoJson, format: "geojson", route: "emt_current_geojson" },
+    { url: SOURCES.bikesCatalogCsv, format: "csv", route: "madrid_catalog_csv" },
+    { url: SOURCES.bikesLegacy, format: "csv", route: "emt_legacy_csv" },
+  ];
+  const failures = [];
+
+  for (const candidate of candidates) {
+    try {
+      const bytes = await fetchJson(candidate.url, 15000, "bytes");
+      const text = bytes.toString("utf8");
+      const parsed = candidate.format === "geojson"
+        ? lensData.parseBiciMadGeoJson(JSON.parse(text), "published")
+        : lensData.parseBiciMadCsv(text, "published");
+      if (parsed.points.length < bikeFloor) {
+        throw new Error(`BiciMAD ${candidate.route}: ${parsed.points.length} station(s), below the source guardrail of ${bikeFloor}`);
+      }
+      bikeRetrieval = {
+        ...parsed.report,
+        route: candidate.route,
+        source_url: candidate.url,
+        source_content_sha256: sha256(bytes),
+        retrieved_at: new Date().toISOString(),
+      };
+      return {
+        name: "bike", points: parsed.points.map(({ provenance, ...point }) => point), ok: true, error: null,
+        editionState: "current_source", retrieval: bikeRetrieval,
+        editionMetadata: {
+          source_id: "bike", dataset_url: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11",
+          resource_url: candidate.url, retrieved_at: bikeRetrieval.retrieved_at,
+          reference_date: null, published_at: null,
+          source_content_sha256: bikeRetrieval.source_content_sha256,
+          record_count: parsed.points.length, license: "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+          license_url: "https://creativecommons.org/licenses/by/4.0/legalcode.es",
+        },
+      };
+    } catch (error) {
+      const transportClass = transportClassOf(error);
+      const classification = error instanceof PublisherAccessFailure
+        ? `publisher_http_${error.status}`
+        : transportClass || "source_or_integrity_failure";
+      failures.push({ route: candidate.route, url: candidate.url, message: error.message, classification });
+    }
+  }
+
+  const allowedUnavailableClasses = new Set(["publisher_http_401", "publisher_http_403", "publisher_http_404"]);
+  const mayRetainLastKnownGood = failures.length > 0 && failures.every((failure) =>
+    failure.classification.startsWith("transport_") || allowedUnavailableClasses.has(failure.classification));
+  if (!mayRetainLastKnownGood) {
+    return {
+      name: "bike", points: [], ok: false,
+      error: `No current BiciMAD route passed source validation (${failures.map((f) => `${f.route}: ${f.message}`).join("; ")})`,
+      sourceErrors: failures,
+    };
+  }
+
+  let edition;
+  try {
+    edition = verifiedBikeLastKnownGood(JSON.parse(await fs.readFile("data/bicimad_last_known_good.json", "utf8")));
+  } catch (error) {
+    return {
+      name: "bike", points: [], ok: false,
+      error: `No current BiciMAD edition passed source validation (${failures.map((f) => `${f.route}: ${f.message}`).join("; ")}); ${error.message}`,
+      degradationReason: "official_source_unavailable",
+      degradationClass: failures[0].classification,
+      sourceErrors: failures,
+    };
+  }
+
+  const fallbackReason = "All official routes returned a temporary transport failure or HTTP 401/403/404; the verified historical station edition is retained.";
+  bikeRetrieval = { ...edition.recovered_from, record_count: edition.record_count, records_sha256: edition.records_sha256, source_errors: failures };
+  const { records: _records, ...editionMetadata } = edition;
+  return {
+    name: "bike", points: edition.records, ok: true, error: null,
+    editionState: "historical_lkg", editionMetadata,
+    sourceErrors: failures, fallbackReason,
+    retrieval: bikeRetrieval,
+  };
 }
 
 // Tourist information is published by the municipal catalogue in TWO independent
@@ -352,16 +504,18 @@ let railComposition = null;
 //                     from a DIFFERENT extraction rectangle corroborates the
 //                     candidate, it does not define the layer.
 //   duplicate_ids     identity check: CRTM IDESTACION must be unique per mode.
-function describeRailComposition(points) {
+function describeRailComposition(points, modeStatus = {}) {
   const modes = {};
   for (const mode of ["metro", "cercanias"]) {
     const ofMode = points.filter((point) => point.mode === mode);
     const ids = ofMode.map((point) => point.id);
+    const available = modeStatus[mode]?.ok !== false;
     modes[mode] = {
-      queried: ofMode.length,
-      inside_municipality: ofMode.filter((point) => insideMunicipality(point.lat, point.lon)).length,
-      duplicate_ids: ids.length - new Set(ids).size,
-      unnamed: ofMode.filter((point) => !point.name || /^(metro|cercanias) station$/.test(point.name)).length,
+      state: available ? "available" : "unavailable",
+      queried: available ? ofMode.length : null,
+      inside_municipality: available ? ofMode.filter((point) => insideMunicipality(point.lat, point.lon)).length : null,
+      duplicate_ids: available ? ids.length - new Set(ids).size : null,
+      unnamed: available ? ofMode.filter((point) => !point.name || /^(metro|cercanias) station$/.test(point.name)).length : null,
     };
   }
   return {
@@ -372,27 +526,68 @@ function describeRailComposition(points) {
   };
 }
 
+async function tryRailLayer() {
+  const outcomes = await Promise.all(["metro", "cercanias"].map(async (mode) => {
+    const url = mode === "metro" ? SOURCES.metroStations : SOURCES.cercaniasStations;
+    try {
+      const geojson = await reconciledCrtmResponse(url, mode);
+      const points = parseCrtmStations(geojson, mode);
+      if (points.length < railModeFloors[mode]) {
+        throw new Error(`${mode}: ${points.length} station(s), below the source guardrail of ${railModeFloors[mode]}`);
+      }
+      return { mode, ok: true, points, count: points.length, error: null };
+    } catch (error) {
+      const accessClass = publisherAccessClassOf(error);
+      const transportClass = transportClassOf(error);
+      const classification = accessClass || transportClass || "source_or_integrity_failure";
+      return {
+        mode, ok: false, points: [], count: 0, error: error.message, classification,
+        ...(accessClass || transportClass ? { degradation_reason: "official_source_unavailable", degradation_class: classification } : {}),
+      };
+    }
+  }));
+
+  const failures = outcomes.filter((outcome) => !outcome.ok);
+  const integrityFailures = failures.filter((outcome) => outcome.classification === "source_or_integrity_failure");
+  const modeStatus = Object.fromEntries(outcomes.map((outcome) => [outcome.mode, {
+    ok: outcome.ok,
+    count: outcome.count,
+    ...(outcome.error ? { error: outcome.error, classification: outcome.classification } : {}),
+    ...(outcome.degradation_reason ? { degradation_reason: outcome.degradation_reason, degradation_class: outcome.degradation_class } : {}),
+  }]));
+  const points = outcomes.flatMap((outcome) => outcome.points);
+  const sourceErrors = failures.map(({ mode, error, classification }) => ({ mode, message: error, classification }));
+
+  if (integrityFailures.length) {
+    return {
+      name: "rail", points: [], ok: false, error: sourceErrors.map((failure) => `${failure.mode}: ${failure.message}`).join("; "),
+      modeStatus, sourceErrors,
+    };
+  }
+  if (failures.length && railSource.unavailable_under_official_source_failure_is_allowed !== true) {
+    return { name: "rail", points: [], ok: false, error: "rail mode failure is not authorized by the source registry", modeStatus, sourceErrors };
+  }
+  if (!points.length) {
+    return {
+      name: "rail", points: [], ok: false,
+      error: sourceErrors.map((failure) => `${failure.mode}: ${failure.message}`).join("; "),
+      degradationReason: "official_source_unavailable", degradationClass: sourceErrors[0]?.classification,
+      modeStatus, sourceErrors,
+    };
+  }
+
+  railComposition = describeRailComposition(points, modeStatus);
+  return {
+    name: "rail", points, ok: true, error: failures.length ? sourceErrors.map((failure) => `${failure.mode}: ${failure.message}`).join("; ") : null,
+    ...(failures.length ? { partial: true, modeStatus, sourceErrors } : { modeStatus }),
+  };
+}
+
 const results = await Promise.all([
   tryLayer("museum", () => fetchJson(SOURCES.museums).then((d) => parseMadridOpenData(d, "museum"))),
   tryInfoLayer(),
-  tryLayer("bike", async () => {
-    const parsed = lensData.parseBiciMadCsv(await fetchJson(SOURCES.bikes, 15000, "text"), "published");
-    bikeRetrieval = parsed.report;
-    // The loader assigns provenance, as for the other published layers.
-    return parsed.points.map(({ provenance, ...point }) => point);
-  }),
-  tryLayer("rail", async () => {
-    // allSettled so the evidence of BOTH services is recorded even when one fails.
-    const settled = await Promise.allSettled([
-      reconciledCrtmResponse(SOURCES.metroStations, "metro").then((d) => parseCrtmStations(d, "metro")),
-      reconciledCrtmResponse(SOURCES.cercaniasStations, "cercanias").then((d) => parseCrtmStations(d, "cercanias")),
-    ]);
-    const rejected = settled.find((r) => r.status === "rejected");
-    if (rejected) throw rejected.reason;
-    const points = settled.flatMap((r) => r.value);
-    railComposition = describeRailComposition(points);
-    return points;
-  }),
+  tryBicimadLayer(),
+  tryRailLayer(),
   tryLayer("park", () =>
     fetchJson(SOURCES.parks)
       .then((d) => parseMadridOpenData(d, "park"))
@@ -414,6 +609,12 @@ const output = {
         ...(r.degradationReason ? { degradation_reason: r.degradationReason } : {}),
         ...(r.degradationClass ? { degradation_class: r.degradationClass } : {}),
         ...(Number.isInteger(r.observedCount) ? { observed_count: r.observedCount } : {}),
+        ...(r.editionState ? { edition_state: r.editionState } : {}),
+        ...(r.editionMetadata ? { edition_metadata: r.editionMetadata } : {}),
+        ...(r.sourceErrors?.length ? { source_errors: r.sourceErrors } : {}),
+        ...(r.fallbackReason ? { fallback_reason: r.fallbackReason } : {}),
+        ...(r.partial ? { partial: true } : {}),
+        ...(r.modeStatus ? { mode_status: r.modeStatus } : {}),
         // The rectangle the rail query used, recorded so the browser can verify
         // it interprets the same contract (and fail closed when it does not).
         ...(r.name === "rail" ? { extraction: extraction.RAIL_EXTRACTION_RECORD, retrieval: buildRetrievalRecord(railRetrievalEvidence), ...(railComposition ? { composition: railComposition } : {}) } : {}),
@@ -425,7 +626,9 @@ const output = {
   sources: SOURCES,
 };
 
-await fs.writeFile("data/runtime_poi.json", JSON.stringify(output, null, 2) + "\n");
+const outputTemp = `data/runtime_poi.json.tmp-${process.pid}`;
+await fs.writeFile(outputTemp, JSON.stringify(output, null, 2) + "\n");
+await fs.rename(outputTemp, "data/runtime_poi.json");
 
 for (const r of results) {
   console.log(`[runtime-poi] ${r.name}: ${r.ok ? r.points.length + " points" : "unavailable"}`);

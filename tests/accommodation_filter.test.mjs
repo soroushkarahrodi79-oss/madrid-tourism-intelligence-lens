@@ -37,8 +37,9 @@ test("lens statistics and stay rendering use the same active accommodation filte
   // now names an analysis geometry rather than a centre and a radius (#187
   // Phase 3: circle or custom polygon), and `activeAnalysisGeometry` returns the
   // circular geometry unchanged in every case but an active polygon in PLACE.
-  assert.match(app, /poiStatsInGeometry\(visiblePoiPoints\(\), activeAnalysisGeometry\(which\)\)/);
-  assert.match(app, /const points = visiblePoiPoints\(\)\.filter\(\(p\) => p\.type === type\)/);
+  assert.match(app, /const geometry = activeAnalysisGeometry\(which\);\n  const points = poiStatsInGeometry\(visiblePoiPoints\(\), geometry\)/);
+  assert.match(app, /function mapPoiPoints\(\) \{\n  return filterPoiPointsByStayKind\(poiPoints, stayKindFilter\)/);
+  assert.match(app, /const points = mapPoiPoints\(\)\.filter\(\(p\) => p\.type === type\)/);
 });
 
 test("filter disables unavailable types instead of fabricating classifications", () => {

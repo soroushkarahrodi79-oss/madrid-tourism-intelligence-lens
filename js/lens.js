@@ -328,6 +328,8 @@ function poiStatsInGeometry(points, geometry) {
   const stay = count("stay");
   const bike = count("bike");
   const rail = count("rail");
+  const metro = inside.filter((p) => p.type === "rail" && p.mode === "metro").length;
+  const cercanias = inside.filter((p) => p.type === "rail" && p.mode === "cercanias").length;
   const mobility = bike + rail;
 
   return {
@@ -336,6 +338,8 @@ function poiStatsInGeometry(points, geometry) {
     stay,
     bike,
     rail,
+    metro,
+    cercanias,
     mobility,
     tourism: museum + info,
     total: museum + info + stay + mobility,
@@ -413,6 +417,11 @@ function pedestrianStatsInLens(stations, center, radiusM) {
 function combinedStatus(statusMap, names) {
   const statuses = names.map((n) => statusMap[n]).filter(Boolean);
   if (statuses.includes("unavailable")) return "unavailable";
+  if (statuses.includes("partial")) return "unavailable";
+  // A dated mobility edition can be drawn and inspected, but must not be added
+  // to a rail snapshot retrieved on a different date as if it were one current
+  // combined observation.
+  if (statuses.includes("historical")) return "unavailable";
   if (statuses.includes("snapshot")) return "snapshot";
   if (statuses.includes("published")) return "published";
   return "live";

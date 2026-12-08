@@ -345,8 +345,13 @@
           <option value="other" data-kind="other" data-label="Other / unclassified">Other / unclassified</option>
         </select>
       </div>
-      <div class="layer"><div class="layer-left"><i class="dot dot-bike"></i>BiciMAD</div><label class="switch"><input data-layer="bike" type="checkbox" checked><span></span></label></div>
-      <div class="layer"><div class="layer-left"><i class="dot dot-rail"></i>Metro & Cercanías</div><label class="switch"><input data-layer="rail" type="checkbox" checked><span></span></label></div>
+      <div class="layer" data-layer-row="bike"><div class="layer-left"><i class="dot dot-bike"></i><span data-i18n="layer.bike">BiciMAD</span></div><label class="switch"><input data-layer="bike" type="checkbox" checked aria-describedby="bikeLayerState"><span></span></label></div>
+      <p id="bikeLayerState" class="layer-state" role="status" hidden></p>
+      <div class="layer" data-layer-row="rail"><div class="layer-left"><i class="dot dot-rail"></i><span data-i18n="layer.rail">Metro & Cercanías</span></div><label class="switch"><input data-layer="rail" type="checkbox" checked><span></span></label></div>
+      <div class="rail-mode-switches" role="group" aria-label="Show rail networks on map" data-i18n-attr="aria-label:aside.railMapLayers">
+        <label><i class="rail-mode-swatch metro" aria-hidden="true"></i><input type="checkbox" data-rail-mode-visible="metro" checked><span data-i18n="rail.map.metro">Metro</span><small id="railMetroMapCount">—</small></label>
+        <label><i class="rail-mode-swatch cercanias" aria-hidden="true"></i><input type="checkbox" data-rail-mode-visible="cercanias" checked><span data-i18n="rail.map.cercanias">Cercanías</span><small id="railCercaniasMapCount">—</small></label>
+      </div>
       <div class="stay-filter">
         <label for="railModeFilter" data-i18n="aside.railMode">Rail network</label>
         <select id="railModeFilter" aria-label="Rail network">

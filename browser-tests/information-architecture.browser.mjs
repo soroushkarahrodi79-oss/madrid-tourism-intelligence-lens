@@ -271,6 +271,7 @@ test("IA 5 the Lens B button enters COMPARE, and moving a Lens never changes the
 test("IA 6 no mode button mutates a layer or the camera", async (t) => {
   const page = await newPage();
   t.after(() => closePage(page));
+  await page.waitForFunction(() => window.__HALO_REGRESSION__.layersLoaded() === true);
   const snapshot = () => page.evaluate(() => ({
     layers: [...document.querySelectorAll("[data-layer]")].map((node) => [node.dataset.layer, node.checked]),
     view: window.__HALO_REGRESSION__.lensCenters(),
@@ -1031,8 +1032,11 @@ test("P1 AC1/2/6/8/10: six small-screen rail groups fit, report live state, pres
   await page.locator("#mobileLayersButton").click();
   assert.equal(await page.locator("#layerRail").isVisible(), true);
   assert.equal(await page.locator("#mobileLayersButton").getAttribute("aria-expanded"), "true");
-  assert.deepEqual(await page.locator(".rail-group-badge").allTextContents(), [
-    "4 settings", "5 of 5 on", "0 of 1 on", "0 of 1 on", "0 of 2 on", "0 of 1 on",
+  const operational = page.locator('.rail-group[data-rail-group="operational"]');
+  const initiallyOn = await operational.locator("[data-layer]").evaluateAll((nodes) => nodes.filter((node) => node.checked).length);
+  const badges = await page.locator(".rail-group-badge").allTextContents();
+  assert.deepEqual(badges, [
+    "4 settings", `${initiallyOn} of 5 on`, "0 of 1 on", "0 of 1 on", "0 of 2 on", "0 of 1 on",
   ]);
   const geometry = await page.evaluate(() => {
     const rail = document.getElementById("layerRail");
@@ -1051,14 +1055,13 @@ test("P1 AC1/2/6/8/10: six small-screen rail groups fit, report live state, pres
   assert.ok(geometry.headers.every((header) => header.top >= 0 && header.bottom <= geometry.clientHeight + 1), JSON.stringify(geometry));
   assert.ok(geometry.headers.every((header) => header.height >= 44), "every disclosure summary meets the touch floor");
 
-  const operational = page.locator('.rail-group[data-rail-group="operational"]');
   await operational.locator(":scope > summary").click();
   assert.equal(await operational.getAttribute("open"), "");
   await operational.locator('[data-layer="museum"]').evaluate((node) => {
     node.checked = false;
     node.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  assert.equal(await operational.locator(".rail-group-badge").textContent(), "4 of 5 on");
+  assert.equal(await operational.locator(".rail-group-badge").textContent(), `${initiallyOn - 1} of 5 on`);
   await operational.locator(":scope > summary").click();
   await operational.locator(":scope > summary").click();
   assert.equal(await operational.locator('[data-layer="museum"]').isChecked(), false, "collapse/expand preserves layer state");
@@ -1151,7 +1154,8 @@ test("P1 AC3/5/7: compact PLACE band mirrors all four canonical readings, live r
   await page.locator("#languageSelect").selectOption("es");
   assert.equal(await page.locator("#placeCircleSummary .place-circle-summary-head > span").first().textContent(), "En este círculo de Lente");
   assert.match(await page.locator("#placeCircleSummaryRadius").textContent(), /de radio/);
-  assert.equal(await page.locator('.rail-group[data-rail-group="operational"] .rail-group-badge').textContent(), "5 de 5 activas");
+  const activeLayers = await page.locator('.rail-group[data-rail-group="operational"] [data-layer]').evaluateAll((nodes) => nodes.filter((node) => node.checked).length);
+  assert.equal(await page.locator('.rail-group[data-rail-group="operational"] .rail-group-badge').textContent(), `${activeLayers} de 5 activas`);
   assert.equal(await page.locator("#mobileLayersButton").textContent(), "Capas");
   assert.equal(await page.locator("#mobileLayersButton").getAttribute("aria-label"), "Mostrar capas del mapa");
 });

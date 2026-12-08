@@ -99,8 +99,8 @@ test("the builder's own query function and the shared browser one send the same 
   assert.deepEqual(sorted(builderQuery(BASE_URL)), sorted(crtmStationQuery(BASE_URL)));
   // The builder hands THAT function's URL to the reconciler and publishes what it returns.
   assert.match(builder, /reconcileCrtmService\(\{ mode, queryUrl: crtmStationQuery\(url\), fetchJson \}\)/);
-  assert.match(builder, /reconciledCrtmResponse\(SOURCES\.metroStations, "metro"\)\.then\(\(d\) => parseCrtmStations\(d, "metro"\)\)/);
-  assert.match(builder, /reconciledCrtmResponse\(SOURCES\.cercaniasStations, "cercanias"\)\.then\(\(d\) => parseCrtmStations\(d, "cercanias"\)\)/);
+  assert.match(builder, /async function tryRailLayer\(\)[\s\S]*?Promise\.all\(\["metro", "cercanias"\]\.map\(async \(mode\)/);
+  assert.match(builder, /const geojson = await reconciledCrtmResponse\(url, mode\);\s+const points = parseCrtmStations\(geojson, mode\);/);
   assert.doesNotMatch(builder, /fetchJson\(crtmStationQuery\(/, "no CRTM feature response may bypass the reconciler");
 });
 
@@ -410,13 +410,13 @@ function runBuilder(scenario) {
 test("builder integration: a consistent answer is published with its reconciliation record", () => {
   const out = runBuilder({});
   assert.equal(out.status.rail.ok, true);
-  assert.equal(out.status.rail.count, 148);
-  assert.equal(out.layers.rail.length, 148);
+  assert.equal(out.status.rail.count, 158);
+  assert.equal(out.layers.rail.length, 158);
   assert.deepEqual(out.status.rail.extraction, extraction.RAIL_EXTRACTION_RECORD, "the extraction contract record is unchanged");
   const retrieval = out.status.rail.retrieval;
   assert.equal(retrieval.status, "RECONCILED");
   assert.equal(retrieval.services.metro.returned_count, 138);
-  assert.equal(retrieval.services.cercanias.returned_count, 10);
+  assert.equal(retrieval.services.cercanias.returned_count, 20);
   assert.equal(retrieval.services.metro.queried_count, 138);
   assert.equal(retrieval.source_completeness, "NOT_VERIFIED");
   assert.equal(retrieval.is_coverage_evidence, false);

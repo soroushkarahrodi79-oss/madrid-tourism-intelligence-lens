@@ -9,7 +9,10 @@ const LIVE_SOURCES = {
   // Tourist information is published in two independent municipal datasets and
   // the layer is their deduplicated union (#290); see scripts/build_runtime_poi.mjs.
   offices: "https://datos.madrid.es/dataset/206577-0-oficinas-turismo/resource/206577-0-oficinas-turismo-json/download/206577-0-oficinas-turismo.json",
-  bikes: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv",
+  bikes: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/bd458215-6265-4941-ab2f-e2bdd849b6c6/download/bikestationbicimad_csv.csv",
+  bikesGeoJson: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/105ce5df-793f-4e0a-a88e-5d3b3f024a5d/download/bikestationbicimad_geojson.json",
+  bikesCatalogCsv: "https://datos.madrid.es/dataset/208327-0-transporte-bicicletas-bicimad/resource/208327-2-transporte-bicicletas-bicimad/download/208327-2-transporte-bicicletas-bicimad.csv",
+  bikesLegacy: "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv",
   metroStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M4_Red/FeatureServer/0/query",
   cercaniasStations: "https://services5.arcgis.com/UxADft6QPcvFyDU1/arcgis/rest/services/M5_Red/FeatureServer/0/query",
   // Accommodation has no live third-party route any more (#290). Madrid Destino's
@@ -116,12 +119,11 @@ function unionInfoCatalogues(perCatalogue) {
   return [...byIdentity.values()];
 }
 
-// EMT station CSV (";"-separated). Shared with scripts/build_runtime_poi.mjs.
-// A record is a station node: NoAvailable (temporary state at retrieval) and
-// IT_VIRTUAL stations are kept, never read as bikes or docks available.
-// Excluded: blank rows, Activate=0 and rows without usable coordinates. Anything
-// else unexpected (columns, identifier, state code) rejects the whole layer.
-const BICIMAD_COLUMNS = ["Activate", "Address", "PosicionSTR", "Name", "NoAvailable", "Number", "TotalBases", "IT_VIRTUAL"];
+// EMT station CSV (";"-separated) and GeoJSON. Shared with
+// scripts/build_runtime_poi.mjs. EMT revised the resource identifiers and its
+// field dictionary in 2026; normalize field names so both the earlier
+// IT_VIRTUAL/NoAvailable schema and the catalogued IdStation/No Available/State
+// schema retain the same station-level meaning.
 
 // ";"-separated with RFC 4180 quoting: a quoted field may hold ";", line breaks and
 // "" for a quote. A stray or unterminated quote rejects the file.
@@ -141,18 +143,35 @@ function splitSemicolonCsv(text) {
   return records;
 }
 
-function parseBiciMadCsv(text, provenance = "live") {
-  const [header, ...rows] = splitSemicolonCsv(String(text).replace(/^\uFEFF/, ""));
-  // Exactly these columns, each once, in any order: equal length plus every name present.
-  if (!header || header.length !== BICIMAD_COLUMNS.length || !BICIMAD_COLUMNS.every((c) => header.includes(c))) {
-    throw new Error("BiciMAD CSV: unexpected header");
-  }
+function biciFieldKey(value) {
+  return String(value ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function parseBiciMadRows(header, rows, provenance = "live") {
+  if (!Array.isArray(header) || !Array.isArray(rows) || !header.length) throw new Error("BiciMAD: missing records");
+  const keys = header.map(biciFieldKey);
+  if (new Set(keys).size !== keys.length) throw new Error("BiciMAD: duplicate normalized fields");
+  const at = (...names) => names.map(biciFieldKey).map((key) => keys.indexOf(key)).find((index) => index >= 0) ?? -1;
+  const fields = {
+    number: at("Number", "station_number"), name: at("Name", "station_name"),
+    activate: at("Activate", "active"), state: at("State", "operational_state"),
+    pos: at("PosicionSTR", "position_text", "Posicion"), x: at("POINT_X", "longitude", "lon"), y: at("POINT_Y", "latitude", "lat"),
+    anchors: at("TotalBases", "total_anchors", "anchor_count"),
+    noAvailable: at("NoAvailable", "No Available", "unavailable"), virtual: at("IT_VIRTUAL", "virtual"),
+  };
+  if (fields.number < 0 || (fields.pos < 0 && (fields.x < 0 || fields.y < 0))
+    || (fields.activate < 0 && fields.state < 0)) throw new Error("BiciMAD: unexpected header");
 
   const points = [];
   const excluded = [];
-  const seen = new Set();
+  const byStationNumber = new Map();
+  let duplicateBaseRows = 0;
   let unavailableAtRetrieval = 0;
   let virtualStations = 0;
+  let anchorCount = 0;
+  let availabilityFieldAvailable = fields.noAvailable >= 0;
+  let virtualFieldAvailable = fields.virtual >= 0;
+  const stateCounts = {};
 
   rows.forEach((cells, i) => {
     const row = i + 2;
@@ -161,32 +180,107 @@ function parseBiciMadCsv(text, provenance = "live") {
       return;
     }
     if (cells.length !== header.length) throw new Error(`BiciMAD CSV: row ${row} has ${cells.length} columns`);
-    const get = (name) => cells[header.indexOf(name)].trim();
-
-    const number = get("Number");
-    if (!/^\d+[A-Z]?$/.test(number) || seen.has(number)) throw new Error(`BiciMAD CSV: invalid or duplicate Number on row ${row}`);
-    seen.add(number);
-    if (!["0", "1"].includes(get("Activate")) || !["True", "False"].includes(get("NoAvailable")) || !["0", "1"].includes(get("IT_VIRTUAL"))) {
-      throw new Error(`BiciMAD CSV: unknown state code on row ${row}`);
+    const get = (index) => index < 0 ? "" : String(cells[index] ?? "").trim();
+    const number = get(fields.number);
+    if (!/^\d+[A-Z]?$/.test(number)) throw new Error(`BiciMAD: invalid station Number on row ${row}`);
+    const sourceState = get(fields.state).toUpperCase();
+    const stateCodes = new Set(["IN_SERVICE", "MAINTENANCE", "NOT_IN_SERVICE", "END_OF_LIFE", "PLANNED"]);
+    if (fields.state >= 0) {
+      if (!stateCodes.has(sourceState)) throw new Error(`BiciMAD: unknown State code on row ${row}`);
+      stateCounts[sourceState] = (stateCounts[sourceState] || 0) + 1;
     }
-    if (get("Activate") === "0") {
+    const activate = get(fields.activate);
+    if (fields.activate >= 0 && !["0", "1", "TRUE", "FALSE"].includes(activate.toUpperCase())) throw new Error(`BiciMAD: unknown Activate code on row ${row}`);
+    if (["END_OF_LIFE", "PLANNED"].includes(sourceState)) {
+      excluded.push({ row, number, reason: "inactive" });
+      return;
+    }
+    if (["0", "FALSE"].includes(activate.toUpperCase())) {
       excluded.push({ row, number, reason: "inactive" });
       return;
     }
 
-    // PosicionSTR is "longitude latitude" (WGS84); the bounds also catch a swapped pair.
-    const [lon, lat, extra] = get("PosicionSTR").split(/\s+/).map(Number);
+    // PosicionSTR is "longitude latitude" (WGS84); current catalogued CSVs also
+    // provide POINT_X/POINT_Y. Both are publisher coordinates, never inferred.
+    const rawPosition = get(fields.pos).replace(/^POINT\s*\(/i, "").replace(/\)$/, "").trim();
+    const position = fields.pos >= 0 && rawPosition
+      ? rawPosition.split(/[\s,]+/).filter(Boolean).map(Number)
+      : [Number(get(fields.x)), Number(get(fields.y))];
+    const [lon, lat, extra] = position;
     if (extra !== undefined || !(lat > 40.2 && lat < 40.7 && lon > -4 && lon < -3.4)) {
       excluded.push({ row, number, reason: "invalid_coordinates" });
       return;
     }
 
-    if (get("NoAvailable") === "True") unavailableAtRetrieval += 1;
-    if (get("IT_VIRTUAL") === "1") virtualStations += 1;
-    points.push({ id: `bike-${provenance}-${number}`, type: "bike", name: cleanText(get("Name") || `BiciMAD ${number}`), lat, lon, provenance });
+    const parseOptionalBoolean = (raw, fieldName) => {
+      if (!raw) return null;
+      const value = raw.toLowerCase();
+      if (["1", "true", "yes", "si", "s"].includes(value)) return true;
+      if (["0", "false", "no", "n"].includes(value)) return false;
+      throw new Error(`BiciMAD: unknown ${fieldName} value on row ${row}`);
+    };
+    const noAvailable = parseOptionalBoolean(get(fields.noAvailable), "No Available");
+    const isVirtual = parseOptionalBoolean(get(fields.virtual), "IT_VIRTUAL");
+    const rawAnchors = get(fields.anchors);
+    const anchors = rawAnchors ? Number(rawAnchors) : null;
+    if (anchors !== null && (!Number.isInteger(anchors) || anchors < 0)) throw new Error(`BiciMAD: invalid TotalBases on row ${row}`);
+    const point = {
+      id: `bike-${provenance}-${number}`, type: "bike", stationNumber: number,
+      name: cleanText(get(fields.name) || `BiciMAD ${number}`), lat, lon,
+      anchorCount: anchors, sourceState: sourceState || null,
+      publisherNoAvailable: noAvailable, isVirtual,
+    };
+    const existing = byStationNumber.get(number);
+    if (existing) {
+      // Some official exports identify physical bases separately. Collapse only
+      // rows with the same commercial station id AND identical station geometry;
+      // divergent coordinates cannot be safely promoted to one station point.
+      if (Math.abs(existing.lat - lat) > 1e-7 || Math.abs(existing.lon - lon) > 1e-7
+        || existing.name !== point.name || (existing.anchorCount !== null && anchors !== null && existing.anchorCount !== anchors)) {
+        throw new Error(`BiciMAD: station Number ${number} has conflicting station records`);
+      }
+      if (existing.anchorCount === null && anchors !== null) existing.anchorCount = anchors;
+      if (!existing.sourceState && sourceState) existing.sourceState = sourceState;
+      if (existing.publisherNoAvailable === null && noAvailable !== null) existing.publisherNoAvailable = noAvailable;
+      if (existing.isVirtual === null && isVirtual !== null) existing.isVirtual = isVirtual;
+      duplicateBaseRows += 1;
+      return;
+    }
+    byStationNumber.set(number, point);
+    if (noAvailable === true) unavailableAtRetrieval += 1;
+    if (isVirtual === true) virtualStations += 1;
+    if (anchors !== null) anchorCount += anchors;
   });
+  points.push(...byStationNumber.values());
 
-  return { points, report: { sourceRows: rows.length, excluded, unavailableAtRetrieval, virtualStations } };
+  return { points, report: {
+    sourceRows: rows.length, stationCount: points.length, duplicateBaseRows, excluded,
+    unavailableAtRetrieval: availabilityFieldAvailable ? unavailableAtRetrieval : null,
+    virtualStations: virtualFieldAvailable ? virtualStations : null,
+    availabilityFieldAvailable, virtualFieldAvailable, publisherReportedAnchors: anchorCount,
+    stateCounts,
+  } };
+}
+
+function parseBiciMadCsv(text, provenance = "live") {
+  const [header, ...rows] = splitSemicolonCsv(String(text).replace(/^\uFEFF/, ""));
+  return parseBiciMadRows(header, rows, provenance);
+}
+
+function parseBiciMadGeoJson(data, provenance = "live") {
+  if (data?.type !== "FeatureCollection" || !Array.isArray(data.features) || !data.features.length) {
+    throw new Error("BiciMAD GeoJSON: expected a non-empty FeatureCollection");
+  }
+  const features = data.features.map((feature, index) => {
+    if (feature?.type !== "Feature" || feature.geometry?.type !== "Point"
+      || !Array.isArray(feature.geometry.coordinates) || feature.geometry.coordinates.length < 2) {
+      throw new Error(`BiciMAD GeoJSON: feature ${index + 1} has no Point geometry`);
+    }
+    return { ...(feature.properties || {}), PosicionSTR: `${feature.geometry.coordinates[0]} ${feature.geometry.coordinates[1]}` };
+  });
+  const header = [...new Set(features.flatMap((feature) => Object.keys(feature)))];
+  const rows = features.map((feature) => header.map((key) => feature[key] == null ? "" : String(feature[key])));
+  return parseBiciMadRows(header, rows, provenance);
 }
 
 function parseCrtmStations(data, mode, provenance = "live") {
@@ -225,6 +319,37 @@ function crtmStationQuery(url) {
     f: "geojson",
   });
   return `${url}?${params.toString()}`;
+}
+
+const BICIMAD_MINIMUM_STATIONS = 250;
+
+async function fetchBiciMadLive() {
+  const candidates = [
+    [LIVE_SOURCES.bikes, "csv"],
+    [LIVE_SOURCES.bikesGeoJson, "geojson"],
+    [LIVE_SOURCES.bikesCatalogCsv, "csv"],
+    [LIVE_SOURCES.bikesLegacy, "csv"],
+  ];
+  const failures = [];
+  for (const [url, format] of candidates) {
+    try {
+      const body = await fetchJSON(url, 10000, format === "geojson" ? "json" : "text");
+      const parsed = format === "geojson" ? parseBiciMadGeoJson(body) : parseBiciMadCsv(body);
+      if (parsed.points.length < BICIMAD_MINIMUM_STATIONS) {
+        throw new Error(`${parsed.points.length} stations is below the ${BICIMAD_MINIMUM_STATIONS} station guardrail`);
+      }
+      const retrievedAt = new Date().toISOString();
+      return parsed.points.map((point) => ({
+        ...point,
+        sourceUrl: url,
+        sourceRetrievedAt: retrievedAt,
+        sourceEditionState: "current_source",
+      }));
+    } catch (error) {
+      failures.push(`${url}: ${error?.message || error}`);
+    }
+  }
+  throw new Error(`all official BiciMAD routes failed (${failures.join("; ")})`);
 }
 
 // The committed register-to-callejero crosswalk. Only RESOLVED records carry a
@@ -306,7 +431,19 @@ function snapshotFor(snapshotPOI, type) {
 }
 
 function publishedFor(runtimePOI, type) {
-  return (runtimePOI?.layers?.[type] || []).map((p) => ({ ...p, type, provenance: "published" }));
+  const status = runtimePOI?.status?.[type] || {};
+  const editionState = status.edition_state || "current_source";
+  const metadata = status.edition_metadata || {};
+  return (runtimePOI?.layers?.[type] || []).map((p) => ({
+    ...p, type,
+    provenance: editionState === "historical_lkg" ? "historical" : "published",
+    sourceEditionState: editionState,
+    sourceRetrievedAt: metadata.retrieved_at || runtimePOI?.generatedAt || null,
+    sourceUrl: metadata.resource_url || metadata.resource_url_at_capture || metadata.dataset_url
+      || (type === "rail" ? runtimePOI?.sources?.[p.mode === "cercanias" ? "cercaniasStations" : "metroStations"] : null)
+      || null,
+    sourceLicense: metadata.license || null,
+  }));
 }
 
 // True only when the deployment artefact states, for this layer, that the build
@@ -332,7 +469,8 @@ async function loadAllLayers(snapshotPOI, runtimePOI = {}) {
     const published = publishedFor(runtimePOI, type);
     if (published.length) {
       points.push(...published);
-      layerStatus[name] = "published";
+      layerStatus[name] = runtimePOI?.status?.[type]?.edition_state === "historical_lkg" ? "historical"
+        : runtimePOI?.status?.[type]?.partial === true ? "partial" : "published";
       return;
     }
 
@@ -386,7 +524,7 @@ async function loadAllLayers(snapshotPOI, runtimePOI = {}) {
       }));
       return unionInfoCatalogues(perCatalogue);
     }),
-    loadLayer("bikes", "bike", () => fetchJSON(LIVE_SOURCES.bikes, 8000, "text").then((csv) => parseBiciMadCsv(csv).points)),
+    loadLayer("bikes", "bike", fetchBiciMadLive),
     loadLayer("rail", "rail", async () => {
       const [metro, cercanias] = await Promise.all([
         fetchJSON(crtmStationQuery(LIVE_SOURCES.metroStations)).then((d) => parseCrtmStations(d, "metro")),
@@ -456,6 +594,7 @@ if (typeof module !== "undefined" && module.exports) {
     unionInfoCatalogues,
     MADRID_INFO_CATALOGUES,
     parseBiciMadCsv,
+    parseBiciMadGeoJson,
     parseCrtmStations,
     crtmStationQuery,
     parseRegisteredEstablishments,

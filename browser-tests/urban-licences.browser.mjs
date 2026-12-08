@@ -60,13 +60,11 @@ function isForbiddenLicenceRuntimeUrl(value) {
   } catch {
     return false;
   }
-  const host = url.hostname.toLowerCase();
-  const officialHost = ["datos.madrid.es", "geoportal.madrid.es", "sigma.madrid.es"].some(
-    (domain) => host === domain || host.endsWith(`.${domain}`)
-  );
   const href = url.href.toLowerCase();
   const licenceDataset = href.includes("640505") || href.includes("213605") || href.includes("licencias-urbanisticas");
-  return officialHost || licenceDataset;
+  // Other Madrid Open Data resources (for example the official BiciMAD feed)
+  // are unrelated and may be fetched by the independent mobility loader.
+  return licenceDataset;
 }
 
 const server = http.createServer((request, response) => {

@@ -119,17 +119,19 @@ export async function reconcileCrtmService({ mode, queryUrl, fetchJson, now = ()
     object_id_reconciliation: { ids_vs_enumeration: null, ids_vs_geojson: null },
     source_edit: { data_last_edit_date: null, stable_during_retrieval: null },
   };
-  const fail = (code, message) => {
+  const fail = (code, message, cause = null) => {
     evidence.failure_code = code;
     evidence.completed_at = now().toISOString();
-    throw new ReconciliationError(code, `${mode}: ${message}`, evidence);
+    const error = new ReconciliationError(code, `${mode}: ${message}`, evidence);
+    if (cause) error.cause = cause;
+    throw error;
   };
   const call = async (label, url) => {
     let body;
     try {
       body = await fetchJson(url);
     } catch (error) {
-      return fail(FAILURE.REQUEST_FAILED, `${label} request failed (${error?.message ?? error})`);
+      return fail(FAILURE.REQUEST_FAILED, `${label} request failed (${error?.message ?? error})`, error);
     }
     if (!isObject(body)) return fail(FAILURE.MALFORMED, `${label} response is not a JSON object`);
     if (body.error !== undefined) {

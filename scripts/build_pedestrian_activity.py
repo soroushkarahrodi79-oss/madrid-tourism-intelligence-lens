@@ -11,11 +11,14 @@ so the static app never needs to ship or fetch the large source in the browser.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import math
+import os
 import re
 import sys
+import tempfile
 import unicodedata
 import urllib.request
 import urllib.parse
@@ -137,24 +140,43 @@ def normalized_rows(text: str):
 
 def parse_pedestrian_rows(rows) -> dict:
     groups: dict[tuple[str, float, float], dict] = {}
+    locations: dict[str, dict] = {}
     accepted_rows = 0
     rejected_rows = 0
 
     for row in rows:
         lat = parse_coordinate(row_value(row, "latitude", "latitud"))
         lon = parse_coordinate(row_value(row, "longitude", "longitud"))
-        pedestrians = parse_number(row_value(row, "peatones", "bicicletas/peatones", "bicicletas_peatones"))
-
-        if lat is None or lon is None or pedestrians is None or pedestrians < 0:
+        if lat is None or lon is None:
             rejected_rows += 1
             continue
         if not (LAT_MIN <= lat <= LAT_MAX and LON_MIN <= lon <= LON_MAX):
             continue
 
         station_id = row_value(row, "identificador", "device_id") or f"{lat:.6f},{lon:.6f}"
-        key = (station_id, round(lat, 6), round(lon, 6))
         address = row_value(row, "direccion", "nombre_vial")
         district = row_value(row, "distrito")
+        location = {
+            "id": f"pedestrian-counter-{station_id}",
+            "type": "pedestrian_counter",
+            "name": address or f"Pedestrian counter {station_id}",
+            "stationId": station_id,
+            "district": district,
+            "address": address,
+            "lat": round(lat, 7),
+            "lon": round(lon, 7),
+        }
+        previous = locations.get(station_id)
+        if previous and (previous["lat"] != location["lat"] or previous["lon"] != location["lon"]):
+            raise ValueError(f"counter {station_id} has conflicting published coordinates")
+        if not previous:
+            locations[station_id] = location
+
+        pedestrians = parse_number(row_value(row, "peatones", "bicicletas/peatones", "bicicletas_peatones"))
+        if pedestrians is None or pedestrians < 0:
+            rejected_rows += 1
+            continue
+        key = (station_id, round(lat, 6), round(lon, 6))
         date_obj = parse_date(row_value(row, "fecha"))
         date_iso = date_obj.date().isoformat() if date_obj else ""
 
@@ -221,7 +243,9 @@ def parse_pedestrian_rows(rows) -> dict:
 
     return {
         "stations": stations,
+        "counterLocations": sorted(locations.values(), key=lambda x: (x["name"].casefold(), x["stationId"])),
         "stationCount": len(stations),
+        "counterLocationCount": len(locations),
         "observationCount": total_obs,
         "meanObserved": round(total_sum / total_obs, 1) if total_obs else None,
         "dateMin": min(dates) if dates else None,
@@ -326,6 +350,11 @@ def unavailable_payload(error: str, retrieval_errors: list[str] | None = None) -
             "retrievalRoute": None,
             "retrievalErrors": list(retrieval_errors or []),
             "year": SOURCE_YEAR,
+            "publicationState": "unavailable",
+            "retrievedAt": None,
+            "sourceContentSha256": None,
+            "license": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+            "licenseUrl": "https://creativecommons.org/licenses/by/4.0/legalcode.es",
         },
         "scope": {
             "latMin": LAT_MIN,
@@ -335,7 +364,11 @@ def unavailable_payload(error: str, retrieval_errors: list[str] | None = None) -
         },
         "recordSemantics": "Published permanent pedestrian-counter observations by date and hour; not tourism-specific.",
         "stations": [],
+        "counterLocations": [],
         "stationCount": 0,
+        "counterLocationCount": 0,
+        "locationsAvailable": False,
+        "activityState": "unavailable",
         "observationCount": 0,
         "dateMin": None,
         "dateMax": None,
@@ -344,63 +377,203 @@ def unavailable_payload(error: str, retrieval_errors: list[str] | None = None) -
     }
 
 
+def canonical_sha256(value) -> str:
+    # Match the browser/deployment validator's JSON.stringify number semantics:
+    # JSON.parse turns a serialized 886.0 into the JS number 886, and
+    # JSON.stringify emits "886". Python otherwise preserves the trailing .0,
+    # producing an artifact digest that the deployment gate cannot reproduce.
+    def javascript_json_numbers(item):
+        if isinstance(item, float) and math.isfinite(item) and item.is_integer():
+            return int(item)
+        if isinstance(item, list):
+            return [javascript_json_numbers(child) for child in item]
+        if isinstance(item, dict):
+            return {key: javascript_json_numbers(child) for key, child in item.items()}
+        return item
+
+    encoded = json.dumps(
+        javascript_json_numbers(value),
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def verified_last_known_good() -> dict:
+    edition = json.loads(Path("data/pedestrian_activity_last_known_good.json").read_text(encoding="utf-8"))
+    source = edition.get("source") or {}
+    stations = edition.get("stations")
+    locations = edition.get("counterLocations")
+    if source.get("resourceId") != RESOURCE_ID or source.get("license") != "Creative Commons Attribution 4.0 International (CC BY 4.0)":
+        raise ValueError("pedestrian last-known-good edition has no matching official resource and reuse terms")
+    if not isinstance(stations, list) or not stations or edition.get("stationCount") != len(stations):
+        raise ValueError("pedestrian last-known-good observation count is invalid")
+    if not isinstance(locations, list) or not locations or edition.get("counterLocationCount") != len(locations):
+        raise ValueError("pedestrian last-known-good counter-location count is invalid")
+    if edition.get("observationCount", 0) <= 0 or edition.get("dateMin") > edition.get("dateMax"):
+        raise ValueError("pedestrian last-known-good period or observation count is invalid")
+    if not source.get("retrievedAt") or not source.get("recoveredFrom", {}).get("artifactSha256"):
+        raise ValueError("pedestrian last-known-good edition has no dated deployment capture")
+    if canonical_sha256(stations) != source.get("editionSha256"):
+        raise ValueError("pedestrian last-known-good observation SHA-256 does not match")
+    if canonical_sha256(locations) != source.get("locationsSha256"):
+        raise ValueError("pedestrian last-known-good location SHA-256 does not match")
+    station_ids = set()
+    for point in stations:
+        if (not point.get("stationId") or point["stationId"] in station_ids
+                or not math.isfinite(float(point.get("lat", math.nan)))
+                or not math.isfinite(float(point.get("lon", math.nan)))
+                or not LAT_MIN <= float(point["lat"]) <= LAT_MAX
+                or not LON_MIN <= float(point["lon"]) <= LON_MAX
+                or int(point.get("observationCount", 0)) <= 0):
+            raise ValueError("pedestrian last-known-good observations contain invalid ids, coordinates or counts")
+        station_ids.add(point["stationId"])
+    location_ids = set()
+    for point in locations:
+        if (not point.get("stationId") or point["stationId"] in location_ids
+                or not math.isfinite(float(point.get("lat", math.nan)))
+                or not math.isfinite(float(point.get("lon", math.nan)))
+                or not LAT_MIN <= float(point["lat"]) <= LAT_MAX
+                or not LON_MIN <= float(point["lon"]) <= LON_MAX):
+            raise ValueError("pedestrian last-known-good locations contain invalid ids or coordinates")
+        location_ids.add(point["stationId"])
+    return edition
+
+
+def write_atomic(payload: dict) -> None:
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    data = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=OUTPUT_PATH.parent, delete=False) as handle:
+        temporary = Path(handle.name)
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, OUTPUT_PATH)
+
+
+def historical_lkg_payload(detail: str, retrieval_errors: list[str]) -> dict:
+    edition = verified_last_known_good()
+    errors = list(retrieval_errors)
+    if detail and detail not in errors:
+        errors.append(detail)
+    output = {
+        **edition,
+        "generatedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "editionState": "historical_lkg",
+    }
+    output["source"] = {
+        **edition["source"],
+        "retrievalRoute": None,
+        "retrievalErrors": errors,
+        "publicationState": "historical_lkg",
+        "fallbackReason": "Current official retrieval failed or returned no admissible observations; this verified historical observation edition is retained.",
+    }
+    output["error"] = None
+    output["activityState"] = "historical_lkg"
+    return output
+
+
 def main() -> int:
     retrieval_route = None
     retrieval_errors: list[str] = []
+    retrieved_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    source_content_sha256 = None
     try:
         try:
             parsed = parse_pedestrian_rows(datastore_rows())
+            if not parsed["stations"]:
+                raise ValueError("CKAN DataStore returned no valid pedestrian observations")
             retrieval_route = "ckan_datastore_search"
+            # CKAN rows are a normalized API edition. The raw page bytes are not
+            # retained by datastore_rows, so this digest names the exact
+            # normalized observation and location records emitted below.
         except Exception as api_exc:
             retrieval_errors.append(f"CKAN DataStore: {api_exc}")
             payload = fetch_bytes(SOURCE_URL)
+            source_content_sha256 = hashlib.sha256(payload).hexdigest()
             parsed = parse_pedestrian_csv(decode_csv(payload))
             retrieval_route = "csv_download_fallback"
-
-        if not parsed["stations"]:
-            raise RuntimeError("source produced zero valid pedestrian stations inside the central-Madrid envelope")
-
-        output = {
-            "available": True,
-            "generatedAt": datetime.utcnow().replace(microsecond=0).isoformat() + "Z",
-            "source": {
-                "dataset": "Madrid Open Data — Aforos de peatones y bicicletas",
-                "datasetUrl": DATASET_URL,
-                "resourceUrl": SOURCE_URL,
-                "resourceId": RESOURCE_ID,
-                "dataApiUrl": DATASTORE_URL,
-                "retrievalRoute": retrieval_route,
-                # KEPT EVEN ON SUCCESS. When the CSV fallback saves the build,
-                # the API's refusal used to leave no trace anywhere: only the
-                # word "route" changed in the log, so a recurring 403 was
-                # documented at half strength.
-                "retrievalErrors": list(retrieval_errors),
-                "year": SOURCE_YEAR,
-            },
-            "scope": {
-                "latMin": LAT_MIN,
-                "latMax": LAT_MAX,
-                "lonMin": LON_MIN,
-                "lonMax": LON_MAX,
-            },
-            "recordSemantics": "Published permanent pedestrian-counter observations by date and hour; not tourism-specific.",
-            "latestPublishedQuarterMayBeProvisional": True,
-            **parsed,
-            "error": None,
-        }
+        activity_available = bool(parsed["stations"])
+        if not activity_available:
+            empty_detail = f"{retrieval_route} returned no valid pedestrian observations"
+            retrieval_errors.append(empty_detail)
+            try:
+                output = historical_lkg_payload(empty_detail, retrieval_errors)
+                print(
+                    f"[pedestrian-activity] current source returned no admissible observations; verified historical edition retained: {empty_detail}",
+                    file=sys.stderr,
+                )
+            except Exception as lkg_exc:
+                # Preserve the existing locations-only state when the source
+                # supplied valid counter coordinates but no LKG is admissible.
+                retrieval_errors.append(f"Last-known-good rejected: {lkg_exc}")
+                output = None
+        else:
+            output = None
+        if output is None:
+            generated_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+            period_end = parsed.get("dateMax")
+            edition_state = "historical" if period_end and period_end < datetime.now(timezone.utc).date().isoformat() else "current"
+            content_sha = source_content_sha256 or canonical_sha256({"stations": parsed["stations"], "counterLocations": parsed["counterLocations"]})
+            output = {
+                "available": activity_available,
+                "activityAvailable": activity_available,
+                "generatedAt": generated_at,
+                "editionState": edition_state,
+                "source": {
+                    "dataset": "Madrid Open Data — Aforos de peatones y bicicletas",
+                    "datasetUrl": DATASET_URL,
+                    "resourceUrl": SOURCE_URL,
+                    "resourceId": RESOURCE_ID,
+                    "dataApiUrl": DATASTORE_URL,
+                    "retrievalRoute": retrieval_route,
+                    # KEPT EVEN ON SUCCESS. When the CSV fallback saves the build,
+                    # the API's refusal used to leave no trace anywhere: only the
+                    # word "route" changed in the log, so a recurring 403 was
+                    # documented at half strength.
+                    "retrievalErrors": list(retrieval_errors),
+                    "year": SOURCE_YEAR,
+                    "publicationState": edition_state,
+                    "retrievedAt": retrieved_at,
+                    "sourceContentSha256": content_sha,
+                    "sourceHashSemantics": "raw resource bytes for CSV route; normalized official records for CKAN route",
+                    "editionSha256": canonical_sha256(parsed["stations"]),
+                    "locationsSha256": canonical_sha256(parsed["counterLocations"]),
+                    "license": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+                    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/legalcode.es",
+                },
+                "scope": {
+                    "latMin": LAT_MIN,
+                    "latMax": LAT_MAX,
+                    "lonMin": LON_MIN,
+                    "lonMax": LON_MAX,
+                },
+                "recordSemantics": "Published permanent pedestrian-counter observations by date and hour; not tourism-specific.",
+                "locationSemantics": "Official counter coordinates deduplicated from the same municipal resource; a location does not imply observations in every period.",
+                "latestPublishedQuarterMayBeProvisional": True,
+                "locationsAvailable": bool(parsed["counterLocations"]),
+                "activityState": "available" if activity_available else "no_observations_in_source",
+                **parsed,
+                "error": None,
+            }
     except Exception as exc:
         detail = "; ".join(retrieval_errors + [str(exc)]) if retrieval_errors else str(exc)
-        print(f"[pedestrian-activity] unavailable: {detail}", file=sys.stderr)
-        output = unavailable_payload(detail, retrieval_errors)
+        try:
+            output = historical_lkg_payload(detail, retrieval_errors)
+            print(f"[pedestrian-activity] current source failed; verified historical edition retained: {detail}", file=sys.stderr)
+        except Exception as lkg_exc:
+            print(f"[pedestrian-activity] unavailable: {detail}; {lkg_exc}", file=sys.stderr)
+            output = unavailable_payload(f"{detail}; last-known-good rejected: {lkg_exc}", retrieval_errors)
 
-    OUTPUT_PATH.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_atomic(output)
     # ALWAYS, not only in the failure branch: a route that failed is a fact about
     # the portal whether or not another route rescued this run.
     for failure in retrieval_errors:
         print(f"[pedestrian-activity] retrieval-route failed: {failure}", file=sys.stderr)
     print(
         "[pedestrian-activity] "
-        f"available={output['available']} stations={output['stationCount']} observations={output['observationCount']} "
+        f"available={output['available']} locations={output.get('counterLocationCount', 0)} stations={output['stationCount']} observations={output['observationCount']} "
         f"route={output.get('source', {}).get('retrievalRoute') or 'none'}"
     )
     return 0

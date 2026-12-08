@@ -184,14 +184,14 @@
     },
     {
       "id": "bike",
-      "reuse_terms": "https://datos.emtmadrid.es/",
+      "reuse_terms": "https://creativecommons.org/licenses/by/4.0/legalcode.es",
       "scope": "POINT_OBSERVATION",
       "reference_date": null,
       "published_at": null,
       "retrieved_at": null,
       "update_frequency": "NONE_DECLARED",
       "source_state": "NOT_DECLARED_BY_PUBLISHER",
-      "freshness_evidence": "retrieved_at is null in the registry and resolved at deploy from the rebuilt runtime_poi.json generatedAt (the committed snapshot's generatedAt was 2026-09-29T18:58:28.450Z). The station CSV carries no period field, so reference_date and published_at are explicit nulls. No publisher cadence or definitive/provisional status is recorded.",
+      "freshness_evidence": "For a current feed, retrieved_at is status.bike.edition_metadata.retrieved_at and the exact downloaded bytes carry a SHA-256. If all configured official routes return classified transport failures or HTTP 401/403/404, the builder may publish the verified historical edition at data/bicimad_last_known_good.json; its retrieval date is 2026-12-05, normalized records hash and GitHub Actions artifact/runtime/manifest hashes are retained, and the manifest separately states the current route failures. reference_date and published_at remain null because EMT declares no station-network edition date. This is station inventory evidence, never real-time bike availability.",
       "display_name": "BiciMAD stations",
       "authority": "EMT Madrid open data",
       "dataset_url": "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11",
@@ -205,17 +205,36 @@
       "evidence_type": "OBSERVED",
       "expected_spatial_scope": "madrid_city_area",
       "source_period_exposed_by_source": false,
-      "source_period_semantics": "Station network as published at the moment of retrieval. The station CSV carries no period field. Records are station nodes, including those flagged NoAvailable and virtual stations; blank, inactive (Activate=0) and uncoordinated rows are excluded.",
+      "source_period_semantics": "A current route has no publisher-declared station-network date. The dated historical fallback is explicitly the 2026-12-05 official station edition and is never presented as current. Records represent stations, including publisher-flagged virtual stations and No Available rows where reported; anchors are shown only when published; availability is not inferred. Blank, inactive and end-of-life/planned rows are excluded.",
       "unique_ids": true,
       "unavailable_under_external_transport_failure_is_allowed": true,
-      "external_transport_failure_rationale": "EMT Madrid's open-data portal is a third party this project does not operate, and an outage there is a failure to REACH the publisher, not evidence about the city. Before #290 such an outage froze the whole site: four valid official layers - registered accommodation, tourist information, Metro and Cercanias - stayed invisible in production because one unreachable third party blocked the publication. This layer therefore keeps blocks_deployment true and loses only the power to withhold the others when, and ONLY when, the builder classifies the failure as a transport failure from its closed list (timeout, connection failure, transient HTTP unavailability). A 401/403/404, an empty response, a malformed CSV, inconsistent ids, coordinates outside the declared scope or a count under the integrity guardrail still block: those say something about the data. The layer is then published as unavailable - never as zero, never from older data presented as current - and any mobility aggregate that needs it is withheld.",
+      "external_transport_failure_rationale": "EMT Madrid's open-data portal is a third party this project does not operate, and a classified transport failure means the publisher could not be reached; it is not evidence about the city. This source keeps blocks_deployment true and loses only the power to withhold the other layers when the builder classifies a closed-list transport failure. Under this transport-only rule, if no verified historical edition is usable, BiciMAD may be declared unavailable, never as zero and never from older data presented as current, and aggregates that need it are withheld. HTTP 401/403/404 are publisher-access failures handled separately by official_source_failure_rationale; that rule may retain a verified historical LKG, never as current. Empty responses, malformed CSV, inconsistent ids, coordinates outside scope or a count under the integrity guardrail are source or integrity failures and still block deployment.",
       "integrity_guardrail": {
         "min_count": 250,
-        "baseline_count": 631,
-        "calibrated_on": "2026-09-29",
-        "rationale": "~40% of the observed count. Tolerates real network contraction and station rebuilds; catches a truncated feed."
+        "baseline_count": 683,
+        "calibrated_on": "2026-12-05",
+        "rationale": "Minimum 250 retains the existing anti-truncation floor. The latest audited successful deployment artifact contains 683 station records; the 2026-12-05 normalized edition hash and originating Actions artifacts are kept with the committed LKG."
       },
-      "interpretation_ceiling": "Station presence only, including publisher-flagged virtual stations; not evidence of physical infrastructure. Not dock capacity, bike availability, service level or accessibility."
+      "interpretation_ceiling": "Official station presence only; anchor counts, virtual status and a publisher No Available flag are reported only where supplied. Not live bike availability, capacity, service level, physical accessibility or tourism-specific activity.",
+      "official_resources": [
+        {
+          "format": "CSV",
+          "url": "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/bd458215-6265-4941-ab2f-e2bdd849b6c6/download/bikestationbicimad_csv.csv",
+          "catalogued_by": "Ayuntamiento de Madrid dataset 208327"
+        },
+        {
+          "format": "GeoJSON",
+          "url": "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/105ce5df-793f-4e0a-a88e-5d3b3f024a5d/download/bikestationbicimad_geojson.json",
+          "catalogued_by": "Ayuntamiento de Madrid dataset 208327"
+        },
+        {
+          "format": "CSV legacy locator",
+          "url": "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11/resource/2370a416-4167-4009-98d1-af66de5d709d/download/estacionesbicimad.csv",
+          "catalogued_by": "Earlier successful deployment artifact"
+        }
+      ],
+      "unavailable_under_official_source_failure_is_allowed": true,
+      "official_source_failure_rationale": "Across every official route, only classified transport failures or publisher HTTP 401/403/404 may enter the official-source-unavailable fallback. A verified historical LKG is preferred and remains explicitly dated; if no LKG is usable, the explicit unavailable state may degrade the deployment under this official-source rule. HTTP 401/403/404 are not transport failures and do not qualify under the separate external-transport rule. A 200 response with HTML, malformed rows, invalid coordinates, duplicates, empty data or a count below the structural guardrail still blocks deployment. A historical edition is visibly dated and never presented as current or added to current rail as a complete mobility total. Metro/Cercanías remain independent."
     },
     {
       "id": "rail",
@@ -278,7 +297,7 @@
         ],
         "is_coverage_evidence": false,
         "source_completeness": "NOT_VERIFIED",
-        "note": "A SECOND claim, separate from extraction_bounds: the response to the extraction query was complete and consistent when retrieved, for each service. It does not widen the rectangle, does not establish municipal coverage and does not establish that the CRTM dataset is complete. status.rail.retrieval in runtime_poi.json records the per-service evidence of each build; any mismatch, API error, timeout or mid-retrieval edit fails the rail layer and therefore the deployment."
+        "note": "A SECOND claim, separate from extraction_bounds: each available CRTM service response was complete and internally consistent for the exact query when retrieved. Metro and Cercanías are reconciled independently. One named transport/access failure can leave only that mode unavailable; malformed or inconsistent data still blocks. This does not widen the rectangle, establish municipal coverage or establish completeness of the CRTM dataset."
       },
       "unique_ids": true,
       "required_modes": {
@@ -310,7 +329,9 @@
         "is_a_filter": false,
         "note": "Per-mode counts, duplicate-id checks and how many returned stations fall inside the official municipal polygon. Descriptive evidence about the layer; the published set is never narrowed to the municipality, because a layer smaller than its own query rectangle would let a Lens just outside the municipal boundary read a fabricated zero instead of an unqueried area."
       },
-      "interpretation_ceiling": "Infrastructure presence. Not service frequency, capacity, step-free access or connectivity. This is a dated official station inventory, not evidence that a station is in service on any given day. Metro and Cercanias records at the same interchange are not deduplicated, and a station with several access points may appear more than once. Stations were requested only inside the extraction rectangle recorded under extraction_bounds: a Lens circle that is not wholly inside it carries no combined Mobility count, and inside it completeness of the source is not verified."
+      "interpretation_ceiling": "Infrastructure presence. Not service frequency, capacity, step-free access or connectivity. This is a dated official station inventory, not evidence that a station is in service on any given day. Metro and Cercanias records at the same interchange are not deduplicated, and a station with several access points may appear more than once. Stations were requested only inside the extraction rectangle recorded under extraction_bounds: a Lens circle that is not wholly inside it carries no combined Mobility count, and inside it completeness of the source is not verified.",
+      "unavailable_under_official_source_failure_is_allowed": true,
+      "official_source_failure_rationale": "Metro (CRTM M4) and Cercanías (CRTM M5) are independent official services and are validated independently. A classified transport failure or HTTP 401/403/404 for one mode may leave that mode explicitly unavailable while the other mode remains published only after it passes its own existing reconciliation and minimum-count guardrail. If both modes fail only with those named source-availability errors, the layer may publish as unavailable so other valid sources continue. Any 200 response with a malformed payload, failed reconciliation, invalid geometry, duplicate identity, mid-retrieval edit, empty/truncated response or count below that mode's floor still blocks deployment; no validator or mode floor is waived."
     },
     {
       "id": "stay",
@@ -417,14 +438,14 @@
     },
     {
       "id": "pedestrian",
-      "reuse_terms": "https://datos.madrid.es/pages/condiciones-generales-ayuntamiento-de-madrid",
+      "reuse_terms": "https://creativecommons.org/licenses/by/4.0/legalcode.es",
       "scope": "POINT_OBSERVATION",
       "reference_date": null,
       "published_at": null,
       "retrieved_at": null,
       "update_frequency": "NONE_DECLARED",
       "source_state": "NOT_DECLARED_BY_PUBLISHER",
-      "freshness_evidence": "This opt-in, off-by-default layer is rebuilt at deploy and its committed artifact is an unbuilt placeholder (pedestrian_activity.json generatedAt:null, available:false, 'Deployment snapshot not built in this checkout'). No retrieval has occurred in this checkout, so retrieved_at is an EXPLICIT NULL — known absence, never a fabricated date — consistent with the existing validator rule that an unavailable pedestrian layer carries no period. reference_date is null for the same reason (no observations committed; the counters' own dates would populate it once built). At a real deploy the build fetches the counters and the manifest records the actual retrieved_at. The deployment validator requires a non-null retrieved_at for every source EXCEPT a rebuilt-at-deploy layer that is currently unavailable, which this is.",
+      "freshness_evidence": "retrieved_at resolves from pedestrian_activity.json source.retrievedAt, not generatedAt. reference_date/source_period come only from the observed records' dateMin/dateMax (2024-01-01 through 2024-06-30 in the recovered deployment edition); publicationState explicitly says historical or historical_lkg. Both observation summaries and independently listed counter coordinates carry canonical SHA-256 hashes, count, license and capture provenance. When the source is refused, unreachable, or returns no admissible observations, a validated LKG remains available with its original retrieval date and the current failure recorded. If no LKG is admissible, a successful response with valid counter coordinates but no numeric observations may still publish those locations without activity values.",
       "display_name": "Permanent pedestrian counters",
       "authority": "Ayuntamiento de Madrid - Madrid Open Data",
       "dataset_url": "https://datos.madrid.es/dataset/300321-0-aforos-peatones-bicicletas",
@@ -439,15 +460,15 @@
       "evidence_type": "OBSERVED",
       "expected_spatial_scope": "central_madrid_area",
       "source_period_exposed_by_source": true,
-      "source_period_semantics": "The published counter records carry their own dates, so this layer's source period is derived from the observed date bounds of the records themselves. It is never taken from the build timestamp. The latest published quarter may be provisional.",
+      "source_period_semantics": "The published counter records carry their own dates, so this layer's source period is derived from the observed date bounds of the records themselves and is labeled historical when it is not current. A counter location does not establish observations during every period. It is never inferred from build time. The latest published quarter may be provisional.",
       "required_dataset_marker": "300321",
       "integrity_guardrail": {
         "min_count": 8,
         "baseline_count": 24,
-        "calibrated_on": "2026-09-29",
+        "calibrated_on": "2026-12-05",
         "rationale": "~33% of the observed station count, reported as a warning. Volume change in an optional opt-in evidence layer does not justify withholding the whole site; internal incoherence does, and is checked separately as a hard failure."
       },
-      "interpretation_ceiling": "Observed pedestrians passing fixed municipal counters during the published period. NOT tourists, tourist flow, visitor demand, crowding, carrying capacity or current conditions. No value exists between counters."
+      "interpretation_ceiling": "Observed pedestrians passing fixed municipal counters during the explicitly published period. NOT tourists, tourist flow, visitor demand, crowding, carrying capacity or current conditions. Counter locations and observations are separate evidence; no value exists between counters."
     },
     {
       "id": "hati",

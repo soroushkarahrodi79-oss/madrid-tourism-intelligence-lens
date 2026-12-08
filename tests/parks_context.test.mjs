@@ -36,7 +36,7 @@ test("park records stay outside analytical POI statistics", () => {
   // now names an analysis geometry rather than a centre and a radius (#187
   // Phase 3: circle or custom polygon), and `activeAnalysisGeometry` returns the
   // circular geometry unchanged in every case but an active polygon in PLACE.
-  assert.match(app, /poiStatsInGeometry\(visiblePoiPoints\(\), activeAnalysisGeometry\(which\)\)/);
+  assert.match(app, /const geometry = activeAnalysisGeometry\(which\);\n  const points = poiStatsInGeometry\(visiblePoiPoints\(\), geometry\)/);
   assert.match(app, /Park context is excluded from lens counts, category mix, nearest features and A\/B comparisons/);
 });
 

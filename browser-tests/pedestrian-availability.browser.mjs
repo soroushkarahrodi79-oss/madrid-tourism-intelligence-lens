@@ -58,6 +58,24 @@ const PUBLISHED_FIXTURE = Object.freeze({
   dateMax: "2024-12-31",
 });
 
+const HISTORICAL_FIXTURE = Object.freeze({
+  ...PUBLISHED_FIXTURE,
+  generatedAt: "2026-12-08T00:00:00Z",
+  editionState: "historical_lkg",
+  source: {
+    ...PUBLISHED_FIXTURE.source,
+    publicationState: "historical_lkg",
+    retrievedAt: "2026-12-05T21:50:26Z",
+  },
+  stations: PUBLISHED_FIXTURE.stations.map((station) => ({
+    ...station,
+    dateMin: "2024-01-01",
+    dateMax: "2024-06-30",
+  })),
+  dateMin: "2024-01-01",
+  dateMax: "2024-06-30",
+});
+
 async function openApp({ pedestrian = null, breakRequiredArtifact = false, locale = null, appearance = "light" } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   await context.addInitScript((value) => localStorage.setItem("madrid-lens-appearance", value), appearance);
@@ -172,9 +190,30 @@ test("a published snapshot activates the layer and opens its reading", async () 
   // Both fixture stations sit inside the default Lens A circle, so the weighted
   // mean of 800 and 1200 over equal observation counts is exactly 1000.
   assert.match(reading.value, /^1,000\b/);
-  assert.match(reading.foot, /2 counters/);
+  assert.match(reading.foot, /2 counter location/);
   assert.deepEqual(pageErrors, []);
   await context.close();
+});
+
+test("a historical edition shows its observation period and original retrieval date", async () => {
+  for (const locale of ["en", "es"]) {
+    const { context, page, pageErrors } = await openApp({ pedestrian: HISTORICAL_FIXTURE, locale });
+    const row = await readRow(page);
+    assert.equal(row.rowState, "historical");
+    assert.equal(row.reasonHidden, false);
+    assert.match(row.reasonText, /2024-01-01/);
+    assert.match(row.reasonText, /2024-06-30/);
+    assert.match(row.reasonText, /2026-12-05/);
+    assert.match(row.reasonText, locale === "es" ? /Observaciones históricas/ : /Historical pedestrian observations/);
+
+    await page.locator('[data-layer-row="pedestrian"] .switch span').click();
+    const foot = await page.locator("#pedestrianFoot").textContent();
+    assert.match(foot, /2024-01-01/);
+    assert.match(foot, /2024-06-30/);
+    assert.match(foot, /2026-12-05/);
+    assert.deepEqual(pageErrors, []);
+    await context.close();
+  }
 });
 
 test("a failed required artifact neither disables nor silently enables the layer", async () => {

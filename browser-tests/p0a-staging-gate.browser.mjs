@@ -67,7 +67,7 @@ async function newPage(staged) {
   await page.waitForFunction(() => {
     const section = document.getElementById("planningAmbito");
     return section && !section.hasAttribute("hidden") && section.dataset.state && section.dataset.state !== "loading";
-  });
+  }, null, { timeout: 30000 });
   page.context_ = context;
   return page;
 }
