@@ -271,6 +271,7 @@ test("IA 5 the Lens B button enters COMPARE, and moving a Lens never changes the
 test("IA 6 no mode button mutates a layer or the camera", async (t) => {
   const page = await newPage();
   t.after(() => closePage(page));
+  await page.waitForFunction(() => window.__HALO_REGRESSION__.layersLoaded() === true);
   const snapshot = () => page.evaluate(() => ({
     layers: [...document.querySelectorAll("[data-layer]")].map((node) => [node.dataset.layer, node.checked]),
     view: window.__HALO_REGRESSION__.lensCenters(),
