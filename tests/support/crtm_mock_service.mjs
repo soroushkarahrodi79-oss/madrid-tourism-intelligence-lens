@@ -59,7 +59,7 @@ export function makeCrtmService({ mode = "metro", n = 138, hooks = {}, editedAt 
 export function makeCrtmRouter({ metro = {}, cercanias = {} } = {}) {
   const services = {
     M4_Red: makeCrtmService({ mode: "metro", n: 138, ...metro }),
-    M5_Red: makeCrtmService({ mode: "cercanias", n: 10, ...cercanias }),
+    M5_Red: makeCrtmService({ mode: "cercanias", n: 20, ...cercanias }),
   };
   return {
     services,

@@ -6,9 +6,9 @@
 import { makeCrtmRouter } from "./crtm_mock_service.mjs";
 
 const mode = process.env.TRANSPORT_STUB ?? "connection_failed";
-const router = makeCrtmRouter({ metro: { hooks: {} }, cercanias: { hooks: {} } });
+const router = makeCrtmRouter({ metro: { n: 138, hooks: {} }, cercanias: { n: 20, hooks: {} } });
 
-function bikeAnswer() {
+function bikeAnswer(target) {
   switch (mode) {
     case "connection_failed":
       // What Node's fetch really throws for an unreachable host.
@@ -19,6 +19,10 @@ function bikeAnswer() {
       throw Object.assign(new Error("This operation was aborted"), { name: "AbortError" });
     case "http_503":
       return new Response("unavailable", { status: 503 });
+    case "http_404":
+      return new Response("not found", { status: 404 });
+    case "http_429":
+      return new Response("rate limited", { status: 429 });
     case "http_403":
       return new Response("forbidden", { status: 403 });
     case "corrupt_csv":
@@ -31,6 +35,25 @@ function bikeAnswer() {
         `1;Calle ${i};-3.70 40.42;Station ${i};False;${i + 1};24;0`);
       return new Response([header, ...rows].join("\n"), { status: 200, headers: { "content-type": "text/csv" } });
     }
+    case "metro_failure":
+    case "cercanias_failure":
+      return bikeAnswer("current_schema");
+    case "current_schema": {
+      const header = "IdStation;Activate;Address;PosicionSTR;Posicion;Name;No Available;number;TotalBases;State;POINT_X;POINT_Y";
+      const rows = Array.from({ length: 300 }, (_, i) =>
+        `ID-${i};1;Calle ${i};-3.70 40.42;POINT (-3.70 40.42);Station ${i};0;${i + 1};24;IN_SERVICE;-3.70;40.42`);
+      return new Response([header, ...rows].join("\n"), { status: 200, headers: { "content-type": "text/csv" } });
+    }
+    case "first_route_503":
+      if (target.includes("bikestationbicimad_csv.csv")) return new Response("unavailable", { status: 503 });
+      if (target.includes("bikestationbicimad_geojson.json")) {
+        const features = Array.from({ length: 300 }, (_, i) => ({
+          type: "Feature", geometry: { type: "Point", coordinates: [-3.70, 40.42] },
+          properties: { Number: String(i + 1), Name: `Station ${i + 1}`, Activate: "1", State: "IN_SERVICE", TotalBases: "24" },
+        }));
+        return new Response(JSON.stringify({ type: "FeatureCollection", features }), { status: 200, headers: { "content-type": "application/geo+json" } });
+      }
+      return new Response("unavailable", { status: 503 });
     default:
       throw new Error(`unknown TRANSPORT_STUB mode: ${mode}`);
   }
@@ -38,7 +61,13 @@ function bikeAnswer() {
 
 globalThis.fetch = async (url) => {
   const target = String(url);
-  if (target.includes("estacionesbicimad")) return bikeAnswer();
+  if (/datos\.emtmadrid\.es|208327-2-transporte-bicicletas/.test(target)) return bikeAnswer(target);
+  if (mode === "metro_failure" && target.includes("M4_Red")) {
+    throw Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("connect ETIMEDOUT"), { code: "ETIMEDOUT" }) });
+  }
+  if (mode === "cercanias_failure" && target.includes("M5_Red")) {
+    throw Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("connect ETIMEDOUT"), { code: "ETIMEDOUT" }) });
+  }
   const body = await router.route(target);
   if (body === null) return new Response("unavailable", { status: 503 });
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });

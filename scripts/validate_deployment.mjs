@@ -17,10 +17,10 @@
 //   node scripts/validate_deployment.mjs --data-dir <dir> --manifest-out <file>
 
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import process from "node:process";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 
 // The CRTM rail extraction rectangle is defined once; the gate below verifies that
 // the registry's declared boundary and the boundary each build recorded are that
@@ -185,6 +185,8 @@ function isNonEmptyString(v) {
   return typeof v === "string" && v.trim().length > 0;
 }
 
+const canonicalSha256 = (value) => createHash("sha256").update(canonicalJson(value)).digest("hex");
+
 function inScope(point, box) {
   return (
     point.lat >= box.lat_min &&
@@ -304,6 +306,45 @@ function allowedExternalTransportOutage(source, layerStatus, records) {
     && records.length === 0;
 }
 
+const OFFICIAL_SOURCE_UNAVAILABLE_CLASSES = new Set([
+  "publisher_http_401", "publisher_http_403", "publisher_http_404",
+  ...TRANSPORT_DEGRADATION_CLASSES,
+]);
+
+function allowedOfficialSourceUnavailable(source, layerStatus, records) {
+  const failures = layerStatus.source_errors;
+  return ["bike", "rail"].includes(source.id)
+    && source.unavailable_under_official_source_failure_is_allowed === true
+    && layerStatus.degradation_reason === "official_source_unavailable"
+    && Array.isArray(failures) && failures.length > 0
+    && failures.every((failure) => OFFICIAL_SOURCE_UNAVAILABLE_CLASSES.has(failure.classification))
+    && layerStatus.ok !== true && layerStatus.count === 0 && records.length === 0;
+}
+
+const RAIL_MODE_FAILURE_CLASSES = new Set([
+  "publisher_http_401", "publisher_http_403", "publisher_http_404",
+  ...TRANSPORT_DEGRADATION_CLASSES,
+]);
+
+function verifiedRailPartial(source, layerStatus, records) {
+  if (source.id !== "rail" || source.unavailable_under_official_source_failure_is_allowed !== true
+    || layerStatus.partial !== true || !layerStatus.mode_status || !Array.isArray(layerStatus.source_errors)) return false;
+  const rules = source.required_modes?.modes || {};
+  const failures = Object.entries(layerStatus.mode_status).filter(([, state]) => state?.ok === false);
+  const successes = Object.entries(layerStatus.mode_status).filter(([, state]) => state?.ok === true);
+  if (failures.length === 0 || successes.length === 0) return false;
+  for (const [mode, state] of failures) {
+    if (!rules[mode] || state.count !== 0 || !RAIL_MODE_FAILURE_CLASSES.has(state.degradation_class)
+      || !layerStatus.source_errors.some((failure) => failure.mode === mode && failure.classification === state.degradation_class)) return false;
+    if (records.some((record) => record.mode === mode)) return false;
+  }
+  for (const [mode, state] of successes) {
+    const count = records.filter((record) => record.mode === mode).length;
+    if (!rules[mode] || state.count !== count || count < rules[mode].min_count) return false;
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------- per-shape checks
 
 function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
@@ -336,6 +377,37 @@ function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
     );
   }
 
+  const editionState = layerStatus.edition_state;
+  const editionMetadata = layerStatus.edition_metadata;
+  if (source.id === "bike" && (editionState === "historical_lkg" || editionState === "current_source")) {
+    if (!editionMetadata || editionMetadata.source_id !== "bike" || editionMetadata.record_count !== records.length) {
+      sink.push(`${label}: ${editionState} edition metadata does not identify this source and exact record count`);
+    }
+    if (!isRetrievedAt(editionMetadata?.retrieved_at)
+      || editionMetadata?.license !== "Creative Commons Attribution 4.0 International (CC BY 4.0)"
+      || !String(editionMetadata?.license_url || "").includes("creativecommons.org/licenses/by/4.0")) {
+      sink.push(`${label}: ${editionState} edition is missing a dated retrieval or verified reuse terms`);
+    }
+    if (!/^[a-f0-9]{64}$/i.test(String(editionMetadata?.source_content_sha256 ?? ""))
+      && !/^[a-f0-9]{64}$/i.test(String(editionMetadata?.records_sha256 ?? ""))) {
+      sink.push(`${label}: ${editionState} edition has no verifiable SHA-256 digest`);
+    }
+    if (editionState === "historical_lkg") {
+      if (editionMetadata?.records_sha256 !== createHash("sha256").update(JSON.stringify(records)).digest("hex")) {
+        sink.push(`${label}: historical station records do not match their recorded SHA-256`);
+      }
+      if (!isNonEmptyString(layerStatus.fallback_reason) || !Array.isArray(layerStatus.source_errors)
+        || layerStatus.source_errors.length === 0) {
+        sink.push(`${label}: historical edition must state why it was retained and which current routes failed`);
+      }
+      if (!String(editionMetadata?.dataset_url || "").startsWith("https://datos.emtmadrid.es/")) {
+        sink.push(`${label}: historical edition does not identify the official EMT dataset`);
+      }
+    }
+  } else if (source.id === "bike" && editionState !== undefined) {
+    sink.push(`${label}: unknown edition_state "${editionState}"`);
+  }
+
   // Two different failures, deliberately separated. "The publisher served
   // nothing" is a state the reader can be told about honestly, and a layer may
   // declare it tolerable with unavailable_is_allowed. "The data is wrong" is
@@ -349,7 +421,8 @@ function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
     const detail = layerStatus.error ? ` (builder reported: ${layerStatus.error})` : "";
     const allowedUnderFloor = allowedInfoUnderFloorAbstention(source, layerStatus, records);
     const transportOutage = allowedExternalTransportOutage(source, layerStatus, records);
-    if (blocking && source.unavailable_is_allowed !== true && !allowedUnderFloor && !transportOutage) {
+      const officialSourceUnavailable = allowedOfficialSourceUnavailable(source, layerStatus, records);
+    if (blocking && source.unavailable_is_allowed !== true && !allowedUnderFloor && !transportOutage && !officialSourceUnavailable) {
       errors.push(`${label}: build reported the layer as unavailable${detail}, and this layer blocks deployment`);
     } else if (transportOutage) {
       warnings.push(
@@ -357,12 +430,17 @@ function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
         `Declared an external transport outage: the layer is published as unavailable - never as zero and never from older data - ` +
         `and the remaining valid layers are published. Its structural and scientific gates are unchanged and still block any corrupt response.`
       );
+    } else if (officialSourceUnavailable) {
+      warnings.push(
+        `${label}: all configured official routes returned only classified transport failures or HTTP 401/403/404. No station count is published; Metro/Cercanías and other valid sources continue independently.`
+      );
     } else {
       warnings.push(`${label}: unavailable in this build${detail}. Allowed: the app shows an explicit unavailable state.`);
     }
     return {
       record_count: records.length, state: "unavailable", source_period: null, warnings: layerWarnings,
       ...(transportOutage ? { degradation: { reason: layerStatus.degradation_reason, class: layerStatus.degradation_class, error: layerStatus.error ?? null } } : {}),
+      ...(officialSourceUnavailable ? { degradation: { reason: layerStatus.degradation_reason, class: layerStatus.degradation_class, source_errors: layerStatus.source_errors } } : {}),
     };
   }
 
@@ -385,7 +463,8 @@ function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
 
   // Collapse guardrail.
   const guard = source.integrity_guardrail;
-  if (guard && records.length < guard.min_count) {
+  const partialRail = verifiedRailPartial(source, layerStatus, records);
+  if (guard && records.length < guard.min_count && !partialRail) {
     const message =
       `${label}: ${records.length} record(s) is below the integrity guardrail of ${guard.min_count} ` +
       `(baseline ${guard.baseline_count} at ${guard.calibrated_on}). This is an ingestion-collapse guardrail, not an analytical threshold.`;
@@ -400,6 +479,17 @@ function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
     for (const [mode, rule] of Object.entries(source.required_modes.modes)) {
       const n = counts[mode] ?? 0;
       if (n < rule.min_count) {
+        const modeStatus = layerStatus.mode_status?.[mode];
+        const allowedModeFailure = source.id === "rail"
+          && source.unavailable_under_official_source_failure_is_allowed === true
+          && modeStatus?.ok === false && modeStatus.count === 0
+          && RAIL_MODE_FAILURE_CLASSES.has(modeStatus.degradation_class)
+          && !records.some((record) => record[field] === mode)
+          && layerStatus.source_errors?.some((failure) => failure.mode === mode && failure.classification === modeStatus.degradation_class);
+        if (allowedModeFailure) {
+          layerWarnings.push(`${mode} unavailable in this build (${modeStatus.degradation_class}); the other rail network remains independently published.`);
+          continue;
+        }
         sink.push(
           `${label}: required mode "${mode}" has ${n} record(s), below its floor of ${rule.min_count} ` +
             `(baseline ${rule.baseline_count}). A combined rail count can stay healthy while one mode silently disappears.`
@@ -407,6 +497,11 @@ function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
       }
     }
     layerWarnings.push(`mode split: ${Object.entries(counts).map(([m, n]) => `${m}=${n}`).join(", ")}`);
+    for (const [mode, modeStatus] of Object.entries(layerStatus.mode_status || {})) {
+      if (modeStatus.ok === true && modeStatus.count !== counts[mode]) {
+        sink.push(`${label}: status.mode_status.${mode}.count does not match the published ${counts[mode]} record(s)`);
+      }
+    }
     const retrieval = layerStatus.retrieval?.services;
     if (retrieval) {
       layerWarnings.push(`retrieval reconciliation (query boundary only, not source completeness): ${Object.entries(retrieval).map(([m, s]) => `${m}=${s.status} ${s.returned_count}/${s.queried_count}`).join(", ")}`);
@@ -478,7 +573,7 @@ function validatePoiLayer(source, runtimePoi, scopes, errors, warnings) {
     }
   }
 
-  return { record_count: records.length, state: "available", source_period: null, warnings: layerWarnings };
+  return { record_count: records.length, state: partialRail ? "partial" : "available", source_period: null, warnings: layerWarnings };
 }
 
 function validatePedestrian(source, artifact, scopes, errors, warnings) {
@@ -499,6 +594,29 @@ function validatePedestrian(source, artifact, scopes, errors, warnings) {
     errors.push(`${label}: "stations" is missing or is not an array`);
     return { record_count: 0, state: "unavailable", source_period: null, warnings: layerWarnings };
   }
+  const locations = Array.isArray(artifact.counterLocations) ? artifact.counterLocations : [];
+  const locationCount = artifact.counterLocationCount;
+  if (!Array.isArray(artifact.counterLocations)) errors.push(`${label}: "counterLocations" is missing or is not an array`);
+  if (locationCount !== locations.length) {
+    errors.push(`${label}: declared counterLocationCount ${locationCount} does not equal the actual ${locations.length} verified location(s)`);
+  }
+  if (artifact.locationsAvailable !== (locations.length > 0)) {
+    errors.push(`${label}: locationsAvailable must agree with the verified counter-location list`);
+  }
+
+  const box = scopes[source.expected_spatial_scope];
+  if (locations.length) {
+    if (box) checkCoordinates(locations, box, `${label} counter locations`, errors);
+    checkUniqueIds(locations, `${label} counter locations`, errors);
+    const stationIds = new Set();
+    for (const point of locations) {
+      if (!isNonEmptyString(point.stationId) || stationIds.has(point.stationId)) {
+        errors.push(`${label}: counter locations contain a missing or duplicate stationId`);
+        break;
+      }
+      stationIds.add(point.stationId);
+    }
+  }
 
   // Internal incoherence is a hard failure whatever the role: the app renders
   // these numbers as observed evidence, so a broken one must not be published.
@@ -515,13 +633,15 @@ function validatePedestrian(source, artifact, scopes, errors, warnings) {
     if (artifact.dateMin !== null || artifact.dateMax !== null) {
       errors.push(`${label}: marked unavailable but declares a date range; no period may be fabricated`);
     }
-    if (!isNonEmptyString(artifact.error)) {
+    const legitimateNoObservations = artifact.activityState === "no_observations_in_source" && artifact.error === null;
+    if (!isNonEmptyString(artifact.error) && !legitimateNoObservations) {
       errors.push(`${label}: marked unavailable without stating a reason in "error"`);
     }
-    warnings.push(
-      `${label}: unavailable in this build (${artifact.error ?? "no reason given"}). Allowed: this layer is opt-in, ` +
-        `off by default, excluded from operational metrics, and the app shows "No data" rather than a number.`
-    );
+    if (legitimateNoObservations && locations.length) {
+      warnings.push(`${label}: this retrieved edition contains no valid activity observations; ${locations.length} independently represented official counter location(s) remain available. No activity value or zero is inferred.`);
+      return { record_count: 0, state: "locations_only", source_period: null, warnings: layerWarnings };
+    }
+    warnings.push(`${label}: activity unavailable (${artifact.error ?? "no reason given"}); ${locations.length} counter location(s) remain available. No activity count is inferred.`);
     return { record_count: 0, state: "unavailable", source_period: null, warnings: layerWarnings };
   }
 
@@ -567,9 +687,17 @@ function validatePedestrian(source, artifact, scopes, errors, warnings) {
     }
   }
 
-  const box = scopes[source.expected_spatial_scope];
   if (box) checkCoordinates(stations, box, label, errors);
   checkUniqueIds(stations, label, errors);
+
+  const locationsByStationId = new Map(locations.map((point) => [point.stationId, point]));
+  const unmatchedLocations = stations.filter((station) => {
+    const location = locationsByStationId.get(station.stationId);
+    return !location || location.lat !== station.lat || location.lon !== station.lon;
+  });
+  if (unmatchedLocations.length) {
+    errors.push(`${label}: ${unmatchedLocations.length} observed station(s) do not match an independently listed counter location`);
+  }
 
   const emptyStations = stations.filter((s) => !isFiniteNumber(s.observationCount) || s.observationCount <= 0);
   if (emptyStations.length) {
@@ -584,7 +712,29 @@ function validatePedestrian(source, artifact, scopes, errors, warnings) {
     );
   }
 
-  layerWarnings.push(`${artifact.observationCount} observation(s) across ${stations.length} counter(s)`);
+  const sourceMeta = artifact.source || {};
+  for (const [field, values] of [["editionSha256", stations], ["locationsSha256", locations]]) {
+    const digest = sourceMeta[field];
+    if (!/^[a-f0-9]{64}$/i.test(String(digest ?? "")) || canonicalSha256(values) !== digest) {
+      errors.push(`${label}: ${field} is missing, malformed or does not match the shipped records`);
+    }
+  }
+  if (!isRetrievedAt(sourceMeta.retrievedAt)) errors.push(`${label}: source.retrievedAt must be the actual retrieval date, not the build timestamp`);
+  if (sourceMeta.license !== "Creative Commons Attribution 4.0 International (CC BY 4.0)"
+    || !String(sourceMeta.licenseUrl || "").includes("creativecommons.org/licenses/by/4.0")) {
+    errors.push(`${label}: official data reuse terms and attribution are missing`);
+  }
+
+  const historical = artifact.editionState === "historical" || artifact.editionState === "historical_lkg";
+  if (historical && (!ISO_DATE.test(String(artifact.dateMax)) || artifact.dateMax >= String(sourceMeta.retrievedAt).slice(0, 10))) {
+    errors.push(`${label}: historical edition is not older than its retrieval date`);
+  }
+  if (artifact.editionState === "historical_lkg" && (!isNonEmptyString(sourceMeta.fallbackReason)
+    || !sourceMeta.recoveredFrom?.artifactSha256 || !Array.isArray(sourceMeta.retrievalErrors))) {
+    errors.push(`${label}: historical LKG edition is missing its fallback reason, failed routes or recovered artifact hash`);
+  }
+
+  layerWarnings.push(`${artifact.observationCount} observation(s) across ${stations.length} counter(s); ${locations.length} separate counter location(s)${historical ? ` · ${artifact.dateMin} to ${artifact.dateMax}, historical` : ""}`);
   return { record_count: stations.length, state: "available", source_period: sourcePeriod, warnings: layerWarnings };
 }
 
@@ -3029,10 +3179,14 @@ export function validateDeployment({
     // The retrieval timestamp that actually ships: for a rebuilt-at-deploy source
     // it is the built artifact's own generatedAt (the real fetch), not a static
     // registry date; for a committed source it is the registry value.
-    const effectiveRetrievedAt =
-      source.rebuilt_at_deploy === true
-        ? artifacts[source.artifact]?.generatedAt ?? null
-        : source.retrieved_at ?? null;
+    const builtArtifact = artifacts[source.artifact];
+    const effectiveRetrievedAt = source.rebuilt_at_deploy === true
+      ? source.id === "bike"
+        ? builtArtifact?.status?.bike?.edition_metadata?.retrieved_at ?? null
+        : source.id === "pedestrian"
+          ? (Object.hasOwn(builtArtifact?.source ?? {}, "retrievedAt") ? builtArtifact.source.retrievedAt : builtArtifact?.generatedAt ?? null)
+          : builtArtifact?.generatedAt ?? null
+      : source.retrieved_at ?? null;
 
     // K2 freshness + analytical-scope contract. Checked with the state THIS build
     // computed, so the retrieved_at null carve-out only ever applies to a
@@ -3064,6 +3218,12 @@ export function validateDeployment({
       analytical_scope: source.scope ?? null,
       record_count: result.record_count,
       state: result.state,
+      ...(source.id === "bike" && builtArtifact?.status?.bike?.edition_state
+        ? { edition_state: builtArtifact.status.bike.edition_state }
+        : {}),
+      ...(source.id === "pedestrian" && builtArtifact?.editionState
+        ? { edition_state: builtArtifact.editionState }
+        : {}),
       // Why a layer is missing, when the reason is a declared external transport
       // outage: an auditable record that the publisher could not be reached, so a
       // reader of this manifest is never left to guess whether a missing layer

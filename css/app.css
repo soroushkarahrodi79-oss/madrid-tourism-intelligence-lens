@@ -326,6 +326,14 @@ header{
 .stay-filter label{display:block;margin-bottom:var(--s-1);font-size:var(--t-micro);letter-spacing:.07em;text-transform:uppercase;color:var(--chrome-text-control-label)}
 .stay-filter select{width:100%;min-width:0;padding:var(--s-2);font-size:var(--t-micro);background:var(--chrome-form-surface);color:var(--chrome-text-control-value);border:1px solid var(--chrome-border);border-radius:var(--r-small)}
 .stay-filter select:disabled{opacity:.55;cursor:not-allowed}
+.rail-mode-switches{display:grid;gap:var(--s-1);margin:0 0 var(--s-1);padding:0 0 var(--s-2) var(--s-4);border-bottom:1px solid rgba(255,255,255,.05)}
+.rail-mode-switches label{display:flex;align-items:center;gap:var(--s-2);min-width:0;font-size:var(--t-micro);color:var(--chrome-text-control-value);cursor:pointer}
+.rail-mode-switches input{accent-color:var(--accent);flex:0 0 auto}
+.rail-mode-switches small{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+.rail-mode-switches input:disabled{cursor:not-allowed}
+.rail-mode-swatch{width:8px;height:8px;flex:0 0 8px;border-radius:var(--r-small);box-shadow:0 0 0 1px rgba(0,0,0,.26)}
+.rail-mode-swatch.metro{background:#ffd166}
+.rail-mode-swatch.cercanias{background:#90c7ff}
 /* The label owns the flexible column; the toggle retains a separate fixed
    tap target even when English/Spanish copy wraps or text is enlarged. */
 .layer{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;column-gap:var(--s-2);min-height:44px;padding:var(--s-1) 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:var(--t-label);line-height:1.35}

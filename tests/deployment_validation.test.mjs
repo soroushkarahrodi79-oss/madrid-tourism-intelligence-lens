@@ -908,10 +908,33 @@ function healthyArtifacts() {
     status[id] = { ok: true, count: records.length, error: null };
   }
   status.stay.source = "Comunidad de Madrid tourism register + Official Madrid Callejero";
+  status.bike.edition_state = "current_source";
+  status.bike.edition_metadata = {
+    source_id: "bike",
+    record_count: layers.bike.length,
+    retrieved_at: GENERATED_AT,
+    license: "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    license_url: "https://creativecommons.org/licenses/by/4.0/",
+    records_sha256: createHash("sha256").update(JSON.stringify(layers.bike)).digest("hex"),
+  };
   // The build records the rectangle the CRTM rail query used (F-01).
   status.rail.extraction = extractionBounds.RAIL_EXTRACTION_RECORD;
   // F-02: and the reconciliation of what each CRTM service answered to that query.
   status.rail.retrieval = healthyRailRetrieval(layers.rail);
+
+  const pedestrianStations = poiRecords("pedestrian", 3, (i) => ({
+    stationId: `counter-${i}`,
+    observationCount: 100,
+    meanObserved: 500.5,
+    dateMin: "2024-01-01",
+    dateMax: "2024-06-30",
+  }));
+  const counterLocations = pedestrianStations.map((station, i) => ({
+    id: `counter-location-${i}`,
+    stationId: station.stationId,
+    lat: station.lat,
+    lon: station.lon,
+  }));
 
   return {
     "runtime_poi.json": {
@@ -924,19 +947,23 @@ function healthyArtifacts() {
     "pedestrian_activity.json": {
       available: true,
       generatedAt: GENERATED_AT,
+      editionState: "historical",
       source: {
         dataset: "Madrid Open Data — Aforos de peatones y bicicletas",
         datasetUrl: "https://datos.madrid.es/dataset/300321-0-aforos-peatones-bicicletas",
         resourceUrl: "https://datos.madrid.es/dataset/300321-0-aforos-peatones-bicicletas/resource/x.csv",
         year: 2024,
+        retrievedAt: "2026-09-29T08:00:00Z",
+        license: "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+        licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+        editionSha256: createHash("sha256").update(canonicalJson(pedestrianStations)).digest("hex"),
+        locationsSha256: createHash("sha256").update(canonicalJson(counterLocations)).digest("hex"),
       },
       latestPublishedQuarterMayBeProvisional: true,
-      stations: poiRecords("pedestrian", 3, () => ({
-        observationCount: 100,
-        meanObserved: 500.5,
-        dateMin: "2024-01-01",
-        dateMax: "2024-06-30",
-      })),
+      stations: pedestrianStations,
+      counterLocations,
+      counterLocationCount: counterLocations.length,
+      locationsAvailable: true,
       stationCount: 3,
       observationCount: 300,
       dateMin: "2024-01-01",
@@ -1323,6 +1350,9 @@ test("a count above the guardrail passes, so legitimate source change is tolerat
   // Well below the 631 baseline but comfortably above the floor.
   artifacts["runtime_poi.json"].layers.bike = poiRecords("bike", 300);
   artifacts["runtime_poi.json"].status.bike.count = 300;
+  artifacts["runtime_poi.json"].status.bike.edition_metadata.record_count = 300;
+  artifacts["runtime_poi.json"].status.bike.edition_metadata.records_sha256 = createHash("sha256")
+    .update(JSON.stringify(artifacts["runtime_poi.json"].layers.bike)).digest("hex");
 
   const result = run(artifacts, registry);
   assert.equal(errorText(result), "");
@@ -1581,8 +1611,12 @@ test("an explicit pedestrian unavailable state is allowed and does not block dep
     source: {
       datasetUrl: "https://datos.madrid.es/dataset/300321-0-aforos-peatones-bicicletas",
       resourceUrl: "https://datos.madrid.es/dataset/300321-0-aforos-peatones-bicicletas/resource/x.csv",
+      retrievedAt: null,
     },
     stations: [],
+    counterLocations: [],
+    counterLocationCount: 0,
+    locationsAvailable: false,
     stationCount: 0,
     observationCount: 0,
     dateMin: null,
@@ -1598,7 +1632,7 @@ test("an explicit pedestrian unavailable state is allowed and does not block dep
   assert.equal(pedestrian.state, "unavailable");
   assert.equal(pedestrian.record_count, 0);
   assert.equal(pedestrian.source_period, null);
-  assert.match(result.warnings.join(" | "), /unavailable in this build \(source unreachable\)/);
+  assert.match(result.warnings.join(" | "), /activity unavailable \(source unreachable\)/);
 });
 
 test("an unavailable pedestrian layer carrying numeric evidence fails the build", () => {
@@ -3496,8 +3530,12 @@ test("K2: an unavailable rebuilt-at-deploy layer may carry a null retrieved_at",
       datasetUrl: "https://datos.madrid.es/dataset/300321-0-aforos-peatones-bicicletas",
       resourceUrl: "https://datos.madrid.es/dataset/300321-0-aforos-peatones-bicicletas/resource/x.csv",
       year: 2024,
+      retrievedAt: null,
     },
     stations: [],
+    counterLocations: [],
+    counterLocationCount: 0,
+    locationsAvailable: false,
     stationCount: 0,
     observationCount: 0,
     dateMin: null,

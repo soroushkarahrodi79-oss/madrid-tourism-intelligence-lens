@@ -1786,6 +1786,7 @@ const polygonContextPanes = ["overlayPane", "hospitalityPane", "licencePane", "m
   .map((name) => map.getPane(name));
 
 let pedestrianStations = [];
+let pedestrianCounterLocations = [];
 let pedestrianStatus = "unavailable";
 let pedestrianMeta = {};
 let parkPoints = [];
@@ -1794,6 +1795,7 @@ let hatiAssets = [];
 let hatiStudyArea = null;
 let hatiStudyDate = null;
 let layerStatus = {};
+let runtimeLayerMetadata = {};
 // The rectangle the loaded rail layer says it was extracted with (null when the
 // loaded layer states none). It is verified against the extraction contract in
 // js/extraction-bounds.js before any Lens circle is judged against it.
@@ -1808,6 +1810,7 @@ let stayKindFilter = "all";
 // or "cercanias". It narrows the SAME published rail layer; it never merges
 // the two networks into one figure and never adds a station to either.
 let railModeFilter = "all";
+const railModeMapVisible = { metro: true, cercanias: true };
 const radii = createLensRadii();
 let active = "A";
 let bEnabled = false;
@@ -3861,15 +3864,49 @@ function tooltipFor(p) {
     return `<b>${p.name}</b><br>HATI · ${HATI_STUDY_DATE} · model-derived<br>${badge}`;
   }
   const src =
-    p.provenance === "live"
+    p.provenance === "historical"
+      ? "historical official edition"
+      : p.provenance === "live"
       ? "live source"
       : p.provenance === "published"
         ? "deployment snapshot"
         : "snapshot sample (not exhaustive)";
+  if (p.type === "bike") {
+    const number = p.stationNumber || String(p.id || "").match(/-(\d+[A-Z]?)$/)?.[1] || "—";
+    const anchors = Number.isFinite(p.anchorCount) ? `<br>${shellTemplate(p.anchorCount === 1 ? "mobility.anchorOne" : "mobility.anchors", { n: p.anchorCount })}` : "";
+    const virtual = p.isVirtual === true ? shellT("mobility.virtual") : p.isVirtual === false ? shellT("mobility.physical") : shellT("mobility.virtualUnknown");
+    const state = p.sourceState ? `<br>${shellTemplate("mobility.publisherState", { state: escapeHtml(p.sourceState) })}` : "";
+    const noAvailable = p.publisherNoAvailable === true ? shellT("mobility.availabilityFlagged") : p.publisherNoAvailable === false ? shellT("mobility.availabilityNotFlagged") : shellT("mobility.availabilityUnknown");
+    const retrieved = p.sourceRetrievedAt ? String(p.sourceRetrievedAt).slice(0, 10) : "date not recorded";
+    const edition = p.sourceEditionState === "historical_lkg"
+      ? shellTemplate("mobility.historicalPopup", { date: retrieved })
+      : shellTemplate("mobility.snapshotPopup", { date: retrieved });
+    const source = p.sourceUrl ? `<br><a href="${escapeHtml(p.sourceUrl)}" target="_blank" rel="noopener noreferrer">${shellT("mobility.officialSource")}</a>` : "";
+    return `<b>${escapeHtml(p.name)}</b><br>${shellTemplate("mobility.stationNumber", { number: escapeHtml(number) })}${anchors}<br>${virtual}${state}<br>${noAvailable}<br>${edition}${source}`;
+  }
+  if (p.type === "pedestrian") {
+    const source = p.sourceUrl ? `<br><a href="${escapeHtml(p.sourceUrl)}" target="_blank" rel="noopener noreferrer">${shellT("mobility.officialSource")}</a>` : "";
+    const from = p.dateMin || "—";
+    const to = p.dateMax || "—";
+    const lines = Number(p.observationCount) > 0
+      ? `<br>${shellTemplate("pedestrian.popupObservations", { n: Number(p.observationCount).toLocaleString(shellLanguage() === "es" ? "es-ES" : "en-GB"), from, to })}<br>${shellTemplate("pedestrian.meanObserved", { value: Number(p.meanObserved).toLocaleString(shellLanguage() === "es" ? "es-ES" : "en-GB") })}`
+      : `<br>${shellT("pedestrian.popupNoObservations")}`;
+    const edition = p.sourceEditionState === "historical" || p.sourceEditionState === "historical_lkg"
+      ? `<br>${shellTemplate("pedestrian.popupHistorical", { from, to, retrieved: String(p.sourceRetrievedAt || "—").slice(0, 10) })}`
+      : "";
+    const retrieved = p.sourceRetrievedAt ? `<br>${shellTemplate("pedestrian.popupRetrieved", { date: String(p.sourceRetrievedAt).slice(0, 10) })}` : "";
+    return `<b>${escapeHtml(p.name)}</b>${lines}${edition}${retrieved}${source}`;
+  }
   if (p.type === "rail") {
-    const mode = p.mode === "cercanias" ? "Cercanías" : "Metro";
+    const mode = shellT(p.mode === "cercanias" ? "rail.popup.cercanias" : "rail.popup.metro");
     const lines = p.lines ? ` · ${p.lines}` : "";
-    return `<b>${p.name}</b><br>${mode}${lines}<br>CRTM · ${src}`;
+    const retrieved = p.sourceRetrievedAt
+      ? `<br>${shellTemplate("rail.popupRetrieved", { date: String(p.sourceRetrievedAt).slice(0, 10) })}`
+      : "";
+    const source = p.sourceUrl
+      ? `<br><a href="${escapeHtml(p.sourceUrl)}" target="_blank" rel="noopener noreferrer">${shellT("mobility.officialSource")}</a>`
+      : `<br><a href="https://datos.crtm.es/" target="_blank" rel="noopener noreferrer">CRTM</a>`;
+    return `<b>${escapeHtml(p.name)}</b><br>${mode}${lines}<br>${src}${retrieved}${source}`;
   }
   // Accommodation is the regional tourism register placed on official municipal
   // address points (#290). The popup names the register's own category, the
@@ -3913,6 +3950,7 @@ const MARKER_OUTLINE_WEIGHT = 1.5;
 
 function addMarker(p) {
   let color = LAYER_COLOR[p.type];
+  if (p.type === "rail" && p.mode === "cercanias") color = "#90c7ff";
   let r = p.type === "bike" ? 2.8 : 4.2;
   if (p.type === "heat") {
     color = utciCategoryColor(p.utci);
@@ -3929,6 +3967,7 @@ function addMarker(p) {
   }, p.type);
   m._p = p;
   m.bindTooltip(tooltipFor(p), { direction: "top", offset: [0, -4] });
+  if (p.type === "bike" || p.type === "rail") m.bindPopup(tooltipFor(p));
   m.addTo(groups[p.type]);
   return m;
 }
@@ -3946,13 +3985,39 @@ function addPedestrianActivityMarker(p) {
   // _p is used only for lens-focused visual shading; these records never enter poiPoints.
   m._p = p;
   m.bindTooltip(tooltipFor(p), { direction: "top", offset: [0, -4] });
+  m.bindPopup(tooltipFor(p));
   m.addTo(groups.pedestrian);
   return m;
 }
 
+function refreshMobilityPopupCopy() {
+  for (const group of [groups.bike, groups.pedestrian]) {
+    group.eachLayer((marker) => {
+      if (!marker._p || marker._cluster) return;
+      marker.setTooltipContent(tooltipFor(marker._p));
+      if (marker.getPopup()) marker.setPopupContent(tooltipFor(marker._p));
+    });
+  }
+}
+
 function renderPedestrianActivity() {
   groups.pedestrian.clearLayers();
-  pedestrianStations.forEach(addPedestrianActivityMarker);
+  const observations = new Map(pedestrianStations.map((station) => [station.stationId, station]));
+  const locations = pedestrianCounterLocations.length ? pedestrianCounterLocations : pedestrianStations;
+  const source = pedestrianMeta?.source || {};
+  locations.forEach((location) => {
+    const observed = observations.get(location.stationId) || {};
+    const editionState = pedestrianMeta?.editionState || source.publicationState || "current";
+    addPedestrianActivityMarker({
+      ...location,
+      ...observed,
+      type: "pedestrian",
+      provenance: editionState === "historical" || editionState === "historical_lkg" ? "historical" : "published",
+      sourceEditionState: editionState,
+      sourceRetrievedAt: source.retrievedAt || null,
+      sourceUrl: source.resourceUrl || source.datasetUrl || null,
+    });
+  });
 }
 
 function addParkContextMarker(p) {
@@ -4045,6 +4110,31 @@ function visiblePoiPoints() {
   return filterPoiPointsByRailMode(filterPoiPointsByStayKind(poiPoints, stayKindFilter), railModeFilter);
 }
 
+function mapPoiPoints() {
+  return filterPoiPointsByStayKind(poiPoints, stayKindFilter)
+    .filter((point) => point.type !== "rail" || railModeMapVisible[point.mode] !== false);
+}
+
+function renderRailNetworkMapControls(points = poiPoints) {
+  const counts = countRailModes(points);
+  for (const mode of ["metro", "cercanias"]) {
+    const input = document.querySelector(`[data-rail-mode-visible="${mode}"]`);
+    const count = counts.get(mode) || 0;
+    const declared = runtimeLayerMetadata?.rail?.mode_status?.[mode];
+    const unavailable = declared?.ok === false || count === 0;
+    const countNode = document.getElementById(mode === "metro" ? "railMetroMapCount" : "railCercaniasMapCount");
+    if (countNode) countNode.textContent = declared?.ok === false
+      ? shellT("rail.map.unavailable")
+      : shellTemplate("rail.map.count", { n: count.toLocaleString(shellLanguage() === "es" ? "es-ES" : "en-GB") });
+    if (input) {
+      input.disabled = unavailable;
+      input.checked = !unavailable && railModeMapVisible[mode] !== false;
+      input.title = declared?.ok === false ? shellTemplate("mobility.componentUnavailable", { name: shellT(`rail.map.${mode}`) })
+        : count === 0 ? shellT("rail.map.noStations") : shellTemplate("rail.map.count", { n: count });
+    }
+  }
+}
+
 function stayFilterLabel() {
   const select = document.getElementById("stayKindFilter");
   return select?.selectedOptions?.[0]?.dataset?.label || "All accommodation";
@@ -4053,7 +4143,7 @@ function stayFilterLabel() {
 function rebuildDenseLayer(type) {
   const group = groups[type];
   group.clearLayers();
-  const points = visiblePoiPoints().filter((p) => p.type === type);
+  const points = mapPoiPoints().filter((p) => p.type === type);
   const zoom = map.getZoom();
 
   if (!shouldClusterDenseLayer(zoom)) {
@@ -4111,7 +4201,7 @@ function renderPoiLayers() {
   // changes, so it must be cleared here too: otherwise a second render would
   // draw the stations a second time on top of the first.
   groups.rail.clearLayers();
-  visiblePoiPoints()
+  mapPoiPoints()
     .filter((p) => !DENSE_LAYER_TYPES.has(p.type))
     .forEach(addMarker);
   rebuildDenseLayers();
@@ -4221,17 +4311,68 @@ function renderPedestrianLayerAvailability() {
   const row = document.querySelector('[data-layer-row="pedestrian"]');
   const state = document.getElementById("pedestrianLayerState");
   const unavailable = pedestrianStatus === "unavailable";
+  const source = pedestrianMeta?.source || {};
+  const date = source.retrievedAt ? String(source.retrievedAt).slice(0, 10) : "—";
+  const period = { from: pedestrianMeta?.dateMin || "—", to: pedestrianMeta?.dateMax || "—", retrieved: date };
+  const statusText = pedestrianStatus === "historical"
+    ? shellTemplate("pedestrian.historicalState", period)
+    : pedestrianStatus === "locations_only"
+      ? shellTemplate("pedestrian.locationOnlyState", { n: pedestrianCounterLocations.length })
+      : unavailable
+        ? shellT("pedestrian.unavailableState")
+        : shellT("layer.pedestrianAvailable");
   if (toggle) {
     // Deliberately NOT `disabled`: that removes the control from the tab order,
     // which is exactly what hid the reason from keyboard users.
     toggle.disabled = false;
     toggle.setAttribute("aria-disabled", String(unavailable));
-    toggle.title = unavailable ? pedestrianUnavailableReason() : shellT("layer.pedestrianAvailable");
+    toggle.title = statusText;
   }
-  if (row) row.dataset.state = unavailable ? "unavailable" : "available";
+  if (row) row.dataset.state = unavailable ? "unavailable" : pedestrianStatus;
   if (state) {
-    state.textContent = unavailable ? pedestrianUnavailableReason() : "";
-    state.hidden = !unavailable;
+    state.textContent = statusText;
+    state.hidden = pedestrianStatus === "published";
+  }
+}
+
+function renderBikeLayerAvailability() {
+  const toggle = document.querySelector('[data-layer="bike"]');
+  const row = document.querySelector('[data-layer-row="bike"]');
+  const state = document.getElementById("bikeLayerState");
+  const metadata = runtimeLayerMetadata?.bike || {};
+  const unavailable = layerStatus.bikes === "unavailable";
+  const historical = layerStatus.bikes === "historical";
+  if (toggle) {
+    toggle.setAttribute("aria-disabled", String(unavailable));
+    toggle.title = unavailable
+      ? shellT("layer.bikeUnavailable")
+      : historical
+        ? shellTemplate("layer.bikeHistoricalState", {
+          date: String(metadata.edition_metadata?.retrieved_at || "—").slice(0, 10),
+          count: Number(metadata.count || 0).toLocaleString(shellLanguage() === "es" ? "es-ES" : "en-GB"),
+          virtual: metadata.edition_metadata?.capture_report?.virtual_stations ?? "—",
+          unavailable: metadata.edition_metadata?.capture_report?.unavailable_at_retrieval ?? "—",
+        })
+        : shellT("mobility.snapshotPopup", { date: String(metadata.edition_metadata?.retrieved_at || "—").slice(0, 10) });
+    if (unavailable) {
+      toggle.checked = false;
+      toggle.setAttribute("aria-checked", "false");
+      setLayerVisible("bike", false);
+    }
+  }
+  if (row) row.dataset.state = unavailable ? "unavailable" : historical ? "historical" : "available";
+  if (state) {
+    state.textContent = unavailable
+      ? shellT("layer.bikeUnavailable")
+      : historical
+        ? shellTemplate("layer.bikeHistoricalState", {
+          date: String(metadata.edition_metadata?.retrieved_at || "—").slice(0, 10),
+          count: Number(metadata.count || 0).toLocaleString(shellLanguage() === "es" ? "es-ES" : "en-GB"),
+          virtual: metadata.edition_metadata?.capture_report?.virtual_stations ?? "—",
+          unavailable: metadata.edition_metadata?.capture_report?.unavailable_at_retrieval ?? "—",
+        })
+        : "";
+    state.hidden = !unavailable && !historical;
   }
 }
 
@@ -4316,11 +4457,19 @@ function mobilityEligibilityFor(which) {
 // display, compare, export or re-derive the truncated sum. Records and map
 // markers are untouched.
 function statsFor(which, includePlaceComponents = false) {
-  const points = poiStatsInGeometry(visiblePoiPoints(), activeAnalysisGeometry(which));
+  const geometry = activeAnalysisGeometry(which);
+  const points = poiStatsInGeometry(visiblePoiPoints(), geometry);
   const stats = LensExtractionBounds.applyMobilitySafety(points, mobilityEligibilityFor(which));
   // The comparison and export inputs keep their existing coverage gates. Place
-  // can describe BiciMAD independently without recovering the suppressed sum.
-  return includePlaceComponents ? { ...stats, observedBikeRecords: points.bike } : stats;
+  // can describe the independently counted BiciMAD and rail components without
+  // recovering the suppressed combined sum.
+  const railInside = poiPoints.filter((point) => point.type === "rail" && geometryContainsPoint(geometry, point));
+  return includePlaceComponents ? {
+    ...stats,
+    observedBikeRecords: points.bike,
+    observedMetroRecords: railInside.filter((point) => point.mode === "metro").length,
+    observedCercaniasRecords: railInside.filter((point) => point.mode === "cercanias").length,
+  } : stats;
 }
 
 // One side of the Mobility count metric, as the halo/compare builders consume it.
@@ -4344,8 +4493,11 @@ function pedestrianStatsFor(which) {
 const STATUS_LABEL = {
   live: "LIVE",
   published: "DEPLOYMENT SNAPSHOT",
+  historical: "HISTORICAL EDITION",
+  partial: "PARTIAL NETWORKS",
   snapshot: "SNAPSHOT SAMPLE",
   unavailable: "UNAVAILABLE",
+  locations_only: "LOCATIONS ONLY",
 };
 
 function renderLayerSourceNote() {
@@ -4372,6 +4524,8 @@ function renderLayerSourceNote() {
   const preview = all("published") ? `${entries.length} layers · deployment snapshot`
     : all("live") ? `${entries.length} layers · live`
     : statuses.includes("unavailable") ? `${entries.length} layers · some unavailable`
+    : statuses.includes("partial") ? `${entries.length} layers · partial network evidence`
+    : statuses.includes("historical") ? `${entries.length} layers · historical evidence`
     : statuses.includes("snapshot") ? `${entries.length} layers · partial sample`
     : `${entries.length} layers · mixed status`;
 
@@ -4390,7 +4544,7 @@ function renderLayerSourceNote() {
 
   const body = document.createElement("div");
   body.className = "layer-source-body";
-  for (const status of ["published", "snapshot", "live", "unavailable"]) {
+  for (const status of ["published", "historical", "partial", "snapshot", "live", "unavailable"]) {
     const names = groups.get(status);
     if (!names?.length) continue;
     const group = document.createElement("section");
@@ -4409,6 +4563,10 @@ function renderLayerSourceNote() {
     group.append(badge, namesList);
     const note = status === "published"
       ? "Deployment snapshots are generated from the public sources during the latest site deploy."
+      : status === "historical"
+        ? shellT("layer.sourceHistorical")
+      : status === "partial"
+        ? shellT("layer.railPartial")
       : status === "snapshot"
         ? "Curated fallback counts are a partial sample, not a complete inventory."
         : null;
@@ -4507,29 +4665,50 @@ function renderPedestrianMetric(p) {
   if (!card || !value || !foot || !isPedestrianVisible()) return p;
 
   if (pedestrianStatus === "unavailable") {
-    value.textContent = "No data";
+    value.textContent = shellT("pedestrian.noData");
     value.className = "activity-card-value abstain";
-    foot.textContent = "deployment snapshot unavailable";
+    foot.textContent = pedestrianUnavailableReason();
     return p;
   }
 
   if (p.evidence === "NONE") {
-    value.textContent = "No sensor evidence";
+    value.textContent = pedestrianStatus === "locations_only"
+      ? shellT("pedestrian.noData")
+      : shellT("pedestrian.noSensorEvidence");
     value.className = "activity-card-value abstain";
-    foot.textContent = "no permanent pedestrian counter in lens";
+    const geometry = activeAnalysisGeometry(active);
+    const locationsHere = pedestrianCounterLocations.filter((point) => geometryContainsPoint(geometry, point)).length;
+    foot.textContent = pedestrianStatus === "locations_only"
+      ? shellTemplate("pedestrian.locationOnlyState", { n: pedestrianCounterLocations.length })
+      : locationsHere
+        ? shellTemplate("pedestrian.locationNoObservationsHere", { n: locationsHere })
+      : shellT("pedestrian.noCounterHere");
+    if (pedestrianStatus === "historical" && pedestrianMeta?.dateMin && pedestrianMeta?.dateMax) {
+      foot.textContent += ` · ${shellTemplate("pedestrian.period", { from: pedestrianMeta.dateMin, to: pedestrianMeta.dateMax })}`;
+    }
     return p;
   }
 
-  value.textContent = `${Math.round(p.meanObserved).toLocaleString("en-GB")} ${p.stationCount === 1 ? "ped/h" : "passages/hour"}`;
+  value.textContent = `${Math.round(p.meanObserved).toLocaleString(shellLanguage() === "es" ? "es-ES" : "en-GB")} ${shellT(p.stationCount === 1 ? "pedestrian.unitOne" : "pedestrian.unit")}`;
   value.className = "activity-card-value";
   // The footer names the geometry the count was actually taken over. Saying
   // "900 m radius" over a polygon-derived count would attach a radius to a
   // figure that has none.
   const geometry = activeAnalysisGeometry(active);
   const extent = geometry.kind === ANALYSIS_GEOMETRY.POLYGON
-    ? `custom polygon · ${formatAreaKm2(polygonAreaKm2(geometry.ring))}`
-    : `${formatLensRadius(radiusFor(active))} radius`;
-  foot.textContent = `${p.stationCount} counter${p.stationCount !== 1 ? "s" : ""} in current lens · ${extent}`;
+    ? shellTemplate("pedestrian.geometryPolygon", { area: formatAreaKm2(polygonAreaKm2(geometry.ring)) })
+    : shellTemplate("pedestrian.geometryCircle", { extent: formatLensRadius(radiusFor(active)) });
+  const parts = [
+    shellTemplate("pedestrian.countersHere", { n: p.stationCount.toLocaleString(shellLanguage() === "es" ? "es-ES" : "en-GB") }),
+    extent,
+  ];
+  if (pedestrianMeta?.dateMin && pedestrianMeta?.dateMax) {
+    parts.push(shellTemplate("pedestrian.period", { from: pedestrianMeta.dateMin, to: pedestrianMeta.dateMax }));
+  }
+  if (pedestrianStatus === "historical" && pedestrianMeta?.source?.retrievedAt) {
+    parts.push(shellTemplate("pedestrian.popupRetrieved", { date: String(pedestrianMeta.source.retrievedAt).slice(0, 10) }));
+  }
+  foot.textContent = parts.join(" · ");
   // K11 (#73): return the drawn projection so refresh() reuses it for the export
   // capture rather than recomputing pedestrianStatsFor(active) a second time.
   return p;
@@ -7974,16 +8153,16 @@ function renderCountMetric({ valueId, footId, value, status, liveFoot, published
   const f = document.getElementById(footId);
   v.title = note;
   f.title = note;
-  if (status === "unavailable") {
-    v.textContent = "No data";
-    v.className = "metric-value abstain";
-    f.textContent = unavailableFoot;
-  } else if (withheldFoot) {
+  if (withheldFoot) {
     // Geographically withheld: the source IS available, but this Lens extends
     // beyond the area it was extracted for. Not "No data", and never a number.
     v.textContent = "Withheld";
     v.className = "metric-value abstain";
     f.textContent = withheldFoot;
+  } else if (status === "unavailable") {
+    v.textContent = "No data";
+    v.className = "metric-value abstain";
+    f.textContent = unavailableFoot;
   } else {
     v.textContent = value;
     v.className = "metric-value";
@@ -7996,9 +8175,9 @@ function renderCountMetric({ valueId, footId, value, status, liveFoot, published
 // withheld, and the disclosure for a count that is shown. ES strings live in
 // js/legacy-copy.js; the comparison panel and Bridge use the "reason" dictionaries.
 function mobilityWithheldFoot(extractionState) {
-  return extractionState === LensExtractionBounds.STATE.UNKNOWN
-    ? "Metro/Cercanías extraction area could not be verified"
-    : "Lens extends beyond the Metro/Cercanías extraction area";
+  return shellT(extractionState === LensExtractionBounds.STATE.UNKNOWN
+    ? "mobility.extractionUnknown"
+    : "mobility.extractionOutside");
 }
 // The accommodation card's own coverage statement, built from what the loaded
 // artefact states and never from the deployment date. Two dates are involved and
@@ -8056,7 +8235,9 @@ function renderPlaceComponents(stats, geometry) {
     && status === "published"
     && (count > 0 || areaCoverage === "covered");
   const tourismPartial = deploymentPoiRecordsReady && layerStatus.info === "unavailable";
-  const mobilityPartial = stats.mobilityEvidence.withheld || layerStatus.rail === "unavailable";
+  const mobilityPartial = stats.mobilityEvidence.withheld
+    || ["unavailable", "historical"].includes(layerStatus.bikes)
+    || ["unavailable", "historical", "partial"].includes(layerStatus.rail);
   const date = typeof loadedPoiVersion === "string" ? loadedPoiVersion.match(/^\d{4}-\d{2}-\d{2}/)?.[0] : null;
   const describe = (key, n) => [shellTemplate(n === 1 ? `${key}One` : key, { n }), date].filter(Boolean).join(" · ");
   const tourism = document.getElementById("tourismComponent");
@@ -8082,8 +8263,43 @@ function renderPlaceComponents(stats, geometry) {
     const reason = MUSEUM_COVERAGE_REASON[areaCoverage];
     if (reason) document.getElementById("tourismFoot").textContent = shellT(reason);
   }
-  mobility.textContent = mobilityPartial && canShow(stats.observedBikeRecords, layerStatus.bikes)
-    ? describe("coverage.bike", stats.observedBikeRecords) : "";
+  const mobilityParts = [];
+  const componentCanShow = (count, status) => Number.isInteger(count)
+    && ["published", "historical", "live"].includes(status)
+    && (count > 0 || areaCoverage === "covered");
+  if (["published", "historical", "live"].includes(layerStatus.bikes)) {
+    if (componentCanShow(stats.observedBikeRecords, layerStatus.bikes)) {
+      mobilityParts.push(shellTemplate("mobility.componentBike", {
+        n: stats.observedBikeRecords.toLocaleString(shellLanguage() === "es" ? "es-ES" : "en-GB"),
+      }));
+      if (layerStatus.bikes === "historical") {
+        mobilityParts.push(shellTemplate("mobility.componentHistoricalDate", {
+          date: String(runtimeLayerMetadata?.bike?.edition_metadata?.retrieved_at || "—").slice(0, 10),
+        }));
+      }
+    }
+  } else {
+    mobilityParts.push(shellTemplate("mobility.componentUnavailable", { name: shellT("layer.bike") }));
+  }
+  const modeStatus = runtimeLayerMetadata?.rail?.mode_status || {};
+  for (const [mode, count, label, key] of [
+    ["metro", stats.observedMetroRecords, shellT("rail.map.metro"), "mobility.componentMetro"],
+    ["cercanias", stats.observedCercaniasRecords, shellT("rail.map.cercanias"), "mobility.componentCercanias"],
+  ]) {
+    const available = Object.hasOwn(modeStatus, mode)
+      ? modeStatus[mode]?.ok === true
+      : ["published", "historical", "live"].includes(layerStatus.rail);
+    if (!available) {
+      mobilityParts.push(shellTemplate("mobility.componentUnavailable", { name: label }));
+    } else if (stats.mobilityEvidence.withheld) {
+      mobilityParts.push(shellT("mobility.componentWithheld"));
+    } else if (componentCanShow(count, "published")) {
+      mobilityParts.push(shellTemplate(key, { n: count.toLocaleString(shellLanguage() === "es" ? "es-ES" : "en-GB") }));
+    }
+  }
+  mobility.textContent = mobilityPartial && mobilityParts.length
+    ? `${mobilityParts.join(" · ")} · ${shellT("mobility.componentsNote")}`
+    : "";
   tourism.hidden = !tourism.textContent;
   mobility.hidden = !mobility.textContent;
   document.getElementById("nearestCoverage").hidden = !tourismPartial && !mobilityPartial && layerStatus.stays !== "unavailable";
@@ -8127,7 +8343,11 @@ function renderPlaceIndicators(s, geometry, heat) {
     publishedFoot: "BiciMAD + CRTM deployment snapshot · Metro/Cercanías: queried area",
     snapshotFoot: "partial mobility sample, not exhaustive",
     unavailableFoot: "some mobility sources unavailable",
-    withheldFoot: s.mobilityEvidence.withheld ? mobilityWithheldFoot(s.mobilityEvidence.extractionState) : null,
+    withheldFoot: [
+      s.mobilityEvidence.withheld ? mobilityWithheldFoot(s.mobilityEvidence.extractionState) : null,
+      ["unavailable", "historical", "partial"].some((status) => [layerStatus.bikes, layerStatus.rail].includes(status))
+        ? shellT("mobility.partialTotal") : null,
+    ].filter(Boolean).join(" · ") || null,
     note: mobilityExtractionNote(s.mobilityEvidence),
   });
   renderHeatMetric(heat, geometry);
@@ -8505,6 +8725,12 @@ function setRailModeFilter(nextMode) {
 document.getElementById("railModeFilter").onchange = (e) => {
   setRailModeFilter(e.target.value);
 };
+document.querySelectorAll("[data-rail-mode-visible]").forEach((input) => {
+  input.addEventListener("change", () => {
+    railModeMapVisible[input.dataset.railModeVisible] = input.checked;
+    renderPoiLayers();
+  });
+});
 document.getElementById("timeSelect").onchange = (e) => {
   timestep = e.target.value;
   rebuildHeatLayer();
@@ -9036,7 +9262,20 @@ if (haloRegressionRequested && haloRegressionLocal) {
   window.__polygonOutlines = () => polygonLayerGroup.getLayers()
     .filter((layer) => /^lens-polygon lens-polygon-[ab]$/.test(layer.options.className || ""))
     .map((layer) => ({ className: layer.options.className, dashArray: layer.options.dashArray, color: layer.options.color }));
-  window.__visiblePoints = () => visiblePoiPoints().map((p) => ({ type: p.type, lat: p.lat, lon: p.lon }));
+  window.__visiblePoints = () => visiblePoiPoints().map((p) => ({ type: p.type, mode: p.mode, lat: p.lat, lon: p.lon }));
+  window.__mapPoints = () => mapPoiPoints().map((p) => ({ type: p.type, mode: p.mode, lat: p.lat, lon: p.lon }));
+  window.__openMobilityPopup = (type, id) => {
+    if (!["bike", "rail", "pedestrian"].includes(type)) return false;
+    const marker = groups[type]?.getLayers().find((layer) => layer._p?.id === id);
+    if (!marker?.getPopup()) return false;
+    const content = marker.getPopup().getContent();
+    map.closePopup();
+    map.openPopup(marker.getPopup(), marker.getLatLng());
+    return typeof content === "string" ? content : String(content ?? "");
+  };
+  window.__mobilityMarkerIds = (type) => ["bike", "rail", "pedestrian"].includes(type)
+    ? (groups[type]?.getLayers() || []).map((layer) => ({ id: layer._p?.id || null, cluster: Boolean(layer._cluster), attached: Boolean(layer._map), popup: Boolean(layer.getPopup?.()) }))
+    : [];
   window.__geometryKind = () => activeAnalysisGeometry(active).kind;
   // Direct commit seam for exact-geometry regression checks.
   window.__commitRing = (ring) => commitPolygon(ring);
@@ -9299,7 +9538,11 @@ function applyShellCopy() {
   setMobileRailOpen(!mobileRail.hidden);
   renderRadiusLabels();
   renderCircleSummary();
+  renderRailNetworkMapControls();
+  renderBikeLayerAvailability();
   renderPedestrianLayerAvailability();
+  refreshMobilityPopupCopy();
+  if (typeof renderLayerSourceNote === "function") renderLayerSourceNote();
   if (typeof renderSpatialToolbar === "function") renderSpatialToolbar();
   if (typeof renderPolygonScope === "function") renderPolygonScope();
   document.getElementById("hospitalityLanguageLabel").textContent = "Idioma / Language";
@@ -10169,7 +10412,13 @@ async function boot() {
   pedestrianStations = Array.isArray(pedestrianData?.stations)
     ? pedestrianData.stations.map((p) => ({ ...p, type: "pedestrian", provenance: "published" }))
     : [];
-  pedestrianStatus = pedestrianData?.available && pedestrianStations.length ? "published" : "unavailable";
+  pedestrianCounterLocations = Array.isArray(pedestrianData?.counterLocations)
+    ? pedestrianData.counterLocations.map((p) => ({ ...p, type: "pedestrian" }))
+    : [];
+  const pedestrianEditionState = pedestrianData?.editionState || pedestrianData?.source?.publicationState;
+  pedestrianStatus = pedestrianStations.length
+    ? (pedestrianEditionState === "historical" || pedestrianEditionState === "historical_lkg" ? "historical" : "published")
+    : pedestrianCounterLocations.length ? "locations_only" : "unavailable";
   renderPedestrianActivity();
   renderPedestrianLayerAvailability();
 
@@ -10185,6 +10434,7 @@ async function boot() {
   const { points, layerStatus: status, extraction, composition, sourceVersions } = await loadAllLayers(snapshotPOI, runtimePOI);
   poiPoints = points;
   layerStatus = status;
+  runtimeLayerMetadata = runtimePOI?.status || {};
   loadedPoiSourceStatus = status;
   loadedPoiVersion = runtimePOI.generatedAt ?? null;
   loadedPoiLiveRetrievedAt = new Date().toISOString();
@@ -10193,6 +10443,8 @@ async function boot() {
   loadedStayRegisterVersion = sourceVersions?.stay ?? null;
   deploymentPoiRecordsReady = true;
   renderDeploymentPoiCount();
+  renderRailNetworkMapControls(points);
+  renderBikeLayerAvailability();
 
   parkPoints = (runtimePOI?.layers?.park || []).map((p) => ({
     ...p,

@@ -68,7 +68,7 @@ test("the app prefers the deployment snapshot over the curated sample, and says 
   assert.ok(publishedAt < snapshotAt, "the deployment snapshot must be preferred over the curated sample");
 
   // Each path must tag its own provenance state, which is what the UI badges.
-  assert.match(data, /provenance: "published"/);
+  assert.match(data, /provenance: editionState === "historical_lkg" \? "historical" : "published"/);
   assert.match(data, /provenance: "snapshot"/);
   assert.match(data, /layerStatus\[name\] = "unavailable"/);
 });

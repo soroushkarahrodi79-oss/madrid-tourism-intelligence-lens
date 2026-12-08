@@ -23,8 +23,9 @@ test("observed pedestrian activity is opt-in and separate from operational POIs"
   // now names an analysis geometry rather than a centre and a radius (#187
   // Phase 3: circle or custom polygon), and `activeAnalysisGeometry` returns the
   // circular geometry unchanged in every case but an active polygon in PLACE.
-  assert.match(app, /poiStatsInGeometry\(visiblePoiPoints\(\), activeAnalysisGeometry\(which\)\)/);
+  assert.match(app, /const geometry = activeAnalysisGeometry\(which\);\n  const points = poiStatsInGeometry\(visiblePoiPoints\(\), geometry\)/);
   assert.match(app, /return pedestrianStatsInGeometry\(pedestrianStations, activeAnalysisGeometry\(which\)\)/);
+  assert.match(app, /pedestrianCounterLocations = Array\.isArray\(pedestrianData\?\.counterLocations\)/);
 });
 
 test("pedestrian KPI lives in PLACE Detail (K4) and communicates observed evidence", () => {
@@ -35,12 +36,12 @@ test("pedestrian KPI lives in PLACE Detail (K4) and communicates observed eviden
   assert.match(html, /Counts are observed pedestrians, not tourists/);
   assert.match(app, /if \(card\) card\.hidden = !on;/);
   assert.match(app, /renderPedestrianMetric\(pedestrianStatsFor\(active\)\);/);
-  assert.match(app, /value\.textContent = "No sensor evidence"/);
-  assert.match(app, /p\.stationCount === 1 \? "ped\/h" : "passages\/hour"/);
+  assert.match(app, /shellT\("pedestrian\.noSensorEvidence"\)/);
+  assert.match(app, /shellT\(p\.stationCount === 1 \? "pedestrian\.unitOne" : "pedestrian\.unit"\)/);
   // The footer names the geometry the count was taken over: a radius for the
   // circular Lens, the polygon's own area for a custom polygon (#187 Phase 3).
-  assert.match(app, /\$\{formatLensRadius\(radiusFor\(active\)\)\} radius/);
-  assert.match(app, /in current lens · \$\{extent\}/);
+  assert.match(app, /shellTemplate\("pedestrian\.geometryCircle", \{ extent: formatLensRadius\(radiusFor\(active\)\) \}\)/);
+  assert.match(app, /shellTemplate\("pedestrian\.geometryPolygon"/);
   assert.match(app, /pedestrianStatus === "unavailable"/);
 });
 
@@ -95,7 +96,8 @@ test("the unavailable state is stated, focusable and refused rather than silentl
   assert.match(copy, /"layer\.pedestrianUnavailable": "Unavailable in this build/);
   assert.match(copy, /"layer\.pedestrianUnavailable": "No disponible en esta compilación/);
   // A language switch re-renders it.
-  assert.match(app, /renderPedestrianLayerAvailability\(\);\n(?:  if \(typeof render\w+ === "function"\) render\w+\(\);\n)*  document\.getElementById\("hospitalityLanguageLabel"\)/);
+  assert.match(app, /renderBikeLayerAvailability\(\);\n  renderPedestrianLayerAvailability\(\);\n  refreshMobilityPopupCopy\(\);/);
+  assert.match(app, /renderPedestrianLayerAvailability\(\);[\s\S]*document\.getElementById\("hospitalityLanguageLabel"\)/);
 });
 
 // #187: the control used to be wired only after the required-artifact Promise.all
@@ -157,8 +159,9 @@ test("the unavailable reason distinguishes a local checkout from a rejected depl
   assert.equal(copyKeyFor({ error: "   " }), "layer.pedestrianUnavailableUnknown");
 
   // Every reason is rendered through the selector, never through a fixed key.
-  assert.match(app, /toggle\.title = unavailable \? pedestrianUnavailableReason\(\)/);
-  assert.match(app, /state\.textContent = unavailable \? pedestrianUnavailableReason\(\) : "";/);
+  assert.match(app, /toggle\.title = statusText;/);
+  assert.match(app, /state\.textContent = statusText;/);
+  assert.match(app, /const statusText = pedestrianStatus === "historical"/);
   assert.match(app, /layer === "pedestrian" \? pedestrianUnavailableReason\(\) : ""/);
   assert.doesNotMatch(app, /shellT\("layer\.pedestrianUnavailable"\)/);
 });

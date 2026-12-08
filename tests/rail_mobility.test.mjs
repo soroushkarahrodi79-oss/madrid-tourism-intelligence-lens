@@ -21,8 +21,9 @@ test("mobility metric combines BiciMAD and rail without changing the raw layers"
 test("deployment snapshot uses official CRTM M4 and M5 station services", () => {
   assert.match(builder, /M4_Red\/FeatureServer\/0\/query/);
   assert.match(builder, /M5_Red\/FeatureServer\/0\/query/);
-  assert.match(builder, /parseCrtmStations\(d, "metro"\)/);
-  assert.match(builder, /parseCrtmStations\(d, "cercanias"\)/);
+  assert.match(builder, /parseCrtmStations\(geojson, mode\)/);
+  assert.match(builder, /Promise\.all\(\["metro", "cercanias"\]/);
+  assert.match(builder, /railModeFloors\[mode\]/);
 });
 
 test("rail snapshot is spatially bounded to the municipality, by one shared extraction contract", () => {
@@ -34,6 +35,6 @@ test("rail snapshot is spatially bounded to the municipality, by one shared extr
 });
 
 test("rail tooltips preserve mode and line metadata", () => {
-  assert.match(app, /p\.mode === "cercanias" \? "Cercanías" : "Metro"/);
+  assert.match(app, /p\.mode === "cercanias" \? "rail\.popup\.cercanias" : "rail\.popup\.metro"/);
   assert.match(app, /const lines = p\.lines \?/);
 });

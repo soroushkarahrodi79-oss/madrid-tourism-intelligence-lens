@@ -3,6 +3,7 @@ import test from "node:test";
 import fs from "node:fs";
 import {
   loadAllLayers, parseCrtmStations, crtmStationQuery, parseBiciMadCsv,
+  parseBiciMadGeoJson,
   parseMadridOpenData, unionInfoCatalogues, officialRecordId, MADRID_INFO_CATALOGUES,
   contentFingerprint, registerEditionIdentity,
 } from "../js/data.js";
@@ -179,9 +180,12 @@ test("parseBiciMadCsv: reads lon/lat order, keeps NoAvailable and virtual nodes,
 test("parseBiciMadCsv: fails closed on schema, identifier and state drift", () => {
   const ok = "1;Sol;-3.7054 40.4164;1 - Sol;False;1;23;0";
   assert.throws(() => parseBiciMadCsv("<html>404</html>"), /header/);
-  assert.throws(() => parseBiciMadCsv(biciCsv(ok, ok)), /duplicate/);
+  const repeatedBase = parseBiciMadCsv(biciCsv(ok, ok));
+  assert.equal(repeatedBase.points.length, 1, "repeated base rows collapse to one physical station");
+  assert.equal(repeatedBase.report.duplicateBaseRows, 1);
+  assert.throws(() => parseBiciMadCsv(biciCsv(ok, ok.replace("40.4164", "40.4300"))), /conflicting station records/);
   assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace(";1;23", ";;23"))), /Number/);
-  assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace("False", "maybe"))), /state code/);
+  assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace("False", "maybe"))), /No Available/);
   assert.throws(() => parseBiciMadCsv(biciCsv(ok + ";x")), /columns/);
 });
 
@@ -196,7 +200,7 @@ test("parseBiciMadCsv: quoted fields keep delimiters, line breaks and escaped qu
   assert.deepEqual(report.excluded, []);
 });
 
-test("parseBiciMadCsv: rejects malformed quoting and any header other than the exact column set", () => {
+test("parseBiciMadCsv: rejects malformed quoting and duplicate normalized header fields", () => {
   const ok = "1;Sol;-3.7054 40.4164;1 - Sol;False;1;23;0";
   assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace("Sol;", '"Sol;'))), /quoting/);
   assert.throws(() => parseBiciMadCsv(biciCsv(ok.replace("1 - Sol", '1 - "Sol"'))), /quoting/);
@@ -205,12 +209,45 @@ test("parseBiciMadCsv: rejects malformed quoting and any header other than the e
   for (const bad of [
     header + ";Number",
     header.replace("TotalBases", "Number"),
-    header + ";Extra",
-    header.replace(";TotalBases", ""),
-    header.replace("Name", "name"),
   ]) {
-    assert.throws(() => parseBiciMadCsv(bad + "\r\n" + ok), /header/, bad);
+    assert.throws(() => parseBiciMadCsv(bad + "\r\n" + ok), /duplicate normalized fields/, bad);
   }
+  assert.equal(parseBiciMadCsv(header.replace("Name", "name") + "\r\n" + ok).points.length, 1,
+    "header normalization accepts casing changes without weakening the required field set");
+  assert.equal(parseBiciMadCsv(header + ";Extra\r\n" + ok + ";catalogue note").points.length, 1,
+    "publisher additions remain parseable when the structural fields stay intact");
+});
+
+test("parseBiciMadCsv: catalogued EMT schema keeps anchors and station state, excludes retired/planned records", () => {
+  const header = "IdStation;Activate;Address;PosicionSTR;Posicion;Name;No Available;number;TotalBases;State;POINT_X;POINT_Y";
+  const rows = [
+    "S-1;1;Sol;-3.7035 40.4169;POINT (-3.7035 40.4169);Sol;0;1;27;IN_SERVICE;-3.7035;40.4169",
+    "S-2;1;Atocha;-3.689 40.406;POINT (-3.689 40.406);Atocha;1;2;31;MAINTENANCE;-3.689;40.406",
+    "S-3;1;Retired;-3.69 40.41;POINT (-3.69 40.41);Retired;0;3;0;END_OF_LIFE;-3.69;40.41",
+    "S-4;1;Planned;-3.69 40.41;POINT (-3.69 40.41);Planned;0;4;0;PLANNED;-3.69;40.41",
+  ];
+  const { points, report } = parseBiciMadCsv([header, ...rows].join("\n"));
+  assert.deepEqual(points.map((point) => point.stationNumber), ["1", "2"]);
+  assert.equal(points[0].anchorCount, 27);
+  assert.equal(points[1].publisherNoAvailable, true);
+  assert.equal(points[1].sourceState, "MAINTENANCE");
+  assert.deepEqual(report.excluded.map((row) => row.reason), ["inactive", "inactive"]);
+});
+
+test("parseBiciMadGeoJson: current EMT feature geometry remains WGS84 and station identity is preserved", () => {
+  const { points } = parseBiciMadGeoJson({
+    type: "FeatureCollection",
+    features: [{
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-3.7035, 40.4169] },
+      properties: { Number: "8012", Name: "Virtual station", State: "IN_SERVICE", TotalBases: "12", IT_VIRTUAL: "1" },
+    }],
+  });
+  assert.equal(points.length, 1);
+  assert.equal(points[0].stationNumber, "8012");
+  assert.deepEqual([points[0].lat, points[0].lon], [40.4169, -3.7035]);
+  assert.equal(points[0].anchorCount, 12);
+  assert.equal(points[0].isVirtual, true);
 });
 
 

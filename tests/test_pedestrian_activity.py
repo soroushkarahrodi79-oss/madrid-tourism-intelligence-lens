@@ -1,6 +1,14 @@
 import importlib.util
+import hashlib
+import json
+import os
 import pathlib
+import shutil
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
 
 
 MODULE_PATH = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "build_pedestrian_activity.py"
@@ -11,6 +19,10 @@ SPEC.loader.exec_module(MODULE)
 
 
 class PedestrianActivityBuilderTests(unittest.TestCase):
+    def test_hash_canonicalization_matches_javascript_integer_float_serialization(self):
+        expected = hashlib.sha256(b'{"meanObserved":886}').hexdigest()
+        self.assertEqual(MODULE.canonical_sha256({"meanObserved": 886.0}), expected)
+
     def test_aggregates_permanent_counter_rows_inside_central_madrid(self):
         csv_text = """fecha;hora;identificador;peatones;device_id;Número_distrito;distrito;direccion;observaciones_direccion;latitude;longitude
 01-01-2024;10:00;P1;100;D1;1;Centro;Gran Vía 1;;40.4160;-3.7030
@@ -94,6 +106,64 @@ class PedestrianActivityBuilderTests(unittest.TestCase):
         self.assertEqual(parsed["stationCount"], 0)
         self.assertEqual(parsed["observationCount"], 0)
         self.assertEqual(parsed["rejectedRows"], 2)
+
+    def test_counter_location_survives_when_its_observation_is_invalid(self):
+        csv_text = """fecha;hora;identificador;peatones;distrito;direccion;latitude;longitude
+01-01-2024;10:00;P1;-1;Centro;Gran Vía 1;40.416;-3.703
+"""
+        parsed = MODULE.parse_pedestrian_csv(csv_text)
+        self.assertEqual(parsed["stationCount"], 0)
+        self.assertEqual(parsed["observationCount"], 0)
+        self.assertEqual(parsed["counterLocationCount"], 1)
+        self.assertEqual(parsed["counterLocations"][0]["stationId"], "P1")
+
+    def test_last_known_good_checks_both_normalized_hashes(self):
+        source_root = MODULE_PATH.parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            data_dir = pathlib.Path(directory) / "data"
+            data_dir.mkdir()
+            source = source_root / "data" / "pedestrian_activity_last_known_good.json"
+            target = data_dir / source.name
+            shutil.copyfile(source, target)
+            original_cwd = os.getcwd()
+            os.chdir(directory)
+            try:
+                edition = MODULE.verified_last_known_good()
+                self.assertEqual(edition["counterLocationCount"], 24)
+                self.assertEqual(edition["observationCount"], 102913)
+                self.assertEqual(edition["editionState"], "historical_lkg")
+
+                payload = json.loads(target.read_text(encoding="utf-8"))
+                payload["stations"][0]["meanObserved"] += 1
+                target.write_text(json.dumps(payload), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "observation SHA-256"):
+                    MODULE.verified_last_known_good()
+            finally:
+                os.chdir(original_cwd)
+
+    def test_source_outage_retains_the_verified_dated_edition(self):
+        source_root = MODULE_PATH.parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            data_dir = pathlib.Path(directory) / "data"
+            data_dir.mkdir()
+            shutil.copyfile(
+                source_root / "data" / "pedestrian_activity_last_known_good.json",
+                data_dir / "pedestrian_activity_last_known_good.json",
+            )
+            original_cwd = os.getcwd()
+            os.chdir(directory)
+            try:
+                with patch.object(MODULE, "datastore_rows", side_effect=RuntimeError("HTTP 403 Forbidden")), \
+                     patch.object(MODULE, "fetch_bytes", side_effect=RuntimeError("HTTP 403 Forbidden")), \
+                     redirect_stdout(StringIO()):
+                    self.assertEqual(MODULE.main(), 0)
+                result = json.loads((data_dir / "pedestrian_activity.json").read_text(encoding="utf-8"))
+                self.assertEqual(result["editionState"], "historical_lkg")
+                self.assertEqual(result["stationCount"], 24)
+                self.assertEqual(result["observationCount"], 102913)
+                self.assertIn("Current official retrieval failed", result["source"]["fallbackReason"])
+            finally:
+                os.chdir(original_cwd)
 
     def test_unavailable_payload_names_a_portal_refusal_apart_from_other_failures(self):
         # WHY. The interface used to explain every unavailable snapshot as "a

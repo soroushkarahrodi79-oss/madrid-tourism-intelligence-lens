@@ -12,7 +12,7 @@ test("production has one explicit independent A/B radius source and side-specifi
   // now names an analysis geometry rather than a centre and a radius (#187
   // Phase 3: circle or custom polygon), and `activeAnalysisGeometry` returns the
   // circular geometry unchanged in every case but an active polygon in PLACE.
-  assert.match(app, /poiStatsInGeometry\(visiblePoiPoints\(\), activeAnalysisGeometry\(which\)\)/);
+  assert.match(app, /const geometry = activeAnalysisGeometry\(which\);\n  const points = poiStatsInGeometry\(visiblePoiPoints\(\), geometry\)/);
   assert.match(app, /hatiStatsInGeometry\(\s*hatiAssets, timestep, geometry, geometryContainsPoint/);
   assert.match(app, /pedestrianStatsInGeometry\(pedestrianStations, activeAnalysisGeometry\(which\)\)/);
   assert.match(app, /lenses\[which\]\.circle\.setRadius\(radiusFor\(which\)\)/);
