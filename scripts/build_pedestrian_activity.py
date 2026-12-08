@@ -452,6 +452,28 @@ def write_atomic(payload: dict) -> None:
     os.replace(temporary, OUTPUT_PATH)
 
 
+def historical_lkg_payload(detail: str, retrieval_errors: list[str]) -> dict:
+    edition = verified_last_known_good()
+    errors = list(retrieval_errors)
+    if detail and detail not in errors:
+        errors.append(detail)
+    output = {
+        **edition,
+        "generatedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "editionState": "historical_lkg",
+    }
+    output["source"] = {
+        **edition["source"],
+        "retrievalRoute": None,
+        "retrievalErrors": errors,
+        "publicationState": "historical_lkg",
+        "fallbackReason": "Current official retrieval failed or returned no admissible observations; this verified historical observation edition is retained.",
+    }
+    output["error"] = None
+    output["activityState"] = "historical_lkg"
+    return output
+
+
 def main() -> int:
     retrieval_route = None
     retrieval_errors: list[str] = []
@@ -460,6 +482,8 @@ def main() -> int:
     try:
         try:
             parsed = parse_pedestrian_rows(datastore_rows())
+            if not parsed["stations"]:
+                raise ValueError("CKAN DataStore returned no valid pedestrian observations")
             retrieval_route = "ckan_datastore_search"
             # CKAN rows are a normalized API edition. The raw page bytes are not
             # retained by datastore_rows, so this digest names the exact
@@ -471,65 +495,72 @@ def main() -> int:
             parsed = parse_pedestrian_csv(decode_csv(payload))
             retrieval_route = "csv_download_fallback"
         activity_available = bool(parsed["stations"])
-        generated_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-        period_end = parsed.get("dateMax")
-        edition_state = "historical" if period_end and period_end < datetime.now(timezone.utc).date().isoformat() else "current"
-        content_sha = source_content_sha256 or canonical_sha256({"stations": parsed["stations"], "counterLocations": parsed["counterLocations"]})
-        output = {
-            "available": activity_available,
-            "activityAvailable": activity_available,
-            "generatedAt": generated_at,
-            "editionState": edition_state,
-            "source": {
-                "dataset": "Madrid Open Data — Aforos de peatones y bicicletas",
-                "datasetUrl": DATASET_URL,
-                "resourceUrl": SOURCE_URL,
-                "resourceId": RESOURCE_ID,
-                "dataApiUrl": DATASTORE_URL,
-                "retrievalRoute": retrieval_route,
-                # KEPT EVEN ON SUCCESS. When the CSV fallback saves the build,
-                # the API's refusal used to leave no trace anywhere: only the
-                # word "route" changed in the log, so a recurring 403 was
-                # documented at half strength.
-                "retrievalErrors": list(retrieval_errors),
-                "year": SOURCE_YEAR,
-                "publicationState": edition_state,
-                "retrievedAt": retrieved_at,
-                "sourceContentSha256": content_sha,
-                "sourceHashSemantics": "raw resource bytes for CSV route; normalized official records for CKAN route",
-                "editionSha256": canonical_sha256(parsed["stations"]),
-                "locationsSha256": canonical_sha256(parsed["counterLocations"]),
-                "license": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
-                "licenseUrl": "https://creativecommons.org/licenses/by/4.0/legalcode.es",
-            },
-            "scope": {
-                "latMin": LAT_MIN,
-                "latMax": LAT_MAX,
-                "lonMin": LON_MIN,
-                "lonMax": LON_MAX,
-            },
-            "recordSemantics": "Published permanent pedestrian-counter observations by date and hour; not tourism-specific.",
-            "locationSemantics": "Official counter coordinates deduplicated from the same municipal resource; a location does not imply observations in every period.",
-            "latestPublishedQuarterMayBeProvisional": True,
-            "locationsAvailable": bool(parsed["counterLocations"]),
-            "activityState": "available" if activity_available else "no_observations_in_source",
-            **parsed,
-            "error": None,
-        }
+        if not activity_available:
+            empty_detail = f"{retrieval_route} returned no valid pedestrian observations"
+            retrieval_errors.append(empty_detail)
+            try:
+                output = historical_lkg_payload(empty_detail, retrieval_errors)
+                print(
+                    f"[pedestrian-activity] current source returned no admissible observations; verified historical edition retained: {empty_detail}",
+                    file=sys.stderr,
+                )
+            except Exception as lkg_exc:
+                # Preserve the existing locations-only state when the source
+                # supplied valid counter coordinates but no LKG is admissible.
+                retrieval_errors.append(f"Last-known-good rejected: {lkg_exc}")
+                output = None
+        else:
+            output = None
+        if output is None:
+            generated_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+            period_end = parsed.get("dateMax")
+            edition_state = "historical" if period_end and period_end < datetime.now(timezone.utc).date().isoformat() else "current"
+            content_sha = source_content_sha256 or canonical_sha256({"stations": parsed["stations"], "counterLocations": parsed["counterLocations"]})
+            output = {
+                "available": activity_available,
+                "activityAvailable": activity_available,
+                "generatedAt": generated_at,
+                "editionState": edition_state,
+                "source": {
+                    "dataset": "Madrid Open Data — Aforos de peatones y bicicletas",
+                    "datasetUrl": DATASET_URL,
+                    "resourceUrl": SOURCE_URL,
+                    "resourceId": RESOURCE_ID,
+                    "dataApiUrl": DATASTORE_URL,
+                    "retrievalRoute": retrieval_route,
+                    # KEPT EVEN ON SUCCESS. When the CSV fallback saves the build,
+                    # the API's refusal used to leave no trace anywhere: only the
+                    # word "route" changed in the log, so a recurring 403 was
+                    # documented at half strength.
+                    "retrievalErrors": list(retrieval_errors),
+                    "year": SOURCE_YEAR,
+                    "publicationState": edition_state,
+                    "retrievedAt": retrieved_at,
+                    "sourceContentSha256": content_sha,
+                    "sourceHashSemantics": "raw resource bytes for CSV route; normalized official records for CKAN route",
+                    "editionSha256": canonical_sha256(parsed["stations"]),
+                    "locationsSha256": canonical_sha256(parsed["counterLocations"]),
+                    "license": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+                    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/legalcode.es",
+                },
+                "scope": {
+                    "latMin": LAT_MIN,
+                    "latMax": LAT_MAX,
+                    "lonMin": LON_MIN,
+                    "lonMax": LON_MAX,
+                },
+                "recordSemantics": "Published permanent pedestrian-counter observations by date and hour; not tourism-specific.",
+                "locationSemantics": "Official counter coordinates deduplicated from the same municipal resource; a location does not imply observations in every period.",
+                "latestPublishedQuarterMayBeProvisional": True,
+                "locationsAvailable": bool(parsed["counterLocations"]),
+                "activityState": "available" if activity_available else "no_observations_in_source",
+                **parsed,
+                "error": None,
+            }
     except Exception as exc:
         detail = "; ".join(retrieval_errors + [str(exc)]) if retrieval_errors else str(exc)
         try:
-            edition = verified_last_known_good()
-            output = {**edition, "generatedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"), "editionState": "historical_lkg"}
-            output["source"] = {
-                **edition["source"],
-                "retrievalRoute": None,
-                "retrievalErrors": retrieval_errors + [str(exc)],
-                "publicationState": "historical_lkg",
-                "fallbackReason": "Current official retrieval failed; this verified historical observation edition is retained.",
-            }
-            output["error"] = None
-            output["activityState"] = "historical_lkg"
+            output = historical_lkg_payload(detail, retrieval_errors)
             print(f"[pedestrian-activity] current source failed; verified historical edition retained: {detail}", file=sys.stderr)
         except Exception as lkg_exc:
             print(f"[pedestrian-activity] unavailable: {detail}; {lkg_exc}", file=sys.stderr)

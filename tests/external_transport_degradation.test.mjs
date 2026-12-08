@@ -144,6 +144,10 @@ test("the registry authorises the outage for BiciMAD alone, and keeps it blockin
   assert.equal(authorised[0].unavailable_is_allowed, undefined,
     "it is NOT the blanket allowance: only a classified transport failure degrades");
   assert.ok(authorised[0].integrity_guardrail.min_count >= 250, "its collapse guardrail is untouched");
-  assert.match(authorised[0].external_transport_failure_rationale, /never as zero, never from older data/);
+  assert.match(authorised[0].external_transport_failure_rationale, /never as zero/);
+  assert.match(authorised[0].external_transport_failure_rationale, /401\/403\/404 are publisher-access failures handled separately/);
+  assert.match(authorised[0].external_transport_failure_rationale, /Empty responses.*still block deployment/);
   assert.equal(authorised[0].unavailable_under_official_source_failure_is_allowed, true);
+  assert.match(authorised[0].official_source_failure_rationale, /only classified transport failures or publisher HTTP 401\/403\/404 may enter the official-source-unavailable fallback/);
+  assert.match(authorised[0].official_source_failure_rationale, /HTTP 401\/403\/404 are not transport failures and do not qualify under the separate external-transport rule/);
 });

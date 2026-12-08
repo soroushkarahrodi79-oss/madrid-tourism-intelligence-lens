@@ -165,6 +165,64 @@ class PedestrianActivityBuilderTests(unittest.TestCase):
             finally:
                 os.chdir(original_cwd)
 
+    def test_empty_successful_routes_retain_the_verified_historical_edition(self):
+        source_root = MODULE_PATH.parents[1]
+        empty_csv = (
+            "fecha;hora;identificador;peatones;distrito;direccion;latitude;longitude\n"
+        ).encode("utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            data_dir = pathlib.Path(directory) / "data"
+            data_dir.mkdir()
+            shutil.copyfile(
+                source_root / "data" / "pedestrian_activity_last_known_good.json",
+                data_dir / "pedestrian_activity_last_known_good.json",
+            )
+            expected_retrieved_at = json.loads(
+                (data_dir / "pedestrian_activity_last_known_good.json").read_text(encoding="utf-8")
+            )["source"]["retrievedAt"]
+            original_cwd = os.getcwd()
+            os.chdir(directory)
+            try:
+                with patch.object(MODULE, "datastore_rows", return_value=[]), \
+                     patch.object(MODULE, "fetch_bytes", return_value=empty_csv), \
+                     redirect_stdout(StringIO()):
+                    self.assertEqual(MODULE.main(), 0)
+                result = json.loads((data_dir / "pedestrian_activity.json").read_text(encoding="utf-8"))
+                self.assertEqual(result["editionState"], "historical_lkg")
+                self.assertEqual(result["stationCount"], 24)
+                self.assertEqual(result["observationCount"], 102913)
+                self.assertEqual(result["dateMin"], "2024-01-01")
+                self.assertEqual(result["dateMax"], "2024-06-30")
+                self.assertEqual(result["source"]["retrievedAt"], expected_retrieved_at)
+                self.assertTrue(any("no valid pedestrian observations" in error for error in result["source"]["retrievalErrors"]))
+            finally:
+                os.chdir(original_cwd)
+
+    def test_empty_activity_keeps_valid_current_counter_locations_if_no_lkg_is_admissible(self):
+        csv_payload = (
+            "fecha;hora;identificador;peatones;distrito;direccion;latitude;longitude\n"
+            "2025-01-01;08:00;P1;;Centro;Fixture counter;40.4149;-3.69\n"
+        ).encode("utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            data_dir = pathlib.Path(directory) / "data"
+            data_dir.mkdir()
+            original_cwd = os.getcwd()
+            os.chdir(directory)
+            try:
+                with patch.object(MODULE, "datastore_rows", return_value=[]), \
+                     patch.object(MODULE, "fetch_bytes", return_value=csv_payload), \
+                     patch.object(MODULE, "verified_last_known_good", side_effect=ValueError("invalid LKG")), \
+                     redirect_stdout(StringIO()):
+                    self.assertEqual(MODULE.main(), 0)
+                result = json.loads((data_dir / "pedestrian_activity.json").read_text(encoding="utf-8"))
+                self.assertFalse(result["available"])
+                self.assertEqual(result["activityState"], "no_observations_in_source")
+                self.assertEqual(result["stationCount"], 0)
+                self.assertEqual(result["counterLocationCount"], 1)
+                self.assertEqual(result["counterLocations"][0]["stationId"], "P1")
+            finally:
+                os.chdir(original_cwd)
+
     def test_unavailable_payload_names_a_portal_refusal_apart_from_other_failures(self):
         # WHY. The interface used to explain every unavailable snapshot as "a
         # local checkout carries no counter evidence", which is false on the
