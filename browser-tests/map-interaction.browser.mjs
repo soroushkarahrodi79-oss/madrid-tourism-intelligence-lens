@@ -318,6 +318,9 @@ test("switching tools suspends sketches and Escape is scoped; City, Ámbito and 
 test("touch at 320px and Spanish labels keep navigation, lens selection and attribution reachable", async (t) => {
   const page = await open(t, { width: 320, height: 640, touch: true, lang: "es" });
   await page.locator("#modeCompareButton").tap();
+  const closedToggle = await toggle(page).boundingBox();
+  const closedPanel = await page.locator("#analysisPanel").boundingBox();
+  assert.ok(closedToggle.y + closedToggle.height <= closedPanel.y, "the entire 44px launcher clears the docked panel");
   await geom(page).tap();
   assert.equal(await lens(page, "A").textContent(), "Lente A");
   await lens(page, "A").tap();
