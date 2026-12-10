@@ -103,6 +103,26 @@ async function turnOn(page) {
 const sharedState = (page) => page.evaluate(() => new URLSearchParams(window.location.search).get("s"));
 const setPoint = (page, lat, lon) => page.evaluate(([a, b]) => window.__NETWORK_REACH__.setPoint(a, b), [lat, lon]);
 
+test("the network-origin picker and map tools hand off the next click without changing either reading", async (t) => {
+  const { page, errors } = await open(t);
+  await turnOn(page);
+  await page.locator("#reachPick").click();
+  assert.equal((await snap(page)).picking, "a");
+  await page.locator("#mapNavigationToggle").click();
+  await page.locator("#mapPan").click();
+  assert.equal((await snap(page)).picking, null);
+  assert.equal((await snap(page)).point, null);
+  assert.equal(await page.locator("#map").getAttribute("data-map-tool"), "pan");
+  await page.locator("#reachPick").click();
+  assert.equal((await snap(page)).picking, "a");
+  assert.equal(await page.locator("#map").getAttribute("data-map-tool"), "explore");
+  assert.equal(await page.locator("#map").evaluate((node) => getComputedStyle(node).cursor), "crosshair");
+  await page.locator("#reachPick").press("Escape");
+  assert.equal((await snap(page)).picking, null);
+  assert.equal((await snap(page)).point, null);
+  assert.deepEqual(errors, []);
+});
+
 test("public release: nothing fetched until switched on; then public files, licences and downloads, no export", async (t) => {
   const { page, requests, errors } = await open(t, { flag: false });
   await page.waitForFunction(() => Boolean(window.__NETWORK_REACH__));

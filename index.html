@@ -43,7 +43,7 @@
 })();
 </script>
 <link rel="stylesheet" href="assets/leaflet/leaflet.css">
-<link rel="stylesheet" href="css/app.css?v=20261207-core-layers-3">
+<link rel="stylesheet" href="css/app.css?v=20261210-map-navigation-v1">
 </head>
 <body>
 <a class="sr-only skip-link" href="#analysisPanel" data-i18n="a11y.skipToPanel">Skip to the analysis panel</a>
@@ -454,12 +454,45 @@
         title="Draw or adjust area" data-i18n-attr="aria-label:toolbar.open" data-controls-for="PLACE COMPARE">
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5 15 3 20 13 10 21 3 14Z"/><path d="m9 15 1-4 6-6 3 3-6 6Z"/><path d="m15 6 3 3"/></svg>
 </button>
+<button id="mapNavigationToggle" type="button" class="spatial-tools-toggle map-navigation-toggle"
+        aria-controls="mapNavigation" aria-expanded="false" aria-label="Map tools" data-i18n-attr="aria-label:mapTools.title">
+  <svg class="map-tool-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path data-tool-icon="explore" d="M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9Zm3.5 5.5-2 5-5 2 2-5Z"/>
+    <path data-tool-icon="pan" d="M12 20v-3m0-14v4m-9 5h4m10 0h4M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/>
+    <path data-tool-icon="move" d="M12 3v4m0 10v4M3 12h4m10 0h4m-5 0a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"/>
+    <path data-tool-icon="sketch" d="m4 5 11-2 5 10-10 8-7-7Z"/>
+  </svg>
+</button>
+<div id="mapNavigation" class="spatial-toolbar map-navigation" role="group" aria-labelledby="mapNavigationLabel" hidden>
+  <h2 id="mapNavigationLabel" class="sr-only" data-i18n="mapTools.title">Map tools</h2>
+  <div class="geometry-mode map-tool-grid" role="group" aria-labelledby="mapInteractionLabel">
+    <span id="mapInteractionLabel" class="sr-only" data-i18n="mapTools.interaction">Map interaction</span>
+    <button id="mapExplore" type="button" class="geometry-mode-btn" data-map-tool="explore" aria-pressed="true" data-i18n="mapTools.explore">Explore</button>
+    <button id="mapPan" type="button" class="geometry-mode-btn" data-map-tool="pan" aria-pressed="false" data-i18n="mapTools.pan">Pan</button>
+    <button id="mapMove" type="button" class="geometry-mode-btn" data-map-tool="move" aria-pressed="false" data-i18n="mapTools.move">Move active lens</button>
+    <button id="mapSketch" type="button" class="geometry-mode-btn" data-map-tool="sketch" aria-pressed="false" data-i18n="mapTools.sketch">Draw / edit</button>
+  </div>
+  <button id="mapMoveHere" type="button" class="polygon-btn map-move-here" data-i18n="mapTools.moveHere" hidden>Move to map centre</button>
+  <div class="map-fit-grid" role="group" aria-labelledby="mapFitLabel">
+    <p id="mapFitLabel" class="spatial-toolbar-note" data-i18n="mapTools.fit">Fit view</p>
+    <button type="button" class="polygon-btn map-fit-initial" data-map-fit="initial" data-i18n="mapTools.initial">Initial view</button>
+    <button type="button" class="polygon-btn" data-map-fit="A" aria-label="Fit Lens A" data-i18n-attr="aria-label:mapTools.fitA">A</button>
+    <button type="button" class="polygon-btn" data-map-fit="B" aria-label="Fit Lens B" data-i18n-attr="aria-label:mapTools.fitB">B</button>
+    <button type="button" class="polygon-btn" data-map-fit="both" aria-label="Fit both lenses" data-i18n-attr="aria-label:mapTools.fitBoth" data-i18n="mapTools.both">Both</button>
+  </div>
+  <p id="mapToolStatus" class="spatial-toolbar-note" role="status"></p>
+</div>
 <div id="spatialToolbar" class="spatial-toolbar" role="group" hidden
      aria-labelledby="spatialToolbarLabel" data-controls-for="PLACE COMPARE">
   <h2 id="spatialToolbarLabel" class="sr-only" data-i18n="toolbar.geometry">Analysis geometry</h2>
 
   <!-- Each Lens owns its confirmed geometry and draft. Finish or Apply commits
        the active Lens ring; switching A/B or mode keeps both workspaces. -->
+  <div id="geometryLensGroup" class="geometry-mode geometry-lens" role="group" aria-labelledby="geometryLensLabel" hidden>
+    <span id="geometryLensLabel" class="sr-only" data-i18n="mapTools.activeLens">Active lens</span>
+    <button type="button" class="geometry-mode-btn lensbtn a" data-geometry-lens="A" aria-pressed="true" data-i18n="mapTools.lensA">Lens A</button>
+    <button type="button" class="geometry-mode-btn lensbtn b" data-geometry-lens="B" aria-pressed="false" data-i18n="mapTools.lensB">Lens B</button>
+  </div>
   <div id="geometryModeGroup" class="geometry-mode" role="group" aria-labelledby="geometryModeLabel">
     <span id="geometryModeLabel" class="sr-only" data-i18n="toolbar.geometryMode">Analysis geometry type</span>
     <button type="button" id="geometryModeCircle" class="geometry-mode-btn" data-geometry-mode="CIRCLE" aria-pressed="true" data-i18n="toolbar.circle">Circle</button>
@@ -496,6 +529,7 @@
       <button type="button" id="polygonEditCancelButton" class="polygon-btn" data-i18n="toolbar.cancel" hidden>Cancel</button>
       <button type="button" id="polygonDeleteButton" class="polygon-btn" data-i18n="toolbar.delete" hidden>Delete polygon</button>
     </div>
+    <button type="button" id="polygonEditMoveButton" class="polygon-btn" data-i18n="mapTools.vertexHere" hidden>Move selected vertex here</button>
     <p id="polygonStatus" class="spatial-toolbar-note" role="status" aria-live="polite"></p>
     <p id="polygonDraftNotice" class="spatial-toolbar-note" data-i18n="toolbar.draftNotice" hidden>Draft only. Readings still use the previous polygon until you finish.</p>
     <dl id="polygonMeasure" class="polygon-measure" hidden>
@@ -1219,7 +1253,7 @@
     <div class="section-head"><span data-i18n="sec.controls">Controls</span></div>
     <div id="lensControls" data-controls-for="PLACE COMPARE">
       <div class="lensbar">
-        <button id="lensAButton" class="lensbtn active a">Lens A · active</button>
+        <button id="lensAButton" class="lensbtn active a" aria-pressed="true">Lens A · active</button>
         <button id="lensBButton" class="lensbtn b">+ Enable Lens B</button>
       </div>
   <div class="controlbox">
@@ -1307,7 +1341,7 @@
 </dialog>
 
 <script src="assets/leaflet/leaflet.js"></script>
-<script src="js/extraction-bounds.js?v=20261207-core-layers-3"></script>
+<script src="js/extraction-bounds.js?v=20261210-map-navigation-v1"></script>
 <script src="js/lens.js?v=20261203-spatial-v2"></script>
 <script src="js/radial-halo.js?v=20261203-spatial-v2"></script>
 <script src="js/spatial-comparison.js?v=20261203-spatial-v2"></script>
@@ -1315,26 +1349,26 @@
 <script src="js/evidence-scope.js?v=20261006-1"></script>
 <script src="js/evidence-registry.js?v=20261017-1"></script>
 <script src="js/ambito-comparison.js?v=20261015-1"></script>
-<script src="js/modes.js?v=20261006-1"></script>
-<script src="js/evidence-url.js?v=20261207-core-layers-3"></script>
+<script src="js/modes.js?v=20261210-map-navigation-v1"></script>
+<script src="js/evidence-url.js?v=20261210-map-navigation-v1"></script>
 <script src="js/historical-url.js?v=20261202-what-if"></script>
 <script src="js/temporal-manifest.js?v=20261202-what-if"></script>
 <script src="js/evidence-export.js?v=20261017-1"></script>
-<script src="js/scope-rail.js?v=20261207-core-layers-3"></script>
-<script src="js/shell-copy.js?v=20261207-core-layers-3"></script>
+<script src="js/scope-rail.js?v=20261210-map-navigation-v1"></script>
+<script src="js/shell-copy.js?v=20261210-map-navigation-v1"></script>
 <script src="js/appearance.js?v=20261020-1"></script>
 <script src="js/text-size.js?v=20261202-what-if"></script>
-<script src="js/legacy-copy.js?v=20261207-core-layers-3"></script>
-<script src="js/data.js?v=20261207-core-layers-3"></script>
+<script src="js/legacy-copy.js?v=20261210-map-navigation-v1"></script>
+<script src="js/data.js?v=20261210-map-navigation-v1"></script>
 <script src="js/clustering.js?v=20260928-9"></script>
 <script src="js/marker-shapes.js?v=20261102-1"></script>
 <script src="js/accommodation.js?v=20260928-15"></script>
-<script src="js/mobility-modes.js?v=20261207-core-layers-3"></script>
+<script src="js/mobility-modes.js?v=20261210-map-navigation-v1"></script>
 <script src="js/runtime-config.js?v=20260928-3"></script>
 <script src="js/spatial-command.js?v=20261202-what-if"></script>
 <script src="js/nl-command.js?v=20261202-what-if"></script>
 <script src="js/voice-input.js?v=20261124-1"></script>
-<script src="js/app.js?v=20261207-core-layers-3"></script>
+<script src="js/app.js?v=20261210-map-navigation-v1"></script>
 <script src="js/tutorial.js?v=20261205-core-indicators"></script>
 <script>
 /* The case is opt-in. Keep its DOM, styles and controller off the ordinary app

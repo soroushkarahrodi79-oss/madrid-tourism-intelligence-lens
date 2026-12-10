@@ -109,11 +109,11 @@ test("B: entering COMPARE enables Lens B and leaving it runs the existing cleanu
 });
 
 test("B: the app routes Lens B through COMPARE and keeps the existing enable/disable bodies", () => {
-  assert.match(app, /bEnabled \? activateLens\("B"\) : shell\.modes\.setMode\("COMPARE"\)/);
+  assert.match(app, /bEnabled \? selectLens\("B"\) : shell\.modes\.setMode\("COMPARE"\)/);
   assert.match(app, /if \(plan\.enableLensB\) enableLensB\(\);/);
   assert.match(app, /if \(plan\.disableLensB\) disableLensB\(\);/);
   // Leaving COMPARE still clears the focused/locked halo metric (existing contract).
-  const disable = app.slice(app.indexOf("function disableLensB()"), app.indexOf("lenses.A.marker.on(\"drag\""));
+  const disable = app.slice(app.indexOf("function disableLensB()"), app.indexOf('map.on("click"'));
   assert.match(disable, /selectedHaloMetric = null;/);
   assert.match(disable, /setHaloMetricFocus\(null, null\);/);
   assert.match(disable, /activateLens\("A"\);/);

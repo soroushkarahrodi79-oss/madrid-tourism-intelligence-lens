@@ -288,7 +288,7 @@ async function sha256Hex(buffer) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploymentCommit, onActivate, mode = "public", offerUrbanWhatIf = false }) {
+export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploymentCommit, onActivate, onPickStart, mode = "public", offerUrbanWhatIf = false }) {
   const local = mode === "local";
   const state = {
     on: false, status: null, data: null, point: null, pointB: null, distance: 500,
@@ -490,12 +490,23 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
   }
 
   function setPicking(target) {
+    if (target && onPickStart?.() === false) return;
     state.picking = target;
     map.getContainer().classList.toggle("reach-picking", Boolean(target));
     // On a phone the card would cover the map being picked.
     if (!isDesktop()) floating.setMinimised(Boolean(target));
     render();
   }
+
+  function cancelPicking() {
+    if (!state.picking) return false;
+    setPicking(null);
+    return true;
+  }
+
+  panel.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && cancelPicking()) event.preventDefault();
+  });
 
   // While waiting for the origin, a map click chooses it and nothing else. Taken in
   // the capture phase on the map container, so no Lens, layer or area handler sees it.
@@ -901,6 +912,7 @@ export function mountNetworkReach({ map, L, clampPosition, isDesktop, getDeploym
     setPointB: (lat, lon) => setPoint("b", L.latLng(lat, lon)),
     setDistance,
     setCompare,
+    cancelPicking,
     compute,
     computeCompare,
     exportDossier,

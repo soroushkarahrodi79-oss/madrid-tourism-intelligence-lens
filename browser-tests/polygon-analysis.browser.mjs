@@ -350,8 +350,13 @@ test("vertex edits stay in a draft until Apply and Cancel restores the committed
   await page.locator("#modeCityButton").click();
   await page.locator("#modePlaceButton").click();
   assert.equal(await page.locator("#spatialToolbar").isVisible(), false);
-  await page.mouse.click(825, 611);
-  assert.notDeepEqual(await lensCenters(), centers, "a suspended draft releases the map");
+  const camera = await page.evaluate(() => window.__HALO_REGRESSION__.mapView());
+  await page.mouse.move(825, 611);
+  await page.mouse.down();
+  await page.mouse.move(750, 660, { steps: 6 });
+  await page.mouse.up();
+  assert.notDeepEqual(await page.evaluate(() => window.__HALO_REGRESSION__.mapView()), camera, "a suspended draft releases map pan");
+  assert.deepEqual(await lensCenters(), centers, "navigation leaves the Lens untouched");
   assert.deepEqual((await readState(page)).ring, committed.ring);
   await page.locator("#spatialToolsToggle").click();
   assert.equal(await page.locator("#polygonEditApplyButton").isVisible(), true, "the draft is available when tools reopen");

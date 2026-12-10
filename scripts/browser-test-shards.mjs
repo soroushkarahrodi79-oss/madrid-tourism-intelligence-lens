@@ -37,6 +37,7 @@ const SHARDS = Object.freeze({
     "browser-tests/edge-panels.browser.mjs",
     "browser-tests/ambito-comparison.browser.mjs",
     "browser-tests/map-control-layout.browser.mjs",
+    "browser-tests/map-interaction.browser.mjs",
     "browser-tests/scope-rail-compact.browser.mjs",
     "browser-tests/ta3-identity.browser.mjs",
     "browser-tests/rail-ambito-layout.browser.mjs",

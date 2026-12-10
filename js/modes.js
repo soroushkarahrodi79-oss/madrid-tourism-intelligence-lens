@@ -85,6 +85,23 @@ function createModeController({ apply, lensBEnabled = () => false, initial = DEF
   };
 }
 
+// Navigation tools are transient. Scopes and analytical state belong to the
+// existing mode and lens controllers, and are never changed by this policy.
+function mapInteractionCapabilities({ mode, historical, scope, lensBEnabled, polygon }) {
+  const lens = !historical && (mode === "PLACE" || (mode === "COMPARE" && scope !== "AMBITO"));
+  return {
+    lens,
+    compare: lens && mode === "COMPARE" && lensBEnabled,
+    move: lens && !polygon,
+  };
+}
+
+function resolveMapTool({ requested, sketch, capabilities }) {
+  if (sketch && capabilities.lens) return "sketch";
+  if (requested === "pan" || (requested === "move" && capabilities.move)) return requested;
+  return "explore";
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     MODES,
@@ -93,5 +110,7 @@ if (typeof module !== "undefined" && module.exports) {
     isMode,
     planModeTransition,
     createModeController,
+    mapInteractionCapabilities,
+    resolveMapTool,
   };
 }

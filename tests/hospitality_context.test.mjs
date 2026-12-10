@@ -149,26 +149,16 @@ test("hospitality rendering stays out of radius and A/B comparison calculations"
   assert.doesNotMatch(radiusHandler, /hospitality/i);
 });
 
-test("Hospitality selection preserves the primary Lens click interaction", () => {
-  assert.match(
-    appSource,
-    /click\(event\) \{[\s\S]*?hospitalitySelectedBarrio = String\(feature\.properties\.official_id\);[\s\S]*?lenses\[active\]\.marker\.setLatLng\(event\.latlng\);[\s\S]*?refresh\(\);/
-  );
-
-  const mapClickBody = appSource.slice(
-    appSource.indexOf('map.on("click"'),
-    appSource.indexOf('map.on("zoomend"')
-  );
-  assert.match(mapClickBody, /lenses\[active\]\.marker\.setLatLng\(e\.latlng\);/);
-  assert.match(mapClickBody, /refresh\(\);/);
-  // The hospitality layer must never pre-empt the primary Lens click.
-  assert.doesNotMatch(mapClickBody, /hospitalityVisible|hospitalitySelectedBarrio/);
-  // The geometry tool owns clicks while drawing or editing (#187 and #200).
-  // No layer may add a second early return that takes the primary Lens click.
-  const earlyReturns = mapClickBody.match(/return;/g) || [];
-  assert.equal(earlyReturns.length, 1, `only the polygon-drawing guard may return early: ${mapClickBody}`);
-  assert.match(mapClickBody, /if \(polygonSketchActive\(\)\) return;/);
-  assert.match(appSource, /function polygonSketchActive\(\) \{\s*return spatialToolsOpen && \(polygonDrawing \|\| polygonEditing\);/);
+test("Hospitality selection updates its own reading and the shared map routes lens placement", () => {
+  const interaction = appSource.slice(appSource.indexOf("function rebuildHospitalityLayer()"),
+    appSource.indexOf("function applyHospitalityStyles()"));
+  assert.match(interaction, /hospitalitySelectedBarrio = String\(feature\.properties\.official_id\);/);
+  assert.match(interaction, /renderHospitalityContext\(\);/);
+  assert.match(interaction, /k11ScheduleUrlCommit\(\);/);
+  assert.doesNotMatch(interaction, /lenses\[active\]\.marker\.setLatLng/);
+  const clicks = appSource.slice(appSource.indexOf('map.on("click"'), appSource.indexOf('map.on("zoomend", rebuildDenseLayers'));
+  assert.match(clicks, /if \(tool === "move"\) placeActiveLens\(event\.latlng\)/);
+  assert.doesNotMatch(clicks, /hospitalitySelectedBarrio/);
 });
 
 test("existing accommodation catalogue remains a separate layer", () => {
