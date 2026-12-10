@@ -414,7 +414,10 @@ test("moving the Lens by a real drag never leaves a figure that looks current fo
       if (!audit.done) requestAnimationFrame(frame);
     })();
   });
-  const box = await page.locator(".leaflet-marker-draggable").first().boundingBox();
+  await page.locator("#mapNavigationToggle").click();
+  await page.locator("#mapMove").click();
+  const box = await page.locator(".leaflet-marker-draggable:has(.marker-a)").boundingBox();
+  assert.ok(box, "Move makes the active marker draggable");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 170, box.y + box.height / 2 + 95, { steps: 14 });

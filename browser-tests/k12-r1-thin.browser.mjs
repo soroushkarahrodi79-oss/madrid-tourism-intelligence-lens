@@ -189,13 +189,20 @@ test("thin: a ZOOM does NOT activate the simplification", async () => {
 test("thin: a MARKER drag (Lens pin) does NOT activate the simplification", async () => {
   const page = await newPage();
   try {
-    const box = await page.evaluate(() => { const el = document.querySelector(".leaflet-marker-draggable"); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-    assert.ok(box, "draggable lens marker present");
-    await page.mouse.move(box.x, box.y); await page.mouse.down();
-    await page.mouse.move(box.x + 30, box.y + 20, { steps: 4 });
+    await page.locator("#mapNavigationToggle").click();
+    await page.locator("#mapMove").click();
+    const before = await page.evaluate(() => window.__HALO_REGRESSION__.lensCenters().A);
+    const box = await page.locator(".leaflet-marker-draggable:has(.marker-a)").boundingBox();
+    assert.ok(box, "Move makes the active marker draggable");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 30, y + 20, { steps: 4 });
     const during = await thinActive(page);
     await page.mouse.up();
     assert.equal(during, false, "dragging a marker is not a map drag → thin must stay off");
+    assert.notDeepEqual(await page.evaluate(() => window.__HALO_REGRESSION__.lensCenters().A), before);
   } finally { await close(page); }
 });
 
