@@ -222,7 +222,51 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 }
 .spatial-toolbar label,.spatial-toolbar b,.spatial-toolbar input,.spatial-toolbar button,
 .spatial-toolbar .polygon-measure,.spatial-toolbar .spatial-toolbar-note{pointer-events:auto}
-.spatial-toolbar[hidden]{display:none}
+.spatial-toolbar[hidden],.spatial-toolbar-field[hidden]{display:none}
+/* Navigation shares the geometry disclosure's anchor, with its own compact launcher. */
+.spatial-tools-toggle[hidden],.geometry-mode[hidden],.map-navigation [hidden]{display:none}
+.map-navigation-toggle{transform:translateY(calc(100% + 6px))}
+body:has(#spatialToolsToggle[hidden]) .map-navigation-toggle{transform:none}
+.map-tool-icon{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.map-tool-icon [data-tool-icon]{display:none}
+.map-navigation-toggle[data-map-tool="explore"] [data-tool-icon="explore"],
+.map-navigation-toggle[data-map-tool="pan"] [data-tool-icon="pan"],
+.map-navigation-toggle[data-map-tool="move"] [data-tool-icon="move"],
+.map-navigation-toggle[data-map-tool="sketch"] [data-tool-icon="sketch"]{display:block}
+.map-navigation-toggle:not([data-map-tool="explore"]){border-color:var(--chrome-mobile-control-open-border)}
+.map-navigation{pointer-events:auto}
+.map-tool-grid{margin-bottom:var(--s-1)}
+.map-fit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-1)}
+.map-fit-grid p,.map-fit-initial{grid-column:1 / -1}
+.map-move-here{width:100%;margin-bottom:var(--s-1)}
+.map-navigation .geometry-mode-btn[aria-disabled="true"]{opacity:var(--map-zoom-disabled-opacity);cursor:default}
+.geometry-lens .lensbtn{display:block;padding:var(--s-1);text-align:center}
+.geometry-lens .lensbtn.active{border:1px solid;font-weight:650}
+.geometry-lens .lensbtn.active.b{border-style:dashed}
+#geometryModeNote{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
+#map[data-map-tool="explore"]{cursor:default}
+#map[data-map-tool="pan"]{cursor:grab}
+#map[data-map-tool="move"],#map[data-map-tool="sketch"]{cursor:crosshair}
+.leaflet-dragging #map,.leaflet-dragging #map .leaflet-marker-draggable{cursor:grabbing}
+#map .leaflet-lensCentre-pane .leaflet-marker-icon:not(.leaflet-marker-draggable){pointer-events:none}
+#map .leaflet-lensCentre-pane .leaflet-marker-draggable{cursor:move}
+#map .polygon-vertex{display:grid;place-items:center;cursor:move}
+#map .polygon-vertex::before{content:"";width:14px;height:14px;border:2px solid #f7fbff;border-radius:var(--r-small);background:var(--vertex-color);box-shadow:0 0 0 1px #132e44}
+#map .polygon-vertex[aria-pressed="true"]::before{border-color:#132e44;box-shadow:0 0 0 2px #f7fbff}
+#map .polygon-vertex:focus-visible{outline:2px solid var(--chrome-focus-ring-color);border-radius:var(--r-small)}
+@media (max-width:400px){
+  #mapNavigationToggle{right:calc(62px + var(--safe-right));transform:none}
+  #spatialToolbar,#mapNavigation{
+    right:calc(114px + var(--safe-right));
+    width:min(208px,calc(100vw - 126px - var(--safe-left) - var(--safe-right)))
+  }
+  body:has(#spatialToolsToggle[hidden]) #mapNavigationToggle{right:calc(10px + var(--safe-right))}
+  body:has(#spatialToolsToggle[hidden]) #mapNavigation{right:calc(62px + var(--safe-right))}
+}
+@media (max-width:400px) and (max-height:700px), (max-width:850px) and (max-height:520px){
+  body:has(#mapNavigation:not([hidden]),#spatialToolbar:not([hidden]) #geometryLensGroup:not([hidden])) :is(#analysisPanel,#panelToggle){display:none}
+  #mapNavigation, #spatialToolbar:has(#geometryLensGroup:not([hidden])){max-height:calc(100dvh - var(--header-chrome-top) - 154px - var(--safe-bottom))}
+}
 .spatial-toolbar-field{min-width:0}
 .spatial-toolbar-head{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s-2);margin-bottom:var(--s-1);font-size:var(--t-micro);color:var(--chrome-text-control-caption)}
 .spatial-toolbar-head label{min-width:0;cursor:pointer}
@@ -2443,7 +2487,7 @@ header:has(.geo-search[data-presentation="inline"]){justify-content:flex-start}
    is hidden (not removed), so no analytical layer can read as the state of 2006/2023. */
 .hist-compare-active .leaflet-pane:not(.leaflet-map-pane):not(.leaflet-tile-pane):not(.leaflet-pnoa-pane):not(.leaflet-histLeft-pane):not(.leaflet-histRight-pane){visibility:hidden}
 /* Uncluttered historical view: contemporary surfaces are collapsed with display:none (never removed), so their state returns intact on exit. */
-body.hist-compare-mode :is(#analysisPanel,#panelToggle,#panelResizeHandle),body.hist-compare-mode #spatialToolbar,body.hist-compare-mode #spatialToolsToggle,body.hist-compare-mode #geoSearchPanel,body.hist-compare-mode #geoSearchToggle,body.hist-compare-mode .rail-group:not([data-rail-group="map"]){display:none}
+body.hist-compare-mode :is(#analysisPanel,#panelToggle,#panelResizeHandle,#reachPanel,#netEvPanel),body.hist-compare-mode #spatialToolbar,body.hist-compare-mode #spatialToolsToggle,body.hist-compare-mode #geoSearchPanel,body.hist-compare-mode #geoSearchToggle,body.hist-compare-mode .rail-group:not([data-rail-group="map"]){display:none}
 .hist-divider{position:absolute;z-index:450;top:0;bottom:0;width:28px;transform:translateX(-50%);cursor:ew-resize;touch-action:none;outline:none;-webkit-tap-highlight-color:transparent}
 .hist-divider::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:3px;transform:translateX(-50%);background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.55)}
 .hist-divider[hidden]{display:none}
@@ -2827,5 +2871,5 @@ body.hist-compare-mode .hist-entry-actions,body.hist-compare-mode #histEntryNote
 .reach-compare-legend li{display:flex;align-items:center;gap:var(--s-2)}
 .reach-origin,.reach-facility{background:none;border:0}
 .reach-origin svg,.reach-facility svg{width:100%;height:100%}
-.leaflet-container.reach-picking,.leaflet-container.reach-picking .leaflet-interactive{cursor:crosshair}
+#map.reach-picking,#map.reach-picking .leaflet-interactive{cursor:crosshair}
 @media(max-width:850px){.reach-chip,.reach-distance input{min-height:44px}}

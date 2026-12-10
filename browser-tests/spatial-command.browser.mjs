@@ -144,8 +144,10 @@ function assertEquivalent(command, manual, { ignore = [] } = {}) {
 
 // ----------------------------------------------------------------- tests
 
-test("set_lens_location (coordinates) equals a real map click on Lens A", async (t) => {
+test("set_lens_location (coordinates) equals explicit map placement of Lens A", async (t) => {
   const manual = await openApp(t);
+  await manual.page.locator("#mapNavigationToggle").click();
+  await manual.page.locator("#mapMove").click();
   const point = await manual.page.evaluate(() => window.__HALO_REGRESSION__.mapClickablePoint());
   await manual.page.mouse.click(point.x, point.y);
   const expected = await world(manual.page);

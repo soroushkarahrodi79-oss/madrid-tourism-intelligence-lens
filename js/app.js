@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261207-core-layers-3";
-const AREA_PROFILE_MODULE_VERSION = "20261207-core-layers-3";
-const REGISTRY_ASSET_VERSION = "20261207-core-layers-3";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261210-map-navigation-v1";
+const AREA_PROFILE_MODULE_VERSION = "20261210-map-navigation-v1";
+const REGISTRY_ASSET_VERSION = "20261210-map-navigation-v1";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -100,7 +100,8 @@ try {
   k11InitialRestore = null;
 }
 
-const map = L.map("map", { zoomControl: true, preferCanvas: true }).setView([40.415, -3.692], 14);
+const INITIAL_MAP_VIEW = { centre: [40.415, -3.692], zoom: 14 };
+const map = L.map("map", { zoomControl: true, preferCanvas: true }).setView(INITIAL_MAP_VIEW.centre, INITIAL_MAP_VIEW.zoom);
 // Keep the legally required OSM/tile-provider credits visible; remove only
 // Leaflet’s optional promotional prefix so attribution fits narrow screens.
 map.attributionControl.setPrefix(false);
@@ -785,7 +786,7 @@ function histSideLayer(side, id = histCompare.pair[side], { staged = false } = {
 // layer is made inert while comparing (not hidden, not rewritten), so the
 // contemporary readings that stay on screen cannot be changed under imagery from
 // another year. Map display, language, appearance and the tour stay usable.
-const HIST_INERT_SELECTORS = ["#geoSearchPanel", "#geoSearchToggle", "#spatialToolsToggle", "#spatialToolbar", "#analysisPanel", '.rail-group:not([data-rail-group="map"])'];
+const HIST_INERT_SELECTORS = ["#geoSearchPanel", "#geoSearchToggle", "#spatialToolsToggle", "#spatialToolbar", "#analysisPanel", "#reachPanel", "#netEvPanel", '.rail-group:not([data-rail-group="map"])'];
 function setHistInert(on) {
   if (on) {
     histCompare.inerted = [...document.querySelectorAll(HIST_INERT_SELECTORS.join(","))].filter((el) => !el.inert);
@@ -805,6 +806,9 @@ function setHistCompare(enabled, opts = {}) {
     histCompare.saved = { pnoa: pnoaToggle.checked, centre: map.getCenter(), zoom: map.getZoom() };
     const entryView = histCompare.saved;
     histCompare.active = true;
+    window.__NETWORK_REACH__?.cancelPicking();
+    resetMapTool();
+    renderSpatialToolbar();
     // Mutually exclusive with the current-PNOA overlay: paused, restored on exit.
     setPnoa(false);
     pnoaToggle.checked = false;
@@ -880,6 +884,7 @@ function setHistCompare(enabled, opts = {}) {
     map.setView(saved.centre, saved.zoom, { animate: false });
   }
   toggle.checked = histCompare.active;
+  renderSpatialToolbar();
   renderHistStatus();
   renderHistActions();
 }
@@ -1755,6 +1760,12 @@ let polygonEditing = false;
 let polygonEditDraft = [];
 let polygonEditSelected = null;
 let spatialToolsOpen = false;
+let mapNavigationOpen = false;
+let requestedMapTool = "explore";
+let mapMoveError = false;
+let lensDrag = null;
+let vertexDrag = null;
+let interruptedMapDrag = false;
 let polygonGeometry = null;     // frozen createPolygonGeometry() result, or null
 let polygonDraftLayers = [];
 // Each lens owns its committed shape and any unfinished work. The scalar values
@@ -1782,8 +1793,10 @@ function polygonStateFor(which) {
 const polygonPane = map.createPane("lensPolygonPane");
 polygonPane.style.zIndex = "475";
 const polygonLayerGroup = L.layerGroup().addTo(map);
-const polygonContextPanes = ["overlayPane", "hospitalityPane", "licencePane", "markerPane", "tooltipPane", "popupPane"]
+const mapContextPanes = ["overlayPane", "hospitalityPane", "licencePane", "markerPane", "haloPane", "tooltipPane", "popupPane"]
   .map((name) => map.getPane(name));
+const lensCentrePane = map.createPane("lensCentrePane");
+lensCentrePane.style.zIndex = "601";
 
 let pedestrianStations = [];
 let pedestrianCounterLocations = [];
@@ -1846,7 +1859,7 @@ function markerIcon(cls) {
 
 const lenses = {
   A: {
-    marker: L.marker(defaults.A, { draggable: true, icon: markerIcon("a"), zIndexOffset: 1000 }).addTo(map),
+    marker: L.marker(defaults.A, { pane: "lensCentrePane", icon: markerIcon("a"), zIndexOffset: 1000, alt: "Lens A" }).addTo(map),
     circle: L.circle(defaults.A, {
       radius: radii.A,
       pane: "lensPane",
@@ -1860,7 +1873,7 @@ const lenses = {
     }).addTo(map),
   },
   B: {
-    marker: L.marker(defaults.B, { draggable: true, icon: markerIcon("b"), zIndexOffset: 1000 }),
+    marker: L.marker(defaults.B, { pane: "lensCentrePane", icon: markerIcon("b"), zIndexOffset: 1000, alt: "Lens B" }),
     circle: L.circle(defaults.B, {
       radius: radii.B,
       pane: "lensPane",
@@ -3134,11 +3147,17 @@ function networkReachKeepFlag(url) {
   return next.href;
 }
 if (NETWORK_REACH_ENABLED) {
-  import(moduleUrl("network-reach-view.js", "20261202-what-if")).then((module) => {
+  import(moduleUrl("network-reach-view.js", "20261210-map-navigation-v1")).then((module) => {
     window.__NETWORK_REACH__ = module.mountNetworkReach({
       map, L, clampPosition: histClampPos, isDesktop: histDesktop, getDeploymentCommit: histDeploymentCommit,
       mode: NETWORK_REACH_STAGING ? "local" : "public", offerUrbanWhatIf: true,
       onActivate: () => window.__NETWORK_EVIDENCE__?.setOn(false),
+      onPickStart() {
+        if (histCompare.active) return false;
+        resetMapTool();
+        setSpatialToolsOpen(false);
+        return true;
+      },
     });
   }).catch((error) => console.error("network reach failed to load", error));
 }
@@ -4420,7 +4439,7 @@ function setLayerVisible(name, on) {
 }
 
 function centerOf(which) {
-  const c = lenses[which].marker.getLatLng();
+  const c = lensDrag?.which === which ? lensDrag.origin : lenses[which].marker.getLatLng();
   return { lat: c.lat, lon: c.lng };
 }
 
@@ -7506,10 +7525,6 @@ function rebuildHospitalityLayer() {
           click(event) {
             L.DomEvent.stopPropagation(event);
             hospitalitySelectedBarrio = String(feature.properties.official_id);
-            if (event.latlng) {
-              lenses[active].marker.setLatLng(event.latlng);
-              refresh(); // commits the URL (incl. the new barrio) via k11ScheduleUrlCommit
-            }
             applyHospitalityStyles();
             renderHospitalityContext();
             k11ScheduleUrlCommit(); // ensure the selected barrio reaches the URL even without a lens move
@@ -8362,8 +8377,13 @@ function renderPlaceIndicators(s, geometry, heat) {
   renderCircleSummary();
 }
 
-function refresh() {
-  for (const which of ["A", "B"]) lenses[which].circle.setRadius(radiusFor(which)).setLatLng(lenses[which].marker.getLatLng());
+function refresh({ activeLensOnly = false } = {}) {
+  if (!activeLensOnly) {
+    for (const which of ["A", "B"]) {
+      const { lat, lon } = centerOf(which);
+      lenses[which].circle.setRadius(radiusFor(which)).setLatLng([lat, lon]);
+    }
+  }
   const s = statsFor(active, true);
   // Compute once and reuse the exact projections for display and export.
   const heat = heatStatsFor(active);
@@ -8371,7 +8391,8 @@ function refresh() {
   const pedestrian = renderPedestrianMetric(pedestrianStatsFor(active));
   const mix = renderMix(s);
   renderNearest(s);
-  renderCompare({ stats: s, heat, pedestrian });
+  if (activeLensOnly) updateHaloLayout();
+  else renderCompare({ stats: s, heat, pedestrian });
   updateAreaContext();
   renderPlanningContext();
   renderUrbanLicences();
@@ -8384,8 +8405,9 @@ function refresh() {
   k11ScheduleUrlCommit();
 }
 
-function activateLens(which) {
+function activateLens(which, { activeLensOnly = false } = {}) {
   if (which !== active) {
+    resetMapTool({ keepPan: true, keepNavigation: true });
     savePolygonLens(active);
     loadPolygonLens(which);
   }
@@ -8393,8 +8415,12 @@ function activateLens(which) {
   radiusSlider.value = radiusFor(which);
   renderRadiusLabels();
   applyLensBasemapStyle(activeBasemapName);
-  document.getElementById("lensAButton").className = "lensbtn a" + (which === "A" ? " active" : "");
-  document.getElementById("lensBButton").className = "lensbtn b" + (which === "B" ? " active" : "");
+  for (const side of ["A", "B"]) {
+    const button = document.getElementById("lens" + side + "Button");
+    button.classList.toggle("active", side === which);
+    if (side === "A" || bEnabled) button.setAttribute("aria-pressed", String(side === which));
+    else button.removeAttribute("aria-pressed");
+  }
   document.getElementById("lensBButton").textContent = bEnabled
     ? which === "B"
       ? "Lens B · active"
@@ -8405,7 +8431,15 @@ function activateLens(which) {
   syncLensCircleVisibility();
   renderSpatialToolbar();
   renderPolygonScope();
-  refresh();
+  refresh({ activeLensOnly });
+}
+
+function selectLens(which) {
+  if (which !== active && (which === "A" || bEnabled)) {
+    // The projected active reading changes, while the paired comparison already
+    // represents these same geometries, radii, sources and filters.
+    activateLens(which, { activeLensOnly: true });
+  }
 }
 
 function enableLensB() {
@@ -8424,6 +8458,7 @@ function enableLensB() {
 
 function disableLensB() {
   if (bEnabled) {
+    cancelLensDrag();
     map.removeLayer(lenses.B.marker);
     map.removeLayer(lenses.B.circle);
     bEnabled = false;
@@ -8437,29 +8472,25 @@ function disableLensB() {
   }
 }
 
-lenses.A.marker.on("drag", () => (active !== "A" ? activateLens("A") : refresh()));
-lenses.B.marker.on("drag", () => (active !== "B" ? activateLens("B") : refresh()));
-// Membership coalescing (P0-a, #95): the 724-polygon circle–ámbito scan is
-// deferred while a Lens marker is being dragged (the surface shows an explicit
-// pending state) and settles to the exact canonical set on release. Leaflet
-// fires `drag` continuously but `dragstart`/`dragend` once each. STAGING GATE:
-// these listeners are installed at all only when P0A_ENABLED — OFF means no
-// extra per-drag handler exists, matching pre-P0-a main exactly.
-if (P0A_ENABLED) {
-  lenses.A.marker.on("dragstart", beginPlanningMembershipInteraction);
-  lenses.B.marker.on("dragstart", beginPlanningMembershipInteraction);
-  lenses.A.marker.on("dragend", endPlanningMembershipInteraction);
-  lenses.B.marker.on("dragend", endPlanningMembershipInteraction);
+for (const which of ["A", "B"]) {
+  const marker = lenses[which].marker;
+  marker.on("dragstart", () => { lensDrag = { which, origin: marker.getLatLng() }; });
+  marker.on("dragend", () => {
+    if (lensDrag?.which !== which) return;
+    const destination = marker.getLatLng();
+    marker.setLatLng(lensDrag.origin);
+    lensDrag = null;
+    placeActiveLens(destination);
+  });
 }
-map.on("click", (e) => {
-  // While sketching, map clicks belong to the geometry tool. Editing its draft
-  // must never move the Lens centre or change the official area being read.
-  if (polygonSketchActive()) return;
-  // In COMPARE + ámbito scope a map click SELECTS an official ámbito (A then B)
-  // instead of moving a Lens; otherwise the Lens-move behaviour is unchanged.
-  if (!handleAmbitoCompareMapClick(e.latlng)) {
-    lenses[active].marker.setLatLng(e.latlng);
-    refresh();
+
+map.on("click", (event) => {
+  if (histCompare.active) return;
+  const tool = currentMapTool();
+  if (tool === "explore") handleAmbitoCompareMapClick(event.latlng);
+  if (tool === "move") placeActiveLens(event.latlng);
+  if (tool === "sketch" && polygonDrawing && (event.originalEvent?.detail ?? 0) <= 1) {
+    addPolygonVertex({ lat: event.latlng.lat, lon: event.latlng.lng });
   }
 });
 map.on("zoomend", rebuildDenseLayers);
@@ -8470,9 +8501,9 @@ map.on("zoomend", () => {
   if (licenceRenderer) licenceRenderer.options.tolerance = licenceToleranceForZoom(map.getZoom());
 });
 
-document.getElementById("lensAButton").onclick = () => activateLens("A");
+document.getElementById("lensAButton").onclick = () => selectLens("A");
 // Lens B is enabled THROUGH the COMPARE mode, which owns enableLensB/disableLensB.
-document.getElementById("lensBButton").onclick = () => (bEnabled ? activateLens("B") : shell.modes.setMode("COMPARE"));
+document.getElementById("lensBButton").onclick = () => (bEnabled ? selectLens("B") : shell.modes.setMode("COMPARE"));
 // The HATI layer control (not the navigation) enables the layer and frames the pilot.
 document.getElementById("hatiFrameButton").onclick = () => {
   if (histCompare.active) return; // comparison mode: no layer switch, no Lens move
@@ -8848,39 +8879,65 @@ function addPolygonPaths(vertices, which, { draft = false } = {}) {
 
 // Vertex handles change only the edit draft. Readings remain on the committed ring.
 function addVertexHandle(index) {
-  const vertex = polygonEditDraft[index];
-  const handle = L.circleMarker([vertex.lat, vertex.lon], {
-    pane: "lensPolygonPane", radius: 7, weight: 2, color: polygonEditSelected === index ? "#132e44" : "#f7fbff",
-    fillColor: polygonColorFor(active), fillOpacity: 1, interactive: true,
+  const { lat, lon } = polygonEditDraft[index];
+  const title = shellTemplate("mapTools.vertex", { index: index + 1 });
+  const size = matchMedia("(pointer:coarse)").matches ? 44 : 24;
+  const origin = L.latLng(lat, lon);
+  const handle = L.marker(origin, {
+    pane: "lensPolygonPane", draggable: true, autoPanOnFocus: false, title, alt: title,
+    icon: L.divIcon({ className: "polygon-vertex", iconSize: [size, size], iconAnchor: [size / 2, size / 2] }),
   });
-  handle.on("click", (event) => {
-    L.DomEvent.stopPropagation(event);
+  const select = () => {
     polygonEditSelected = index;
-    renderPolygonOnMap();
+    for (const element of polygonPane.querySelectorAll(".polygon-vertex[aria-pressed=true]")) {
+      element.setAttribute("aria-pressed", "false");
+    }
+    handle.getElement().setAttribute("aria-pressed", "true");
+    renderSpatialToolbar();
+  };
+  handle.on("click", select);
+  handle.on("dragstart", () => {
+    vertexDrag = { handle, origin: handle.getLatLng() };
+    select();
+  });
+  handle.on("drag", () => {
+    const preview = latLngsOf(polygonEditDraft);
+    preview[index] = handle.getLatLng();
+    for (const layer of polygonDraftLayers) layer.setLatLngs(preview);
+  });
+  handle.on("dragend", () => {
+    if (vertexDrag?.handle !== handle) return;
+    vertexDrag = null;
+    const position = handle.getLatLng();
+    polygonEditDraft[index] = { lat: position.lat, lon: position.lng };
     renderSpatialToolbar();
   });
-  handle.on("mousedown", () => {
-    map.dragging.disable();
-    polygonEditSelected = index;
-    const move = (event) => {
-      handle.setLatLng(event.latlng);
-      polygonEditDraft[index] = { lat: event.latlng.lat, lon: event.latlng.lng };
-      for (const layer of polygonDraftLayers) layer.setLatLngs(latLngsOf(polygonEditDraft));
-    };
-    const up = () => {
-      map.off("mousemove", move);
-      map.off("mouseup", up);
-      map.dragging.enable();
-      renderPolygonOnMap();
-      renderSpatialToolbar();
-    };
-    map.on("mousemove", move);
-    map.on("mouseup", up);
-  });
   polygonLayerGroup.addLayer(handle);
+  const icon = handle.getElement();
+  icon.setAttribute("role", "button");
+  icon.setAttribute("aria-label", title);
+  icon.setAttribute("aria-pressed", String(polygonEditSelected === index));
+  icon.addEventListener("keydown", (event) => {
+    if (event.key !== " ") return;
+    event.preventDefault();
+    select();
+  });
+  icon.style.setProperty("--vertex-color", polygonColorFor(active));
+}
+
+function cancelVertexDrag() {
+  if (!vertexDrag) return;
+  const { handle, origin } = vertexDrag;
+  vertexDrag = null;
+  interruptedMapDrag = true;
+  handle.dragging.disable();
+  handle.setLatLng(origin);
+  if (map.hasLayer(handle)) handle.dragging.enable();
+  for (const layer of polygonDraftLayers) layer.setLatLngs(latLngsOf(polygonEditDraft));
 }
 
 function renderPolygonOnMap() {
+  cancelVertexDrag();
   polygonLayerGroup.clearLayers();
   polygonDraftLayers = [];
   // Both committed outlines stay visible in Compare; a draft never replaces
@@ -8895,12 +8952,12 @@ function renderPolygonOnMap() {
       zIndexOffset: which === active ? 500 : 0,
       icon: L.divIcon({ className: `lens-polygon-label lens-polygon-label-${which.toLowerCase()}`, html: which, iconSize: [24, 24], iconAnchor: [12, 12] }) }));
   }
-  if (polygonEditing) {
+  if (polygonEditing && polygonSketchActive()) {
     polygonDraftLayers = addPolygonPaths(polygonEditDraft, active, { draft: true });
     polygonEditDraft.forEach((_, index) => addVertexHandle(index));
     return;
   }
-  if (polygonDrawing) {
+  if (polygonDrawing && polygonSketchActive()) {
     if (polygonDraft.length >= 2) addPolygonPaths(polygonDraft, active, { draft: true });
     polygonDraft.forEach((vertex) => polygonLayerGroup.addLayer(
       L.circleMarker([vertex.lat, vertex.lon], { pane: "lensPolygonPane", radius: 5, weight: 2, color: "#f7fbff", fillColor: polygonColorFor(active), fillOpacity: 1, interactive: false }),
@@ -8935,29 +8992,146 @@ function polygonToolbarState() {
   return { polygonMode, drawing: polygonDrawing, editing: polygonEditing, hasPolygon: Boolean(polygonGeometry) };
 }
 
+function mapCapabilities() {
+  const mode = shell.modes?.currentMode() ?? "PLACE";
+  return mapInteractionCapabilities({
+    mode, historical: histCompare.active, scope: mode === "COMPARE" ? ambitoCompare.scope : "LENS",
+    lensBEnabled: bEnabled, polygon: geometryMode === ANALYSIS_GEOMETRY.POLYGON,
+  });
+}
+
 function polygonSketchActive() {
-  return spatialToolsOpen && (polygonDrawing || polygonEditing);
+  return spatialToolsOpen && geometryMode === ANALYSIS_GEOMETRY.POLYGON
+    && (polygonDrawing || polygonEditing) && mapCapabilities().lens;
+}
+
+function currentMapTool() {
+  return resolveMapTool({ requested: requestedMapTool, sketch: polygonSketchActive(), capabilities: mapCapabilities() });
+}
+
+function cancelLensDrag() {
+  if (!lensDrag) return;
+  const { which, origin } = lensDrag;
+  lensDrag = null;
+  interruptedMapDrag = true;
+  const marker = lenses[which].marker;
+  marker.dragging.disable();
+  marker.setLatLng(origin);
+}
+
+function resetMapTool({ keepPan = false, keepNavigation = false } = {}) {
+  cancelVertexDrag();
+  cancelLensDrag();
+  if (!keepPan || requestedMapTool !== "pan") requestedMapTool = "explore";
+  if (!keepNavigation) mapNavigationOpen = false;
+  mapMoveError = false;
+}
+
+function placeActiveLens(point) {
+  if (currentMapTool() !== "move") return;
+  if (!inBounds(point.lat, point.lng)) {
+    mapNavigationOpen = true;
+    mapMoveError = true;
+    renderMapNavigation();
+    return;
+  }
+  const restoreFocus = document.getElementById("mapNavigation").contains(document.activeElement);
+  const marker = lenses[active].marker;
+  const changed = !marker.getLatLng().equals(point, 0);
+  resetMapTool();
+  if (changed) {
+    marker.setLatLng(point);
+    refresh();
+  }
+  renderMapNavigation();
+  if (restoreFocus) document.getElementById("mapNavigationToggle").focus();
+}
+
+function renderMapNavigation() {
+  const capabilities = mapCapabilities();
+  const tool = currentMapTool();
+  const container = map.getContainer();
+  container.dataset.mapTool = tool;
+  const isolate = tool !== "explore";
+  for (const pane of mapContextPanes) {
+    if (pane.inert !== isolate) pane.inert = isolate;
+  }
+  lensCentrePane.inert = tool === "pan" || tool === "sketch";
+  const doubleClickZoom = tool !== "sketch" && tool !== "move";
+  if (map.doubleClickZoom.enabled() !== doubleClickZoom) {
+    if (doubleClickZoom) map.doubleClickZoom.enable();
+    else map.doubleClickZoom.disable();
+  }
+  for (const which of ["A", "B"]) {
+    const marker = lenses[which].marker;
+    if (!map.hasLayer(marker)) continue;
+    const draggable = tool === "move" && which === active;
+    if (marker.dragging.enabled() !== draggable) {
+      if (draggable) marker.dragging.enable();
+      else marker.dragging.disable();
+    }
+    marker.getElement().tabIndex = -1;
+    marker.getElement().setAttribute("aria-label", shellT("mapTools.lens" + which));
+  }
+
+  const nav = document.getElementById("mapNavigation");
+  nav.hidden = !mapNavigationOpen || histCompare.active;
+  const toggle = document.getElementById("mapNavigationToggle");
+  toggle.hidden = histCompare.active;
+  toggle.dataset.mapTool = tool;
+  toggle.title = shellT("mapTools.title") + " · " + shellT("mapTools." + tool);
+  toggle.setAttribute("aria-expanded", String(!nav.hidden));
+  for (const button of nav.querySelectorAll("[data-map-tool]")) {
+    const id = button.dataset.mapTool;
+    button.setAttribute("aria-pressed", String(tool === id));
+    button.hidden = (id === "move" || id === "sketch") && !capabilities.lens;
+    if (id === "move") {
+      button.setAttribute("aria-disabled", String(!capabilities.move));
+      button.title = shellT(capabilities.move ? "mapTools.move" : "mapTools.movePolygon");
+    } else {
+      button.title = shellT("mapTools." + id);
+    }
+  }
+  const official = isMapAmbitoComparison();
+  for (const button of nav.querySelectorAll("[data-map-fit]")) {
+    const target = button.dataset.mapFit;
+    const available = official || (target === "A" ? capabilities.lens : capabilities.compare);
+    button.hidden = target !== "initial" && !available;
+    const disabled = target !== "initial" && official && !ambitoFrame(target);
+    button.toggleAttribute("disabled", disabled);
+    const label = shellT(target === "initial" ? "mapTools.initial"
+      : "mapTools." + (official ? "fitAmbito" : "fit") + (target === "both" ? "Both" : target));
+    button.setAttribute("aria-label", label);
+    button.title = label;
+  }
+  document.getElementById("mapMoveHere").hidden = tool !== "move";
+  const status = document.getElementById("mapToolStatus");
+  const hint = mapMoveError ? shellT("mapTools.moveInvalid")
+    : tool === "move" ? shellTemplate("mapTools.moveHint", { lens: shellT("mapTools.lens" + active) })
+    : tool === "sketch" ? "" : shellT("mapTools." + tool + "Hint");
+  if (status.textContent !== hint) status.textContent = hint;
 }
 
 function renderSpatialToolbar() {
   const state = polygonToolbarState();
-  const mode = shell.modes ? shell.modes.currentMode() : "PLACE";
-  if (mode === "CITY") spatialToolsOpen = false;
+  const capabilities = mapCapabilities();
+  if (!capabilities.lens && !histCompare.active) spatialToolsOpen = false;
   const toolbar = document.getElementById("spatialToolbar");
   const focused = toolbar.contains(document.activeElement) ? document.activeElement : null;
-  toolbar.hidden = !spatialToolsOpen;
-  // Phone widths: while a polygon is being drawn or edited the bottom panel is
-  // folded away (CSS, display:none, state intact) so the tools and the map get
-  // the space. Leaving drawing/editing clears the class and the panel returns.
-  const sketching = polygonSketchActive();
-  document.body.classList.toggle("polygon-drawing-active", sketching);
-  // A vertex click must reach the map even when a cluster or thematic feature is underneath.
-  for (const pane of polygonContextPanes) {
-    if (pane.inert !== sketching) pane.inert = sketching;
-  }
+  toolbar.hidden = !spatialToolsOpen || !capabilities.lens;
+  // Free the phone's map while sketching; the reading panel keeps its state.
+  document.body.classList.toggle("polygon-drawing-active", polygonSketchActive());
   const toggle = document.getElementById("spatialToolsToggle");
-  toggle.setAttribute("aria-expanded", String(spatialToolsOpen));
+  toggle.hidden = !capabilities.lens;
+  toggle.setAttribute("aria-expanded", String(!toolbar.hidden));
   toggle.title = shellT("toolbar.open");
+  document.getElementById("geometryLensGroup").hidden = !capabilities.compare;
+  for (const button of toolbar.querySelectorAll("[data-geometry-lens]")) {
+    const selected = button.dataset.geometryLens === active;
+    button.setAttribute("aria-pressed", String(selected));
+    button.classList.toggle("active", selected);
+  }
+  renderMapNavigation();
   const show = (id, visible) => { const el = document.getElementById(id); if (el) el.hidden = !visible; };
 
   for (const button of document.querySelectorAll("[data-geometry-mode]")) {
@@ -8977,6 +9151,7 @@ function renderSpatialToolbar() {
   show("polygonEditButton", !state.drawing && !state.editing && state.hasPolygon);
   show("polygonEditAddButton", state.editing);
   show("polygonEditDeleteButton", state.editing);
+  show("polygonEditMoveButton", state.editing && polygonEditSelected !== null);
   document.getElementById("polygonEditDeleteButton").disabled = polygonEditSelected === null || polygonEditDraft.length <= POLYGON_MIN_VERTICES;
   show("polygonEditApplyButton", state.editing);
   document.getElementById("polygonEditApplyButton").disabled = polygonEditDraft.length < POLYGON_MIN_VERTICES;
@@ -9111,7 +9286,8 @@ function commitPolygon(vertices) {
 function startPolygonDrawing() {
   polygonDrawing = true;
   polygonDraft = [];
-  applyGeometryState();
+  renderPolygonOnMap();
+  renderSpatialToolbar();
 }
 
 function startPolygonEditing() {
@@ -9173,7 +9349,8 @@ function cancelPolygonDrawing() {
   if (!polygonDrawing) return;
   polygonDrawing = false;
   polygonDraft = [];
-  applyGeometryState();
+  renderPolygonOnMap();
+  renderSpatialToolbar();
 }
 
 function deletePolygon() {
@@ -9188,34 +9365,134 @@ function deletePolygon() {
 
 function setGeometryMode(nextMode) {
   if (nextMode !== ANALYSIS_GEOMETRY.CIRCLE && nextMode !== ANALYSIS_GEOMETRY.POLYGON) return;
+  if (geometryMode === nextMode) return;
   geometryMode = nextMode;
-  if (nextMode === ANALYSIS_GEOMETRY.CIRCLE) {
-    polygonDrawing = false;
-    polygonDraft = [];
-    cancelPolygonEditing();
-  }
   applyGeometryState();
 }
 
 for (const button of document.querySelectorAll("[data-geometry-mode]")) {
   button.addEventListener("click", () => setGeometryMode(button.dataset.geometryMode));
 }
-document.getElementById("spatialToolsToggle").addEventListener("click", () => {
-  spatialToolsOpen = !spatialToolsOpen;
-  if (!spatialToolsOpen) { cancelPolygonDrawing(); cancelPolygonEditing(); }
+for (const button of document.querySelectorAll("[data-geometry-lens]")) {
+  button.addEventListener("click", () => {
+    const which = button.dataset.geometryLens;
+    if (!mapCapabilities().compare) return;
+    selectLens(which);
+    button.focus({ preventScroll: true });
+  });
+}
+function setSpatialToolsOpen(open) {
+  resetMapTool({ keepPan: true });
+  spatialToolsOpen = open;
+  if (open) {
+    window.__NETWORK_REACH__?.cancelPicking();
+    requestedMapTool = "explore";
+  }
+  renderPolygonOnMap();
   renderSpatialToolbar();
-  if (spatialToolsOpen) document.querySelector('[data-geometry-mode][aria-pressed="true"]').focus();
+  if (open) document.querySelector('[data-geometry-mode][aria-pressed="true"]').focus();
+}
+
+document.getElementById("spatialToolsToggle").addEventListener("click", () => setSpatialToolsOpen(!spatialToolsOpen));
+document.getElementById("mapNavigationToggle").addEventListener("click", () => {
+  const open = !mapNavigationOpen;
+  if (spatialToolsOpen) setSpatialToolsOpen(false);
+  mapNavigationOpen = open;
+  renderMapNavigation();
+  if (open) document.querySelector("#mapNavigation [data-map-tool][aria-pressed=true]")?.focus();
 });
-document.getElementById("spatialToolbar").addEventListener("keydown", (event) => {
-  if (event.key !== "Escape") return;
-  cancelPolygonDrawing();
-  cancelPolygonEditing();
-  spatialToolsOpen = false;
-  renderSpatialToolbar();
-  document.getElementById("spatialToolsToggle").focus();
-  event.preventDefault();
-  event.stopPropagation();
-});
+for (const button of document.querySelectorAll("[data-map-tool]")) {
+  button.addEventListener("click", () => {
+    if (button.hidden || button.getAttribute("aria-disabled") === "true") return;
+    const tool = button.dataset.mapTool;
+    window.__NETWORK_REACH__?.cancelPicking();
+    if (tool === "sketch") {
+      setSpatialToolsOpen(true);
+      return;
+    }
+    resetMapTool({ keepNavigation: true });
+    requestedMapTool = tool;
+    renderMapNavigation();
+  });
+}
+document.getElementById("mapMoveHere").addEventListener("click", () => placeActiveLens(map.getCenter()));
+for (const button of document.querySelectorAll("[data-map-fit]")) {
+  button.addEventListener("click", () => {
+    if (button.hidden) return;
+    mapNavigationOpen = false;
+    renderMapNavigation();
+    fitMapView(button.dataset.mapFit);
+    document.getElementById("mapNavigationToggle").focus({ preventScroll: true });
+  });
+}
+
+function isMapAmbitoComparison() {
+  return shell.modes?.currentMode() === "COMPARE" && ambitoCompare.scope === "AMBITO";
+}
+
+function ambitoFrame(target) {
+  const outlines = (ambitoCompare.polygons ?? []).filter(({ options }) =>
+    options.ambitoSide && (target === "both" || target === options.ambitoSide));
+  if (outlines.length !== (target === "both" ? 2 : 1)) return null;
+  const bounds = L.latLngBounds([]);
+  for (const outline of outlines) bounds.extend(outline.getBounds());
+  return bounds;
+}
+
+function fitMapView(target) {
+  const size = map.getSize();
+  const frame = map.getContainer().getBoundingClientRect();
+  const visibleBox = (selector) => {
+    const element = document.querySelector(selector);
+    return element?.getClientRects().length ? element.getBoundingClientRect() : null;
+  };
+  const header = visibleBox("header");
+  const rail = visibleBox("#layerRail");
+  const panel = visibleBox("#analysisPanel");
+  const docked = panel && panel.width > size.x * 0.6;
+  const zoom = visibleBox("#map .leaflet-control-zoom");
+  let left = rail ? rail.right - frame.left : 0;
+  let right = panel && !docked ? frame.right - panel.left : 0;
+  let top = header ? header.bottom - frame.top : 0;
+  if (size.x <= 850) {
+    const attribution = visibleBox("#map .leaflet-control-attribution");
+    top = Math.max(top, attribution ? attribution.bottom - frame.top : 0);
+    if (zoom) right = Math.max(right, frame.right - zoom.left);
+  } else if (zoom) {
+    left = Math.max(left, zoom.right - frame.left);
+  }
+  const bottom = docked ? frame.bottom - panel.top : 0;
+  const margin = 16;
+  const horizontal = Math.min(1, Math.max(0, size.x - 96) / (left + right + 2 * margin));
+  const vertical = Math.min(1, Math.max(0, size.y - 96) / (top + bottom + 2 * margin));
+  const options = {
+    paddingTopLeft: [(left + margin) * horizontal, (top + margin) * vertical],
+    paddingBottomRight: [(right + margin) * horizontal, (bottom + margin) * vertical],
+    maxZoom: target === "initial" ? INITIAL_MAP_VIEW.zoom : 17,
+    animate: false,
+  };
+  if (target === "initial") {
+    const { centre, zoom } = INITIAL_MAP_VIEW;
+    const point = map.project(centre, zoom);
+    const half = L.point(160, 120);
+    map.fitBounds([map.unproject(point.subtract(half), zoom), map.unproject(point.add(half), zoom)], options);
+    return;
+  }
+  if (isMapAmbitoComparison()) {
+    const extent = ambitoFrame(target);
+    if (extent) map.fitBounds(extent, options);
+    return;
+  }
+  const bounds = L.latLngBounds([]);
+  for (const side of target === "both" ? ["A", "B"] : [target]) {
+    const geometry = activeAnalysisGeometry(side);
+    bounds.extend(geometry.kind === ANALYSIS_GEOMETRY.POLYGON
+      ? L.latLngBounds(latLngsOf(geometry.ring))
+      : lenses[side].circle.getBounds());
+  }
+  map.fitBounds(bounds, options);
+}
+
 document.getElementById("polygonDrawButton")?.addEventListener("click", startPolygonDrawing);
 document.getElementById("polygonRedrawButton").addEventListener("click", startPolygonDrawing);
 document.getElementById("polygonEditButton").addEventListener("click", startPolygonEditing);
@@ -9238,6 +9515,13 @@ document.getElementById("polygonEditDeleteButton").addEventListener("click", () 
   renderPolygonOnMap();
   renderSpatialToolbar();
 });
+document.getElementById("polygonEditMoveButton").addEventListener("click", () => {
+  if (!polygonSketchActive() || !polygonEditing || polygonEditSelected === null) return;
+  const centre = map.getCenter();
+  polygonEditDraft[polygonEditSelected] = { lat: centre.lat, lon: centre.lng };
+  renderPolygonOnMap();
+  renderSpatialToolbar();
+});
 document.getElementById("polygonEditApplyButton").addEventListener("click", applyPolygonEditing);
 document.getElementById("polygonEditCancelButton").addEventListener("click", cancelPolygonEditing);
 document.getElementById("polygonUndoButton").addEventListener("click", undoPolygonVertex);
@@ -9251,11 +9535,6 @@ document.getElementById("polygonAddVertexButton")?.addEventListener("click", () 
 document.getElementById("polygonFinishButton")?.addEventListener("click", () => finishPolygonDrawing());
 document.getElementById("polygonCancelButton")?.addEventListener("click", cancelPolygonDrawing);
 document.getElementById("polygonDeleteButton")?.addEventListener("click", deletePolygon);
-
-map.on("click", (event) => {
-  if (!spatialToolsOpen || !polygonDrawing) return;
-  addPolygonVertex({ lat: event.latlng.lat, lon: event.latlng.lng });
-});
 
 // Test seams, exposed only under the same regression flag the halo tests already
 // use, so a browser test can build an EXACT ring and read back the exact point
@@ -9298,26 +9577,58 @@ if (haloRegressionRequested && haloRegressionLocal) {
   };
 }
 
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && spatialToolsOpen && event.target.closest?.("#map,#spatialToolsToggle")) {
-    cancelPolygonDrawing();
-    cancelPolygonEditing();
-    spatialToolsOpen = false;
-    renderSpatialToolbar();
-    document.getElementById("spatialToolsToggle").focus();
-    event.preventDefault();
+function mapToolKeydown(event) {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === "Enter" && event.target === map.getContainer() && polygonSketchActive() && polygonDrawing) {
+    if (finishPolygonDrawing()) event.preventDefault();
     return;
   }
-  if (!polygonSketchActive()) return;
-  if (event.key === "Escape" && polygonEditing) { cancelPolygonEditing(); event.preventDefault(); return; }
-  if (!polygonDrawing) return;
-  if (event.key === "Escape") { cancelPolygonDrawing(); event.preventDefault(); return; }
-  // Enter finishes, but never while the reader is on a button that has its own
-  // Enter behaviour.
-  if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) {
-    if (finishPolygonDrawing()) event.preventDefault();
+  if (event.key !== "Escape") return;
+  if (window.__NETWORK_REACH__?.cancelPicking()) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
   }
+  if (mapNavigationOpen || requestedMapTool === "move") {
+    resetMapTool({ keepPan: true });
+    renderMapNavigation();
+    document.getElementById("mapNavigationToggle").focus();
+  } else if (spatialToolsOpen) {
+    if (polygonSketchActive()) {
+      cancelPolygonDrawing();
+      cancelPolygonEditing();
+    }
+    setSpatialToolsOpen(false);
+    document.getElementById("spatialToolsToggle").focus();
+  } else return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+for (const id of ["map", "spatialToolbar", "spatialToolsToggle", "mapNavigation", "mapNavigationToggle"]) {
+  document.getElementById(id).addEventListener("keydown", mapToolKeydown);
+}
+// Disabling Leaflet's drag handler clears its own moved flag. A release from
+// that interrupted gesture can still synthesise a click before the next down.
+const mapSurface = map.getContainer();
+mapSurface.addEventListener("pointerdown", () => { interruptedMapDrag = false; }, true);
+mapSurface.addEventListener("click", (event) => {
+  if (!interruptedMapDrag || event.detail === 0) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, true);
+
+function cancelMapPointerOperation() {
+  if (lensDrag) {
+    cancelLensDrag();
+    renderMapNavigation();
+  }
+  cancelVertexDrag();
+}
+window.addEventListener("blur", cancelMapPointerOperation);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) cancelMapPointerOperation();
 });
+for (const name of ["pointercancel", "touchcancel"]) map.getContainer().addEventListener(name, cancelMapPointerOperation, true);
 
 syncHatiUi(false);
 syncPedestrianUi(false);
@@ -9634,9 +9945,9 @@ function renderModeUi() {
     placeSection.insertBefore(area, band ? band.nextSibling : placeSection.firstElementChild);
   }
   // Mode navigation leaves both confirmed geometries and both drafts intact.
+  if (typeof renderSpatialToolbar === "function") renderSpatialToolbar();
   renderPolygonOnMap();
   if (typeof syncLensCircleVisibility === "function") syncLensCircleVisibility();
-  if (typeof renderSpatialToolbar === "function") renderSpatialToolbar();
   if (typeof renderPolygonScope === "function") renderPolygonScope();
   shell.signature = "";
   renderScopeRail();
@@ -9653,6 +9964,7 @@ shell.modes = createModeController({
 });
 shell.modes.subscribe((mode, plan) => {
   const panel = document.getElementById("analysisPanel");
+  if (plan.changed) resetMapTool({ keepPan: true });
   if (plan.changed) shell.modeScrollPositions[plan.from] = panel.scrollTop;
   renderModeUi();
   if (plan.changed) {
@@ -10603,7 +10915,10 @@ function populateAmbitoSelects() {
 }
 
 function setCompareScope(scope) {
+  if (ambitoCompare.scope !== scope) resetMapTool({ keepPan: true });
   ambitoCompare.scope = scope;
+  renderSpatialToolbar();
+  renderPolygonOnMap();
   const line = document.getElementById("compareLine");
   if (line) line.dataset.compareScope = scope;
   const lensBtn = document.getElementById("compareScopeLens");
@@ -10681,6 +10996,7 @@ function renderAmbitoComparePolygons() {
     const layer = L.geoJSON(feature, {
       pane: "planningPane",
       interactive: false,
+      ambitoSide: which,
       style: () => ({
         color: isB ? "#43d7ff" : "#9ccdff",
         weight: 3,
@@ -10701,6 +11017,7 @@ function renderAmbitoComparePolygons() {
   if (ambitoCompare.a) draw(ambitoCompare.a, "A");
   if (ambitoCompare.b) draw(ambitoCompare.b, "B");
   ambitoCompare.polygons = layers;
+  if (mapNavigationOpen) renderMapNavigation();
 }
 
 // The reference date of one metric side from ITS OWN source family — S1

@@ -156,7 +156,7 @@ test("AC 3 clicking an official polygon selects an ámbito; the Lens is not move
     assert.equal(consumed, true, "the click is consumed as an ámbito selection");
     const selectedA = await page.evaluate(() => document.getElementById("ambitoSelectA").value);
     assert.equal(selectedA, INSIDE.code, "the clicked ámbito became selection A");
-    // In the Lens scope the same click is NOT consumed (the Lens-move path runs).
+    // In the Lens scope this click is not an official-area selection.
     await page.evaluate(() => window.__HALO_REGRESSION__.ambitoSetScope("LENS"));
     const notConsumed = await page.evaluate(([lat, lon]) => window.__HALO_REGRESSION__.ambitoClickAt(lat, lon), [INSIDE.lat, INSIDE.lon]);
     assert.equal(notConsumed, false, "ámbito-select never intercepts a click in the Lens scope");
@@ -348,15 +348,20 @@ test("AC 11 real controls + real map clicks: scope switch, ámbito select, no Le
     assert.equal(lens.polygonCount, 0, "polygons cleaned up");
     assert.equal(lens.circleBridgePresent, true);
 
-    // a REAL background map click in the Lens scope MOVES the Lens (unchanged)
+    // A background click explores. Explicit Move uses the same point to place B.
     const bgBefore = await page.evaluate(() => ({ A: window.__HALO_REGRESSION__.lensLatLng("A"), B: window.__HALO_REGRESSION__.lensLatLng("B") }));
     // a pixel guaranteed on the open map (clear of the panel, controls, markers)
     const pt = await page.evaluate(() => window.__HALO_REGRESSION__.mapClickablePoint());
     assert.ok(pt, "an on-map pixel was found");
     await page.mouse.click(pt.x, pt.y);
-    const bgAfter = await page.evaluate(() => ({ A: window.__HALO_REGRESSION__.lensLatLng("A"), B: window.__HALO_REGRESSION__.lensLatLng("B") }));
-    const moved = JSON.stringify(bgAfter.A) !== JSON.stringify(bgBefore.A) || JSON.stringify(bgAfter.B) !== JSON.stringify(bgBefore.B);
-    assert.ok(moved, "a background click still moves the active Lens in the Lens scope");
+    const centres = () => page.evaluate(() => ({ A: window.__HALO_REGRESSION__.lensLatLng("A"), B: window.__HALO_REGRESSION__.lensLatLng("B") }));
+    assert.deepEqual(await centres(), bgBefore);
+    await page.locator("#mapNavigationToggle").click();
+    await page.locator("#mapMove").click();
+    await page.mouse.click(pt.x, pt.y);
+    const bgAfter = await centres();
+    assert.deepEqual(bgAfter.A, bgBefore.A);
+    assert.notDeepEqual(bgAfter.B, bgBefore.B, "explicit placement moves the active circle only");
   } finally {
     await closePage(page);
   }

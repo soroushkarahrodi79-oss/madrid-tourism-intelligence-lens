@@ -130,11 +130,11 @@ test("the membership surface is gated by planningMembership and is the one LENS_
 test("AC-P0-12: the recomputation strategy — identity guard, coalescing and honest pending state — is wired", () => {
   // Identity guard: a per-centre+radius cache guards the scan.
   assert.match(app, /planningMembershipCache = \{ key, result \}/);
-  // Coalescing: begin/end on the real drag and slider commit paths.
-  assert.match(app, /marker\.on\("dragstart", beginPlanningMembershipInteraction\)/);
-  assert.match(app, /marker\.on\("dragend", endPlanningMembershipInteraction\)/);
+  // A marker drag keeps the original analytical location and settles once.
+  assert.match(app, /lensDrag\?\.which === which \? lensDrag\.origin : lenses\[which\]\.marker\.getLatLng\(\)/);
+  assert.match(app, /marker\.on\("dragend"[\s\S]{0,280}placeActiveLens\(destination\);/);
   assert.match(app, /radiusSlider\.onchange = endPlanningMembershipInteraction/);
-  // Honest pending state while moving, settle via refresh() on release.
+  // Radius input reports pending membership and settles on commit.
   assert.match(app, /planning\.touchedUpdating/);
   assert.match(app, /function endPlanningMembershipInteraction\(\)[\s\S]*refresh\(\)/);
 });
@@ -156,9 +156,6 @@ test("staging gate: P0A_ENABLED is fail-closed — the SAME loopback/private-LAN
 test("staging gate OFF: every P0-a-added production surface is wrapped behind P0A_ENABLED — none of it runs unconditionally", () => {
   // The promoted block's renderer refuses to render/scan when the flag is off.
   assert.match(app, /function renderPlanningMembership\(\)[\s\S]{0,400}if \(!P0A_ENABLED\) \{/);
-  // The coalescing listeners (marker dragstart/dragend) are installed only when
-  // the flag is on — OFF means these handlers do not exist at all.
-  assert.match(app, /if \(P0A_ENABLED\) \{\s*\n\s*lenses\.A\.marker\.on\("dragstart", beginPlanningMembershipInteraction\);/);
   // The radius-slider coalescing hooks are likewise conditional.
   assert.match(app, /if \(P0A_ENABLED\) beginPlanningMembershipInteraction\(\);/);
   assert.match(app, /if \(P0A_ENABLED\) radiusSlider\.onchange = endPlanningMembershipInteraction;/);

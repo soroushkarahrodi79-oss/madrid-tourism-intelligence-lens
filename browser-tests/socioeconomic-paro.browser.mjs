@@ -238,7 +238,9 @@ test("outside Madrid there is no barrio statistic: the block is absent, emptied 
 // id does not move. A browser can then never pair a new app.js with a cached registry,
 // dictionary, scope rail or Area Profile module.
 test("actual request URLs: modified resources carry the release version, unmodified data keeps its asset identity", async () => {
-  const RELEASE = "20261207-core-layers-3";
+  const index = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const RELEASE = index.match(/src="js\/app\.js\?v=([\w-]+)"/)?.[1];
+  assert.ok(RELEASE, "the app entry point declares a release version");
   const ASSET = "20261029-m3-dossier-v1";
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await context.newPage();
@@ -261,7 +263,7 @@ test("actual request URLs: modified resources carry the release version, unmodif
     await page.waitForFunction(() => document.getElementById("areaParo").dataset.state === "available");
 
     const modified = [
-      "css/app.css", "js/app.js", "js/scope-rail.js", "js/shell-copy.js", "js/legacy-copy.js",
+      "css/app.css", "js/app.js", "js/modes.js", "js/scope-rail.js", "js/shell-copy.js", "js/legacy-copy.js",
       "js/area-profile.js", "data/source_registry.json",
       // Moved to the same release by #290: the layer loader, the extraction
       // contract, the evidence-state codec and the rail-mode helpers. A browser
