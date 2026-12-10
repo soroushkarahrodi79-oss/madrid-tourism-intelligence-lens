@@ -204,6 +204,16 @@ test("Pan, zoom and fit leave readings fixed; explicit move validates and commit
   assert.equal(await focus(page), "mapNavigationToggle");
   assert.equal(await currentTool(page), "explore");
 
+  await clickTool(page, "mapMove");
+  await toggle(page).click();
+  await visibility(nav(page), false);
+  p = await point(page);
+  await page.mouse.click(p.x, p.y);
+  await visibility(nav(page), true);
+  assert.match(await page.locator("#mapToolStatus").textContent(), /inside the Madrid/);
+  assert.deepEqual(await state(page), original);
+  await page.locator("#mapMoveHere").press("Escape");
+
   await moveCamera(page, 40.416, -3.685, 15);
   await clickTool(page, "mapMove");
   p = await point(page);

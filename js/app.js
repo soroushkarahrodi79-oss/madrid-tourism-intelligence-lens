@@ -9030,6 +9030,7 @@ function resetMapTool({ keepPan = false, keepNavigation = false } = {}) {
 function placeActiveLens(point) {
   if (currentMapTool() !== "move") return;
   if (!inBounds(point.lat, point.lng)) {
+    mapNavigationOpen = true;
     mapMoveError = true;
     renderMapNavigation();
     return;
