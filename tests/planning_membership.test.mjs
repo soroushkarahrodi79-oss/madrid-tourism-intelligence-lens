@@ -132,7 +132,7 @@ test("AC-P0-12: the recomputation strategy — identity guard, coalescing and ho
   assert.match(app, /planningMembershipCache = \{ key, result \}/);
   // A marker drag keeps the original analytical location and settles once.
   assert.match(app, /lensDrag\?\.which === which \? lensDrag\.origin : lenses\[which\]\.marker\.getLatLng\(\)/);
-  assert.match(app, /marker\.on\("dragend"[\s\S]{0,280}placeActiveLens\(destination\);/);
+  assert.match(app, /marker\.on\("dragend"[\s\S]{0,280}placeActiveLens\(marker\.getLatLng\(\), origin\)/);
   assert.match(app, /radiusSlider\.onchange = endPlanningMembershipInteraction/);
   // Radius input reports pending membership and settles on commit.
   assert.match(app, /planning\.touchedUpdating/);

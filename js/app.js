@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261210-map-navigation-v1";
-const AREA_PROFILE_MODULE_VERSION = "20261210-map-navigation-v1";
-const REGISTRY_ASSET_VERSION = "20261210-map-navigation-v1";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261210-lens-drag-v1";
+const AREA_PROFILE_MODULE_VERSION = "20261210-lens-drag-v1";
+const REGISTRY_ASSET_VERSION = "20261210-lens-drag-v1";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -1765,7 +1765,7 @@ let requestedMapTool = "explore";
 let mapMoveError = false;
 let lensDrag = null;
 let vertexDrag = null;
-let interruptedMapDrag = false;
+let suppressMapClick = false;
 let polygonGeometry = null;     // frozen createPolygonGeometry() result, or null
 let polygonDraftLayers = [];
 // Each lens owns its committed shape and any unfinished work. The scalar values
@@ -1849,11 +1849,12 @@ let timestep = "15:00";
 const defaults = { A: [40.4149, -3.69], B: [40.4224, -3.7037] };
 
 function markerIcon(cls) {
+  const size = matchMedia("(pointer:coarse)").matches ? 44 : 32;
   return L.divIcon({
-    className: "",
-    html: `<div class="marker-center marker-${cls}"></div>`,
-    iconSize: [18, 18],
-    iconAnchor: [9, 9],
+    className: "lens-centre-handle",
+    html: `<div class="lens-centre-hit"><div class="marker-center marker-${cls}"></div></div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
   });
 }
 
@@ -2902,7 +2903,8 @@ function updateHaloGlyph(marker, state, layout = "full") {
 }
 
 function haloPositionsFor(which) {
-  const centerLatLng = lenses[which].marker.getLatLng();
+  const { lat, lon } = centerOf(which);
+  const centerLatLng = L.latLng(lat, lon);
   const center = map.latLngToContainerPoint(centerLatLng);
   const projectedCenter = map.project(centerLatLng);
   const onePixelEast = map.unproject(projectedCenter.add([1, 0]));
@@ -3147,7 +3149,7 @@ function networkReachKeepFlag(url) {
   return next.href;
 }
 if (NETWORK_REACH_ENABLED) {
-  import(moduleUrl("network-reach-view.js", "20261210-map-navigation-v1")).then((module) => {
+  import(moduleUrl("network-reach-view.js", "20261210-lens-drag-v1")).then((module) => {
     window.__NETWORK_REACH__ = module.mountNetworkReach({
       map, L, clampPosition: histClampPos, isDesktop: histDesktop, getDeploymentCommit: histDeploymentCommit,
       mode: NETWORK_REACH_STAGING ? "local" : "public", offerUrbanWhatIf: true,
@@ -8380,8 +8382,8 @@ function renderPlaceIndicators(s, geometry, heat) {
 function refresh({ activeLensOnly = false } = {}) {
   if (!activeLensOnly) {
     for (const which of ["A", "B"]) {
-      const { lat, lon } = centerOf(which);
-      lenses[which].circle.setRadius(radiusFor(which)).setLatLng([lat, lon]);
+      const { marker, circle } = lenses[which];
+      circle.setRadius(radiusFor(which)).setLatLng(marker.getLatLng());
     }
   }
   const s = statsFor(active, true);
@@ -8407,9 +8409,11 @@ function refresh({ activeLensOnly = false } = {}) {
 
 function activateLens(which, { activeLensOnly = false } = {}) {
   if (which !== active) {
+    const keepMove = requestedMapTool === "move";
     resetMapTool({ keepPan: true, keepNavigation: true });
     savePolygonLens(active);
     loadPolygonLens(which);
+    if (keepMove && mapCapabilities().move) requestedMapTool = "move";
   }
   active = which;
   radiusSlider.value = radiusFor(which);
@@ -8473,14 +8477,25 @@ function disableLensB() {
 }
 
 for (const which of ["A", "B"]) {
-  const marker = lenses[which].marker;
-  marker.on("dragstart", () => { lensDrag = { which, origin: marker.getLatLng() }; });
+  const { marker, circle } = lenses[which];
+  marker.on("dragstart", () => {
+    lensDrag = { which, origin: marker.getLatLng() };
+    map.getContainer().focus({ preventScroll: true });
+  });
+  marker.on("drag", ({ latlng }) => {
+    // Leaflet moves the marker first. Follow it with the rendered circle while
+    // centerOf() keeps readings, URL and export on the committed coordinates.
+    if (lensDrag?.which === which) circle.setLatLng(latlng);
+  });
   marker.on("dragend", () => {
     if (lensDrag?.which !== which) return;
-    const destination = marker.getLatLng();
-    marker.setLatLng(lensDrag.origin);
+    const { origin } = lensDrag;
     lensDrag = null;
-    placeActiveLens(destination);
+    suppressMapClick = true;
+    if (!placeActiveLens(marker.getLatLng(), origin)) {
+      marker.setLatLng(origin);
+      circle.setLatLng(origin);
+    }
   });
 }
 
@@ -8488,7 +8503,7 @@ map.on("click", (event) => {
   if (histCompare.active) return;
   const tool = currentMapTool();
   if (tool === "explore") handleAmbitoCompareMapClick(event.latlng);
-  if (tool === "move") placeActiveLens(event.latlng);
+  if (tool === "move" && (event.originalEvent?.detail ?? 0) <= 1) placeActiveLens(event.latlng);
   if (tool === "sketch" && polygonDrawing && (event.originalEvent?.detail ?? 0) <= 1) {
     addPolygonVertex({ lat: event.latlng.lat, lon: event.latlng.lng });
   }
@@ -8929,7 +8944,7 @@ function cancelVertexDrag() {
   if (!vertexDrag) return;
   const { handle, origin } = vertexDrag;
   vertexDrag = null;
-  interruptedMapDrag = true;
+  suppressMapClick = true;
   handle.dragging.disable();
   handle.setLatLng(origin);
   if (map.hasLayer(handle)) handle.dragging.enable();
@@ -9013,10 +9028,11 @@ function cancelLensDrag() {
   if (!lensDrag) return;
   const { which, origin } = lensDrag;
   lensDrag = null;
-  interruptedMapDrag = true;
-  const marker = lenses[which].marker;
+  suppressMapClick = true;
+  const { marker, circle } = lenses[which];
   marker.dragging.disable();
   marker.setLatLng(origin);
+  circle.setLatLng(origin);
 }
 
 function resetMapTool({ keepPan = false, keepNavigation = false } = {}) {
@@ -9027,24 +9043,28 @@ function resetMapTool({ keepPan = false, keepNavigation = false } = {}) {
   mapMoveError = false;
 }
 
-function placeActiveLens(point) {
-  if (currentMapTool() !== "move") return;
+function canDragActiveLens(tool, capabilities) {
+  return capabilities.move && (tool === "explore" || tool === "move");
+}
+
+function placeActiveLens(point, origin = lenses[active].marker.getLatLng()) {
+  if (!canDragActiveLens(currentMapTool(), mapCapabilities())) return false;
   if (!inBounds(point.lat, point.lng)) {
+    if (spatialToolsOpen) setSpatialToolsOpen(false);
     mapNavigationOpen = true;
     mapMoveError = true;
     renderMapNavigation();
-    return;
+    return false;
   }
-  const restoreFocus = document.getElementById("mapNavigation").contains(document.activeElement);
-  const marker = lenses[active].marker;
-  const changed = !marker.getLatLng().equals(point, 0);
-  resetMapTool();
-  if (changed) {
-    marker.setLatLng(point);
+  if (!origin.equals(point, 0)) {
+    lenses[active].marker.setLatLng(point);
     refresh();
   }
-  renderMapNavigation();
-  if (restoreFocus) document.getElementById("mapNavigationToggle").focus();
+  if (mapMoveError) {
+    mapMoveError = false;
+    renderMapNavigation();
+  }
+  return true;
 }
 
 function renderMapNavigation() {
@@ -9065,7 +9085,7 @@ function renderMapNavigation() {
   for (const which of ["A", "B"]) {
     const marker = lenses[which].marker;
     if (!map.hasLayer(marker)) continue;
-    const draggable = tool === "move" && which === active;
+    const draggable = which === active && canDragActiveLens(tool, capabilities);
     if (marker.dragging.enabled() !== draggable) {
       if (draggable) marker.dragging.enable();
       else marker.dragging.disable();
@@ -9081,15 +9101,15 @@ function renderMapNavigation() {
   toggle.dataset.mapTool = tool;
   toggle.title = shellT("mapTools.title") + " · " + shellT("mapTools." + tool);
   toggle.setAttribute("aria-expanded", String(!nav.hidden));
+  if (tool === "move") toggle.setAttribute("aria-describedby", "mapToolStatus");
+  else toggle.removeAttribute("aria-describedby");
   for (const button of nav.querySelectorAll("[data-map-tool]")) {
     const id = button.dataset.mapTool;
     button.setAttribute("aria-pressed", String(tool === id));
     button.hidden = (id === "move" || id === "sketch") && !capabilities.lens;
     if (id === "move") {
       button.setAttribute("aria-disabled", String(!capabilities.move));
-      button.title = shellT(capabilities.move ? "mapTools.move" : "mapTools.movePolygon");
-    } else {
-      button.title = shellT("mapTools." + id);
+      button.setAttribute("aria-describedby", "mapToolStatus");
     }
   }
   const official = isMapAmbitoComparison();
@@ -9102,12 +9122,14 @@ function renderMapNavigation() {
     const label = shellT(target === "initial" ? "mapTools.initial"
       : "mapTools." + (official ? "fitAmbito" : "fit") + (target === "both" ? "Both" : target));
     button.setAttribute("aria-label", label);
-    button.title = label;
   }
   document.getElementById("mapMoveHere").hidden = tool !== "move";
   const status = document.getElementById("mapToolStatus");
+  const lens = shellT("mapTools.lens" + active);
   const hint = mapMoveError ? shellT("mapTools.moveInvalid")
-    : tool === "move" ? shellTemplate("mapTools.moveHint", { lens: shellT("mapTools.lens" + active) })
+    : tool === "move" ? shellTemplate("mapTools.moveHint", { lens })
+    : capabilities.lens && !capabilities.move ? shellT("mapTools.movePolygon")
+    : tool === "explore" && capabilities.move ? shellTemplate("mapTools.dragHint", { lens })
     : tool === "sketch" ? "" : shellT("mapTools." + tool + "Hint");
   if (status.textContent !== hint) status.textContent = hint;
 }
@@ -9402,23 +9424,37 @@ document.getElementById("mapNavigationToggle").addEventListener("click", () => {
   if (open) document.querySelector("#mapNavigation [data-map-tool][aria-pressed=true]")?.focus();
 });
 for (const button of document.querySelectorAll("[data-map-tool]")) {
-  button.addEventListener("click", () => {
+  button.addEventListener("click", (event) => {
     if (button.hidden || button.getAttribute("aria-disabled") === "true") return;
     const tool = button.dataset.mapTool;
     window.__NETWORK_REACH__?.cancelPicking();
     if (tool === "sketch") {
       setSpatialToolsOpen(true);
+      if (polygonIsActiveGeometry() && !polygonSketchActive()) startPolygonEditing();
       return;
     }
     resetMapTool({ keepNavigation: true });
     requestedMapTool = tool;
     renderMapNavigation();
+    if (tool !== "move" || event.detail === 0) return;
+    // Keep keyboard actions available. Fold a pointer-opened panel only if
+    // it actually covers the centre the user is about to drag.
+    const { x, y, width, height } = lenses[active].marker.getElement().getBoundingClientRect();
+    const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+    if (hit?.closest("#mapNavigation")) {
+      mapNavigationOpen = false;
+      renderMapNavigation();
+      document.getElementById("mapNavigationToggle").focus({ preventScroll: true });
+    }
   });
 }
-document.getElementById("mapMoveHere").addEventListener("click", () => placeActiveLens(map.getCenter()));
+document.getElementById("mapMoveHere").addEventListener("click", () => {
+  if (currentMapTool() === "move") placeActiveLens(map.getCenter());
+});
 for (const button of document.querySelectorAll("[data-map-fit]")) {
   button.addEventListener("click", () => {
     if (button.hidden) return;
+    cancelLensDrag();
     mapNavigationOpen = false;
     renderMapNavigation();
     fitMapView(button.dataset.mapFit);
@@ -9589,10 +9625,11 @@ function mapToolKeydown(event) {
     event.stopPropagation();
     return;
   }
-  if (mapNavigationOpen || requestedMapTool === "move") {
+  if (lensDrag || mapNavigationOpen || requestedMapTool === "move") {
+    const focusToggle = mapNavigationOpen || requestedMapTool === "move";
     resetMapTool({ keepPan: true });
     renderMapNavigation();
-    document.getElementById("mapNavigationToggle").focus();
+    if (focusToggle) document.getElementById("mapNavigationToggle").focus();
   } else if (spatialToolsOpen) {
     if (polygonSketchActive()) {
       cancelPolygonDrawing();
@@ -9607,12 +9644,23 @@ function mapToolKeydown(event) {
 for (const id of ["map", "spatialToolbar", "spatialToolsToggle", "mapNavigation", "mapNavigationToggle"]) {
   document.getElementById(id).addEventListener("keydown", mapToolKeydown);
 }
-// Disabling Leaflet's drag handler clears its own moved flag. A release from
-// that interrupted gesture can still synthesise a click before the next down.
+// Leaflet suppresses clicks on the dragged marker. Some browsers target the
+// map on release instead, so consume that click until a new pointer gesture.
 const mapSurface = map.getContainer();
-mapSurface.addEventListener("pointerdown", () => { interruptedMapDrag = false; }, true);
+mapSurface.addEventListener("pointerdown", (event) => {
+  suppressMapClick = false;
+  if (event.pointerType !== "touch" || event.isPrimary) return;
+  // Release the marker's native drag before Leaflet starts a two-finger zoom.
+  // This includes a first contact that has not crossed the drag threshold.
+  const dragging = lenses[active].marker.dragging;
+  if (!dragging?.enabled()) return;
+  if (lensDrag) cancelLensDrag();
+  else dragging.disable();
+  suppressMapClick = true;
+  renderMapNavigation();
+}, true);
 mapSurface.addEventListener("click", (event) => {
-  if (!interruptedMapDrag || event.detail === 0) return;
+  if (!suppressMapClick || event.detail === 0) return;
   event.preventDefault();
   event.stopImmediatePropagation();
 }, true);

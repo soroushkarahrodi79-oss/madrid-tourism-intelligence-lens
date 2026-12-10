@@ -67,7 +67,9 @@ const currentTool = (page) => page.locator("#map").getAttribute("data-map-tool")
 const visibility = async (control, visible) => assert.equal(await control.isVisible(), visible);
 const clickTool = async (page, id) => {
   if (await nav(page).isHidden()) await toggle(page).click();
-  await page.locator(`#${id}`).click();
+  const control = page.locator(`#${id}`);
+  if (id === "mapMove") await control.press("Enter");
+  else await control.click();
 };
 const fit = async (page, side) => {
   if (await nav(page).isHidden()) await toggle(page).click();
@@ -223,13 +225,13 @@ test("Pan, zoom and fit leave readings fixed; explicit move validates and commit
   assert.deepEqual(await state(page), original, "map drag while armed never places a lens");
   const beforeMove = await camera(page);
   await page.locator("#mapMoveHere").press("Enter");
-  await page.waitForFunction(() => document.getElementById("map").dataset.mapTool === "explore");
+  assert.equal(await currentTool(page), "move");
   const moved = await state(page);
   assert.deepEqual(moved.lensA, original.lensA);
   assert.notDeepEqual(moved.lensB, original.lensB);
   assert.equal(moved.lensB.radiusM, original.lensB.radiusM);
   assert.deepEqual(await camera(page), beforeMove);
-  assert.equal(await focus(page), "mapNavigationToggle");
+  assert.equal(await focus(page), "mapMoveHere");
 
   await page.locator("#map").focus();
   const beforeKeyboard = await camera(page);
@@ -241,26 +243,172 @@ test("Pan, zoom and fit leave readings fixed; explicit move validates and commit
   await page.mouse.wheel(0, -120);
   await page.waitForFunction((previous) => map.getZoom() > previous, zoom);
   assert.deepEqual(await state(page), moved, "keyboard pan and trackpad-style wheel leave analytical state fixed");
+});
 
-  await fit(page, "B");
-  await clickTool(page, "mapMove");
-  const marker = await page.locator("#map .leaflet-marker-draggable:has(.marker-b)").boundingBox();
-  assert.ok(marker, "only the active centre is a draggable handle");
-  assert.equal(await page.locator("#map .leaflet-marker-draggable:has(.marker-a)").count(), 0);
-  const handle = { x: marker.x + marker.width / 2, y: marker.y + marker.height / 2 };
-  await page.mouse.move(handle.x, handle.y);
+const centreHandle = (page, side) => page.locator(
+  `#map .lens-centre-handle:has(.marker-${side.toLowerCase()})`,
+);
+async function startCentreDrag(page, side, dx, dy) {
+  const box = await centreHandle(page, side).boundingBox();
+  assert.ok(box);
+  // Start outside the visible 18 px dot but inside the circular hit area.
+  const x = box.x + box.width / 2 + 11;
+  const y = box.y + box.height / 2;
+  assert.equal(await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest(".lens-centre-hit")), { x, y }), true);
+  await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(handle.x - 55, handle.y + 25, { steps: 8 });
-  assert.deepEqual(await state(page), moved, "a provisional drag still reads the committed centre");
-  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
-  await page.mouse.up();
-  assert.deepEqual(await state(page), moved, "an interrupted drag restores the centre");
+  await page.mouse.move(x + dx, y + dy, { steps: 8 });
+}
+
+const rendered = (page, side) => page.evaluate((side) => {
+  const { marker, circle } = lenses[side];
+  const location = ({ lat, lng }) => ({ lat, lon: lng });
+  return { marker: location(marker.getLatLng()), circle: location(circle.getLatLng()), radius: circle.getRadius() };
+}, side);
+
+test("Explore drags the full active circle with a frozen reading until release, independently for A and B", async (t) => {
+  const page = await open(t);
+  await page.evaluate(() => {
+    const original = refresh;
+    refresh = (...args) => { window.__lensRefreshes++; return original(...args); };
+  });
+  for (const [side, other] of [["A", "B"], ["B", "A"]]) {
+    if (side === "B") await page.locator("#modeCompareButton").click();
+    await page.waitForFunction((side) =>
+      parseEvidenceState(location.search, { snapshotId: K11_SNAPSHOT_ID }).state?.activeLens === side, side);
+    assert.equal(await currentTool(page), "explore");
+    assert.ok((await centreHandle(page, side).boundingBox()).width >= 32);
+    assert.equal(await page.locator("#map .lens-centre-handle.leaflet-marker-draggable").count(), 1);
+    const before = await state(page);
+    const beforeCamera = await camera(page);
+    const beforeCircle = await rendered(page, side);
+    const beforeEvidence = await exportEvidence(page);
+    const beforeUrl = page.url();
+    await page.evaluate(() => { window.__lensRefreshes = 0; });
+
+    await startCentreDrag(page, side, 68, 34);
+    const preview = await rendered(page, side);
+    assert.deepEqual(preview.circle, preview.marker);
+    assert.notDeepEqual(preview.circle, beforeCircle.circle);
+    assert.equal(preview.radius, beforeCircle.radius);
+    assert.deepEqual(await state(page), before);
+    assert.deepEqual(await exportEvidence(page), beforeEvidence);
+    assert.deepEqual(await camera(page), beforeCamera);
+    assert.equal(page.url(), beforeUrl);
+    assert.equal(await page.evaluate(() => window.__lensRefreshes), 0);
+    await page.mouse.up();
+    const committed = await state(page);
+    assert.deepEqual(committed["lens" + side], { ...preview.circle, radiusM: preview.radius });
+    assert.deepEqual(committed["lens" + other], before["lens" + other]);
+    assert.deepEqual(await camera(page), beforeCamera);
+    assert.equal(await page.evaluate(() => window.__lensRefreshes), 1);
+    await page.waitForFunction((previous) => location.href !== previous, beforeUrl);
+  }
+  await clickTool(page, "mapMove");
+  await page.locator("#lensAButton").click();
   assert.equal(await currentTool(page), "move");
-  await drag(page, handle.x, handle.y, -55, 25);
-  const dragged = await state(page);
-  assert.deepEqual(dragged.lensA, moved.lensA);
-  assert.notDeepEqual(dragged.lensB, moved.lensB);
+  assert.equal(await centreHandle(page, "A").evaluate((el) => el.classList.contains("leaflet-marker-draggable")), true);
+  assert.equal(await centreHandle(page, "B").evaluate((el) => el.classList.contains("leaflet-marker-draggable")), false);
+});
+
+test("Move folds an overlapping pointer panel, stays armed and cancels previews without disturbing Pan", async (t) => {
+  const page = await open(t);
+  await toggle(page).click();
+  await page.evaluate(() => {
+    const rect = document.getElementById("mapNavigation").getBoundingClientRect();
+    const point = map.latLngToContainerPoint(lenses.A.marker.getLatLng());
+    map.panBy([point.x - rect.left - 25, point.y - rect.top - 25], { animate: false });
+  });
+  const pointOverControl = await centreHandle(page, "A").evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return !!document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest("#mapNavigation");
+  });
+  assert.equal(pointOverControl, true, "the baseline popover intercepts the centre");
+  await page.locator("#mapMove").click();
+  await visibility(nav(page), false);
+  assert.equal(await currentTool(page), "move");
+  assert.equal(await focus(page), "mapNavigationToggle");
+  await startCentreDrag(page, "A", 76, 80);
+  const firstPreview = await rendered(page, "A");
+  await page.mouse.up();
+  const first = await state(page);
+  assert.deepEqual(first.lensA, { ...firstPreview.circle, radiusM: firstPreview.radius });
+  assert.equal(await currentTool(page), "move");
+  // A click synthesized on the map by the drag gesture may arrive after
+  // Leaflet's marker dragend. It cannot be a second placement.
+  await page.evaluate(() => map.getContainer().dispatchEvent(new MouseEvent("click", {
+    detail: 1, bubbles: true, clientX: 765, clientY: 430,
+  })));
+  assert.deepEqual(await state(page), first);
+  await startCentreDrag(page, "A", 60, 75);
+  await page.mouse.up();
+  const second = await state(page);
+  assert.notDeepEqual(second.lensA, first.lensA);
+  assert.equal(await currentTool(page), "move");
+
+  const beforeCancel = await rendered(page, "A");
+  for (const interruption of ["blur", "pointercancel"]) {
+    await startCentreDrag(page, "A", -35, 40);
+    assert.deepEqual((await rendered(page, "A")).marker, (await rendered(page, "A")).circle);
+    assert.notDeepEqual(await rendered(page, "A"), beforeCancel);
+    await page.evaluate((name) => {
+      if (name === "blur") window.dispatchEvent(new Event(name));
+      else map.getContainer().dispatchEvent(new PointerEvent(name, { bubbles: true }));
+    }, interruption);
+    await page.mouse.up();
+    assert.equal(await currentTool(page), "move");
+    assert.deepEqual(await rendered(page, "A"), beforeCancel);
+    assert.deepEqual(await state(page), second);
+  }
+  await startCentreDrag(page, "A", -35, 40);
+  assert.notDeepEqual(await rendered(page, "A"), beforeCancel);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
   assert.equal(await currentTool(page), "explore");
+  assert.deepEqual(await rendered(page, "A"), beforeCancel);
+  assert.deepEqual(await state(page), second);
+
+  await clickTool(page, "mapPan");
+  await toggle(page).click();
+  const beforePan = await camera(page);
+  const box = await centreHandle(page, "A").boundingBox();
+  await drag(page, box.x + box.width / 2, box.y + box.height / 2, 60, 45);
+  assert.notDeepEqual(await camera(page), beforePan);
+  assert.deepEqual(await state(page), second);
+  assert.equal(await centreHandle(page, "A").evaluate((el) => el.classList.contains("leaflet-marker-draggable")), false);
+});
+
+test("touch drags the circle and a second contact cancels placement before pinch zoom", {
+  skip: process.env.MAP_NAV_BROWSER === "webkit" && "CDP trusted touch events are Chromium-only",
+}, async (t) => {
+  const page = await open(t, { width: 390, height: 844, touch: true, lang: "es" });
+  const cdp = await page.context().newCDPSession(page);
+  const gesture = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const box = await centreHandle(page, "A").boundingBox();
+  assert.ok(box.width >= 44 && box.height >= 44);
+  const touch = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 };
+  await gesture("touchStart", [touch]);
+  await gesture("touchMove", [{ ...touch, x: touch.x - 42, y: touch.y - 35 }]);
+  const preview = await rendered(page, "A");
+  assert.deepEqual(preview.circle, preview.marker);
+  assert.notEqual((await state(page)).lensA.lat, preview.circle.lat);
+  await gesture("touchEnd", []);
+  const moved = await state(page);
+  assert.deepEqual(moved.lensA, { ...preview.circle, radiusM: preview.radius });
+
+  const movedBox = await centreHandle(page, "A").boundingBox();
+  const original = { x: movedBox.x + movedBox.width / 2, y: movedBox.y + movedBox.height / 2, id: 1 };
+  const zoom = (await camera(page)).zoom;
+  await gesture("touchStart", [original]);
+  const first = { ...original, x: original.x - 10 };
+  await gesture("touchMove", [first]);
+  const second = { x: first.x + 82, y: first.y - 45, id: 2 };
+  await gesture("touchStart", [first, second]);
+  await gesture("touchMove", [{ ...first, x: first.x - 43 }, { ...second, x: second.x + 43 }]);
+  await gesture("touchEnd", []);
+  await page.waitForFunction((previous) => map.getZoom() > previous, zoom);
+  assert.deepEqual(await rendered(page, "A"), preview);
+  assert.deepEqual(await state(page), moved);
 });
 
 test("switching tools suspends sketches and Escape is scoped; City, Ámbito and historical capabilities", async (t) => {
@@ -281,7 +429,9 @@ test("switching tools suspends sketches and Escape is scoped; City, Ámbito and 
 
   await toggle(page).click();
   assert.equal(await page.locator("#mapMove").getAttribute("aria-disabled"), "true");
-  assert.match(await page.locator("#mapMove").getAttribute("title"), /vertices/);
+  assert.match(await page.locator("#mapToolStatus").textContent(), /vertices/);
+  assert.equal(await page.locator("#mapMove").getAttribute("aria-describedby"), "mapToolStatus");
+  assert.equal(await nav(page).locator('[data-map-fit="initial"]').getAttribute("title"), null);
   await page.locator("#modeCityButton").click();
   await toggle(page).click();
   await visibility(page.locator("#mapMove"), false);
