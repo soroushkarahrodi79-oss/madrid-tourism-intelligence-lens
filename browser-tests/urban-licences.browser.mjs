@@ -103,6 +103,10 @@ async function newPage(viewport = { width: 1366, height: 900 }) {
   });
   await page.goto(`http://127.0.0.1:${port}/?haloRegressionTest=1`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => Boolean(window.__HALO_REGRESSION__));
+  // Popup assertions exercise entity inspection, which lives in Explore.
+  await page.locator("#mapNavigationToggle").click();
+  await page.locator("#mapExplore").click();
+  await page.locator("#mapNavigationToggle").click();
   return { page, requests };
 }
 

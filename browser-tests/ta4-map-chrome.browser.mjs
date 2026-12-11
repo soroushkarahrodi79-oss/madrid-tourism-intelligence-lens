@@ -48,6 +48,11 @@ async function openApp(viewport) {
   });
   await page.goto(`http://127.0.0.1:${port}/?haloRegressionTest=1`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => Boolean(window.__HALO_REGRESSION__));
+  // This suite checks map feature tooltips; choose the feature-query tool
+  // explicitly now that Move is the default for editable circular lenses.
+  await page.locator("#mapNavigationToggle").click();
+  await page.locator("#mapExplore").click();
+  await page.locator("#mapNavigationToggle").click();
   return { page, context };
 }
 

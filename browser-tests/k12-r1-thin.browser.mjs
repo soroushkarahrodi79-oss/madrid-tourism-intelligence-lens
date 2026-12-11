@@ -305,6 +305,10 @@ test("thin: a FOCUSED cluster icon is NOT hidden while thinned (keyboard/SR safe
   // the mouse-drag activation path is covered by the other tests.
   const page = await newPage();
   try {
+    // Cluster keyboard focus is part of entity inspection, so opt into Explore.
+    await page.locator("#mapNavigationToggle").click();
+    await page.locator("#mapExplore").click();
+    await page.locator("#mapNavigationToggle").click();
     const result = await page.evaluate(() => {
       const icons = [...document.querySelectorAll(".poi-cluster-icon")];
       if (icons.length < 2) return { ok: false, reason: `need >=2 clusters, had ${icons.length}` };

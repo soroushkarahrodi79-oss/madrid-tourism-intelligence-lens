@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261211-lens-click-v1";
-const AREA_PROFILE_MODULE_VERSION = "20261211-lens-click-v1";
-const REGISTRY_ASSET_VERSION = "20261211-lens-click-v1";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261211-default-lens-move-v1";
+const AREA_PROFILE_MODULE_VERSION = "20261211-default-lens-move-v1";
+const REGISTRY_ASSET_VERSION = "20261211-default-lens-move-v1";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -807,7 +807,7 @@ function setHistCompare(enabled, opts = {}) {
     const entryView = histCompare.saved;
     histCompare.active = true;
     window.__NETWORK_REACH__?.cancelPicking();
-    resetMapTool();
+    resetMapTool({ keepRequested: true });
     renderSpatialToolbar();
     // Mutually exclusive with the current-PNOA overlay: paused, restored on exit.
     setPnoa(false);
@@ -1761,7 +1761,7 @@ let polygonEditDraft = [];
 let polygonEditSelected = null;
 let spatialToolsOpen = false;
 let mapNavigationOpen = false;
-let requestedMapTool = "explore";
+let requestedMapTool = "move";
 let mapMoveError = false;
 let lensDrag = null;
 let vertexDrag = null;
@@ -8409,11 +8409,9 @@ function refresh({ activeLensOnly = false } = {}) {
 
 function activateLens(which, { activeLensOnly = false } = {}) {
   if (which !== active) {
-    const keepMove = requestedMapTool === "move";
-    resetMapTool({ keepPan: true, keepNavigation: true });
+    resetMapTool({ keepRequested: true, keepNavigation: true });
     savePolygonLens(active);
     loadPolygonLens(which);
-    if (keepMove && mapCapabilities().move) requestedMapTool = "move";
   }
   active = which;
   radiusSlider.value = radiusFor(which);
@@ -9034,10 +9032,10 @@ function cancelLensDrag() {
   circle.setLatLng(origin);
 }
 
-function resetMapTool({ keepPan = false, keepNavigation = false } = {}) {
+function resetMapTool({ keepPan = false, keepNavigation = false, keepRequested = false } = {}) {
   cancelVertexDrag();
   cancelLensDrag();
-  if (!keepPan || requestedMapTool !== "pan") requestedMapTool = "explore";
+  if (!keepRequested && (!keepPan || requestedMapTool !== "pan")) requestedMapTool = "explore";
   if (!keepNavigation) mapNavigationOpen = false;
   mapMoveError = false;
 }
@@ -9098,10 +9096,9 @@ function renderMapNavigation() {
   const toggle = document.getElementById("mapNavigationToggle");
   toggle.hidden = histCompare.active;
   toggle.dataset.mapTool = tool;
-  toggle.title = shellT("mapTools.title") + " · " + shellT("mapTools." + tool);
   toggle.setAttribute("aria-expanded", String(!nav.hidden));
-  if (tool === "move") toggle.setAttribute("aria-describedby", "mapToolStatus");
-  else toggle.removeAttribute("aria-describedby");
+  toggle.setAttribute("aria-label", shellT("mapTools.title") + " · " + shellT("mapTools." + tool));
+  toggle.setAttribute("aria-describedby", "mapToolStatus");
   for (const button of nav.querySelectorAll("[data-map-tool]")) {
     const id = button.dataset.mapTool;
     button.setAttribute("aria-pressed", String(tool === id));
@@ -9131,6 +9128,7 @@ function renderMapNavigation() {
     : tool === "explore" && capabilities.move ? shellTemplate("mapTools.dragHint", { lens })
     : tool === "sketch" ? "" : shellT("mapTools." + tool + "Hint");
   if (status.textContent !== hint) status.textContent = hint;
+  toggle.title = `${shellT("mapTools.title")} · ${shellT("mapTools." + tool)}${hint ? ` · ${hint}` : ""}`;
 }
 
 function renderSpatialToolbar() {
@@ -9403,11 +9401,10 @@ for (const button of document.querySelectorAll("[data-geometry-lens]")) {
   });
 }
 function setSpatialToolsOpen(open) {
-  resetMapTool({ keepPan: true });
+  resetMapTool({ keepRequested: true });
   spatialToolsOpen = open;
   if (open) {
     window.__NETWORK_REACH__?.cancelPicking();
-    requestedMapTool = "explore";
   }
   renderPolygonOnMap();
   renderSpatialToolbar();
@@ -9619,18 +9616,18 @@ function mapToolKeydown(event) {
     event.stopPropagation();
     return;
   }
-  if (lensDrag || mapNavigationOpen || requestedMapTool === "move") {
-    const focusToggle = mapNavigationOpen || requestedMapTool === "move";
-    resetMapTool({ keepPan: true });
-    renderMapNavigation();
-    if (focusToggle) document.getElementById("mapNavigationToggle").focus();
-  } else if (spatialToolsOpen) {
+  if (spatialToolsOpen) {
     if (polygonSketchActive()) {
       cancelPolygonDrawing();
       cancelPolygonEditing();
     }
     setSpatialToolsOpen(false);
     document.getElementById("spatialToolsToggle").focus();
+  } else if (lensDrag || mapNavigationOpen || currentMapTool() === "move") {
+    const focusToggle = mapNavigationOpen || currentMapTool() === "move";
+    resetMapTool({ keepPan: true });
+    renderMapNavigation();
+    if (focusToggle) document.getElementById("mapNavigationToggle").focus();
   } else return;
   event.preventDefault();
   event.stopPropagation();
@@ -10013,7 +10010,7 @@ shell.modes = createModeController({
 });
 shell.modes.subscribe((mode, plan) => {
   const panel = document.getElementById("analysisPanel");
-  if (plan.changed) resetMapTool({ keepPan: true });
+  if (plan.changed) resetMapTool({ keepRequested: true });
   if (plan.changed) shell.modeScrollPositions[plan.from] = panel.scrollTop;
   renderModeUi();
   if (plan.changed) {
@@ -10964,7 +10961,7 @@ function populateAmbitoSelects() {
 }
 
 function setCompareScope(scope) {
-  if (ambitoCompare.scope !== scope) resetMapTool({ keepPan: true });
+  if (ambitoCompare.scope !== scope) resetMapTool({ keepRequested: true });
   ambitoCompare.scope = scope;
   renderSpatialToolbar();
   renderPolygonOnMap();

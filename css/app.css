@@ -234,6 +234,7 @@ body:has(#spatialToolsToggle[hidden]) .map-navigation-toggle{transform:none}
 .map-navigation-toggle[data-map-tool="move"] [data-tool-icon="move"],
 .map-navigation-toggle[data-map-tool="sketch"] [data-tool-icon="sketch"]{display:block}
 .map-navigation-toggle:not([data-map-tool="explore"]){border-color:var(--chrome-mobile-control-open-border)}
+.map-navigation-toggle[data-map-tool="move"]{background:var(--chrome-mobile-control-open-surface)}
 .map-navigation{pointer-events:auto}
 .map-tool-grid{margin-bottom:var(--s-1)}
 .map-fit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-1)}

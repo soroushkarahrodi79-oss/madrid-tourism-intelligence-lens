@@ -159,11 +159,12 @@ test("A/B geometry selector preserves both confirmed workspaces, camera, drafts 
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => k11.restored && k11CurrentState().geometryB?.ring.length === 4);
   assert.deepEqual(await state(page), mixed);
-  assert.equal(await currentTool(page), "explore");
+  assert.equal(await currentTool(page), "move");
 });
 
 test("Pan, zoom and fit leave readings fixed; explicit move validates and commits only the active circle", async (t) => {
   const page = await open(t);
+  await clickTool(page, "mapExplore");
   await page.locator("#modeCompareButton").click();
   const original = await state(page);
   const evidence = await exportEvidence(page);
@@ -266,8 +267,141 @@ const rendered = (page, side) => page.evaluate((side) => {
   return { marker: location(marker.getLatLng()), circle: location(circle.getLatLng()), radius: circle.getRadius() };
 }, side);
 
+test("Move is active immediately in Place, carries across A/B, and keeps map pan and zoom available", async (t) => {
+  const page = await open(t);
+  assert.equal(await currentTool(page), "move");
+  await visibility(nav(page), false);
+  assert.equal(await toggle(page).getAttribute("data-map-tool"), "move");
+  assert.match(await toggle(page).getAttribute("aria-label"), /Map tools.*Move active lens/);
+  assert.equal(await page.locator("#mapMove").getAttribute("aria-pressed"), "true");
+  assert.match(await page.locator("#mapToolStatus").textContent(), /Click the map.*drag.*background.*wheel/);
+
+  await page.evaluate(() => {
+    const original = refresh;
+    refresh = (...args) => { window.__lensRefreshes++; return original(...args); };
+  });
+  const before = await state(page);
+  const firstPoint = { x: 703, y: 545 };
+  const expectedAt = (point) => page.evaluate(({ x, y }) => {
+    const { lat, lng } = map.containerPointToLatLng([x, y]);
+    return { lat, lon: lng };
+  }, point);
+  const expectedA = await expectedAt(firstPoint);
+  const beforeCamera = await camera(page);
+  await page.mouse.click(firstPoint.x, firstPoint.y);
+  const placedA = await state(page);
+  assert.deepEqual(placedA.lensA, { ...expectedA, radiusM: before.lensA.radiusM });
+  assert.deepEqual(placedA.lensB, before.lensB);
+  assert.deepEqual(await camera(page), beforeCamera);
+  assert.equal(await currentTool(page), "move");
+  await visibility(nav(page), false);
+
+  const beforeDrag = await rendered(page, "A");
+  await page.evaluate(() => { window.__lensRefreshes = 0; });
+  await startCentreDrag(page, "A", 52, 31);
+  const preview = await rendered(page, "A");
+  assert.deepEqual(preview.circle, preview.marker, "the whole active circle follows the pointer before release");
+  assert.notDeepEqual(preview.circle, beforeDrag.circle);
+  assert.deepEqual(await state(page), placedA, "preview does not change committed analysis state");
+  assert.equal(await page.evaluate(() => window.__lensRefreshes), 0);
+  await page.mouse.up();
+  const committedA = await state(page);
+  assert.deepEqual(committedA.lensA, { ...preview.circle, radiusM: preview.radius });
+  assert.deepEqual(committedA.lensB, placedA.lensB);
+  assert.equal(await page.evaluate(() => window.__lensRefreshes), 1, "analysis refreshes once on release");
+  assert.equal(await currentTool(page), "move");
+
+  await page.locator("#modeCompareButton").click();
+  assert.equal(await currentTool(page), "move", "Move remains selected on entry to Compare");
+  await page.locator("#lensAButton").click();
+  assert.equal((await state(page)).activeLens, "A");
+  assert.equal(await currentTool(page), "move");
+  await page.locator("#lensBButton").click();
+  assert.equal((await state(page)).activeLens, "B");
+  assert.equal(await currentTool(page), "move", "switching A/B does not disarm Move");
+  assert.equal(await centreHandle(page, "A").evaluate((el) => el.classList.contains("leaflet-marker-draggable")), false);
+  assert.equal(await centreHandle(page, "B").evaluate((el) => el.classList.contains("leaflet-marker-draggable")), true);
+
+  const beforeB = await state(page);
+  const secondPoint = { x: 743, y: 573 };
+  const expectedB = await expectedAt(secondPoint);
+  await page.mouse.click(secondPoint.x, secondPoint.y);
+  const placedB = await state(page);
+  assert.deepEqual(placedB.lensA, beforeB.lensA);
+  assert.deepEqual(placedB.lensB, { ...expectedB, radiusM: beforeB.lensB.radiusM });
+  assert.equal(await currentTool(page), "move");
+
+  const beforePanState = await state(page);
+  const beforePanCamera = await camera(page);
+  const background = await point(page);
+  await page.evaluate(() => { window.__panSettled = new Promise((resolve) => map.once("moveend", () => resolve(true))); });
+  await drag(page, background.x, background.y, -54, 38);
+  await page.evaluate(() => window.__panSettled);
+  assert.notDeepEqual(await camera(page), beforePanCamera, "dragging the background pans the map");
+  assert.deepEqual(await state(page), beforePanState, "background pan leaves both lenses unchanged");
+  const zoom = (await camera(page)).zoom;
+  const zoomPoint = await point(page);
+  await page.mouse.move(zoomPoint.x, zoomPoint.y);
+  await page.mouse.wheel(0, -120);
+  await page.waitForFunction((previous) => map.getZoom() > previous, zoom);
+  assert.deepEqual(await state(page), beforePanState, "wheel zoom leaves both lenses unchanged");
+  assert.equal(await currentTool(page), "move");
+});
+
+test("requested Move survives a polygon lens and becomes effective again on the circular lens", async (t) => {
+  const page = await open(t);
+  assert.equal(await currentTool(page), "move");
+  await page.locator("#modeCompareButton").click();
+  await page.locator("#lensBButton").click();
+  await geom(page).click();
+  await draw(page, ring());
+  assert.deepEqual((await state(page)).geometryB.ring, ring());
+  assert.equal(await currentTool(page), "explore", "polygon capability makes Explore the effective fallback");
+
+  await page.locator("#polygonRedrawButton").click();
+  await page.evaluate(() => window.__addVertex({ lat: 40.41, lon: -3.70 }));
+  assert.equal(await currentTool(page), "sketch", "an active polygon draft takes precedence over requested Move");
+  await page.locator("#map").press("Escape");
+  assert.equal(await page.locator("#spatialToolbar").isVisible(), false, "Escape cancels the draft and closes Draw / edit");
+  assert.deepEqual((await state(page)).geometryB.ring, ring(), "Escape preserves B's committed polygon");
+
+  await page.locator("#lensAButton").click();
+  assert.equal(await currentTool(page), "move", "the unmodified Move request becomes effective on circle A again");
+  await clickTool(page, "mapExplore");
+  await page.locator("#lensBButton").click();
+  assert.equal(await currentTool(page), "explore");
+  await page.locator("#lensAButton").click();
+  assert.equal(await currentTool(page), "explore", "explicit Explore survives the unsupported polygon context");
+
+  await clickTool(page, "mapPan");
+  await page.locator("#lensBButton").click();
+  assert.equal(await currentTool(page), "pan");
+  await page.locator("#lensAButton").click();
+  assert.equal(await currentTool(page), "pan", "explicit Pan survives the unsupported polygon context");
+});
+
+test("explicit Explore and Pan choices survive mode and filter updates", async (t) => {
+  const page = await open(t);
+  await clickTool(page, "mapExplore");
+  assert.equal(await currentTool(page), "explore");
+  await page.locator("#modeCompareButton").click();
+  assert.equal(await currentTool(page), "explore");
+  await page.selectOption("#stayKindFilter", "hotel");
+  assert.equal(await currentTool(page), "explore", "filter updates do not reactivate Move");
+
+  await clickTool(page, "mapPan");
+  assert.equal(await currentTool(page), "pan");
+  await page.selectOption("#stayKindFilter", "all");
+  assert.equal(await currentTool(page), "pan", "filter updates preserve the selected navigation tool");
+  await page.locator("#modeCityButton").click();
+  assert.equal(await currentTool(page), "pan", "City keeps the user's available Pan choice");
+  await page.locator("#modePlaceButton").click();
+  assert.equal(await currentTool(page), "pan", "returning to Place does not override an explicit choice with Move");
+});
+
 test("Explore drags the full active circle with a frozen reading until release, independently for A and B", async (t) => {
   const page = await open(t);
+  await clickTool(page, "mapExplore");
   await page.evaluate(() => {
     const original = refresh;
     refresh = (...args) => { window.__lensRefreshes++; return original(...args); };
@@ -510,7 +644,7 @@ test("switching tools suspends sketches and Escape is scoped; City, Ámbito and 
   assert.notDeepEqual(await camera(page), start);
   await page.evaluate(() => document.getElementById("histExit").click());
   await visibility(toggle(page), true);
-  assert.equal(await currentTool(page), "explore");
+  assert.equal(await currentTool(page), "move");
   assert.deepEqual(await state(page), before);
 });
 
@@ -529,7 +663,7 @@ test("touch at 320px and Spanish labels keep navigation, lens selection and attr
   assert.ok(radiusBox.y + radiusBox.height <= geometryBox.y + geometryBox.height, "the radius fits below the two segments");
   assert.ok(await page.locator("#spatialToolbar").evaluate((el) => el.scrollHeight - el.clientHeight <= 1));
   await toggle(page).tap();
-  assert.equal(await toggle(page).getAttribute("aria-label"), "Herramientas del mapa");
+  assert.equal(await toggle(page).getAttribute("aria-label"), "Herramientas del mapa · Mover lente activa");
   assert.equal(await page.locator("#mapPan").textContent(), "Desplazar");
   const boxes = await page.evaluate(() => {
     const box = (el) => {
@@ -579,6 +713,7 @@ if (capture) test("capture desktop and phone before/after, with wall-clock timin
   for (const [phase, url] of [["before", baseline], ["after", base]]) {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 320, height: 640, touch: true, lang: "es" }]) {
       const page = await open(t, { ...viewport, url });
+      await page.screenshot({ path: path.join(capture, `${phase}-${viewport.width}-default.jpg`), type: "jpeg", quality: 87, animations: "disabled" });
       await page.locator("#modeCompareButton").click();
       await geom(page).click();
       if (process.env.MAP_NAV_REAL_TILES) {
