@@ -8409,11 +8409,9 @@ function refresh({ activeLensOnly = false } = {}) {
 
 function activateLens(which, { activeLensOnly = false } = {}) {
   if (which !== active) {
-    const keepMove = requestedMapTool === "move";
-    resetMapTool({ keepPan: true, keepNavigation: true });
+    resetMapTool({ keepRequested: true, keepNavigation: true });
     savePolygonLens(active);
     loadPolygonLens(which);
-    if (keepMove && mapCapabilities().move) requestedMapTool = "move";
   }
   active = which;
   radiusSlider.value = radiusFor(which);

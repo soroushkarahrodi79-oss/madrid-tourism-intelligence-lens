@@ -348,6 +348,38 @@ test("Move is active immediately in Place, carries across A/B, and keeps map pan
   assert.equal(await currentTool(page), "move");
 });
 
+test("requested Move survives a polygon lens and becomes effective again on the circular lens", async (t) => {
+  const page = await open(t);
+  assert.equal(await currentTool(page), "move");
+  await page.locator("#modeCompareButton").click();
+  await page.locator("#lensBButton").click();
+  await geom(page).click();
+  await draw(page, ring());
+  assert.deepEqual((await state(page)).geometryB.ring, ring());
+  assert.equal(await currentTool(page), "explore", "polygon capability makes Explore the effective fallback");
+
+  await page.locator("#polygonRedrawButton").click();
+  await page.evaluate(() => window.__addVertex({ lat: 40.41, lon: -3.70 }));
+  assert.equal(await currentTool(page), "sketch", "an active polygon draft takes precedence over requested Move");
+  await page.locator("#map").press("Escape");
+  assert.equal(await page.locator("#spatialToolbar").isVisible(), false, "Escape cancels the draft and closes Draw / edit");
+  assert.deepEqual((await state(page)).geometryB.ring, ring(), "Escape preserves B's committed polygon");
+
+  await page.locator("#lensAButton").click();
+  assert.equal(await currentTool(page), "move", "the unmodified Move request becomes effective on circle A again");
+  await clickTool(page, "mapExplore");
+  await page.locator("#lensBButton").click();
+  assert.equal(await currentTool(page), "explore");
+  await page.locator("#lensAButton").click();
+  assert.equal(await currentTool(page), "explore", "explicit Explore survives the unsupported polygon context");
+
+  await clickTool(page, "mapPan");
+  await page.locator("#lensBButton").click();
+  assert.equal(await currentTool(page), "pan");
+  await page.locator("#lensAButton").click();
+  assert.equal(await currentTool(page), "pan", "explicit Pan survives the unsupported polygon context");
+});
+
 test("explicit Explore and Pan choices survive mode and filter updates", async (t) => {
   const page = await open(t);
   await clickTool(page, "mapExplore");
