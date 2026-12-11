@@ -44,9 +44,9 @@ const AREA_ASSET_VERSION = "20261029-m3-dossier-v1";
 // release version, so a browser can never combine a new app.js with an old registry,
 // dictionary or Area Profile module. tests/domestic_origin_dynamics_ui.test.mjs pins
 // that they stay equal.
-const ORIGIN_CONTEXT_MODULE_VERSION = "20261210-lens-drag-v1";
-const AREA_PROFILE_MODULE_VERSION = "20261210-lens-drag-v1";
-const REGISTRY_ASSET_VERSION = "20261210-lens-drag-v1";
+const ORIGIN_CONTEXT_MODULE_VERSION = "20261211-lens-click-v1";
+const AREA_PROFILE_MODULE_VERSION = "20261211-lens-click-v1";
+const REGISTRY_ASSET_VERSION = "20261211-lens-click-v1";
 const moduleUrl = (name, version = AREA_ASSET_VERSION) => new URL(`${name}?v=${version}`, MODULE_BASE).href;
 
 // K11 (#73): the evidence-snapshot identity carried in a shared link, so a reader
@@ -3149,7 +3149,7 @@ function networkReachKeepFlag(url) {
   return next.href;
 }
 if (NETWORK_REACH_ENABLED) {
-  import(moduleUrl("network-reach-view.js", "20261210-lens-drag-v1")).then((module) => {
+  import(moduleUrl("network-reach-view.js", "20261211-lens-click-v1")).then((module) => {
     window.__NETWORK_REACH__ = module.mountNetworkReach({
       map, L, clampPosition: histClampPos, isDesktop: histDesktop, getDeploymentCommit: histDeploymentCommit,
       mode: NETWORK_REACH_STAGING ? "local" : "public", offerUrbanWhatIf: true,
@@ -8503,7 +8503,6 @@ map.on("click", (event) => {
   if (histCompare.active) return;
   const tool = currentMapTool();
   if (tool === "explore") handleAmbitoCompareMapClick(event.latlng);
-  if (tool === "move" && (event.originalEvent?.detail ?? 0) <= 1) placeActiveLens(event.latlng);
   if (tool === "sketch" && polygonDrawing && (event.originalEvent?.detail ?? 0) <= 1) {
     addPolygonVertex({ lat: event.latlng.lat, lon: event.latlng.lng });
   }
@@ -9435,17 +9434,12 @@ for (const button of document.querySelectorAll("[data-map-tool]")) {
     }
     resetMapTool({ keepNavigation: true });
     requestedMapTool = tool;
+    // Leave the map clear for a pointer placement. Keyboard activation keeps
+    // the controls open so "Move to map centre" is next in the tab order.
+    const pointerPlacement = tool === "move" && event.detail > 0;
+    if (pointerPlacement) mapNavigationOpen = false;
     renderMapNavigation();
-    if (tool !== "move" || event.detail === 0) return;
-    // Keep keyboard actions available. Fold a pointer-opened panel only if
-    // it actually covers the centre the user is about to drag.
-    const { x, y, width, height } = lenses[active].marker.getElement().getBoundingClientRect();
-    const hit = document.elementFromPoint(x + width / 2, y + height / 2);
-    if (hit?.closest("#mapNavigation")) {
-      mapNavigationOpen = false;
-      renderMapNavigation();
-      document.getElementById("mapNavigationToggle").focus({ preventScroll: true });
-    }
+    if (pointerPlacement) document.getElementById("mapNavigationToggle").focus({ preventScroll: true });
   });
 }
 document.getElementById("mapMoveHere").addEventListener("click", () => {
@@ -9659,10 +9653,17 @@ mapSurface.addEventListener("pointerdown", (event) => {
   suppressMapClick = true;
   renderMapNavigation();
 }, true);
+map.on("dragstart boxzoomstart", () => {
+  if (requestedMapTool === "move") suppressMapClick = true;
+});
 mapSurface.addEventListener("click", (event) => {
-  if (!suppressMapClick || event.detail === 0) return;
+  const placing = currentMapTool() === "move" && event.button === 0 && !event.target.closest(".leaflet-control");
+  if (!placing && (!suppressMapClick || event.detail === 0)) return;
+  // Move owns the click before Leaflet can dispatch to a layer or apply
+  // its drag filtering. The next pointerdown starts an independent placement.
   event.preventDefault();
   event.stopImmediatePropagation();
+  if (placing && !suppressMapClick) placeActiveLens(map.mouseEventToLatLng(event));
 }, true);
 
 function cancelMapPointerOperation() {

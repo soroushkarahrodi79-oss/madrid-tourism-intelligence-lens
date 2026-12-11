@@ -311,6 +311,55 @@ test("Explore drags the full active circle with a frozen reading until release, 
   assert.equal(await centreHandle(page, "B").evaluate((el) => el.classList.contains("leaflet-marker-draggable")), false);
 });
 
+test("Move places the active circle at map clicks over features and after a drag", async (t) => {
+  const page = await open(t);
+  await page.locator("#modeCompareButton").click();
+  await page.locator("#lensAButton").click();
+  await toggle(page).click();
+  await page.locator("#mapMove").click();
+  await visibility(nav(page), false);
+  assert.equal(await currentTool(page), "move");
+
+  const firstPoint = { x: 703, y: 545 };
+  const expectedAt = (point) => page.evaluate(({ x, y }) => {
+    const { lat, lng } = map.containerPointToLatLng([x, y]);
+    return { lat, lon: lng };
+  }, point);
+  await page.evaluate(({ x, y }) => {
+    // Leaflet normally consumes this hit on the layer. Move owns the click.
+    L.marker(map.containerPointToLatLng([x, y]), {
+      pane: "lensCentrePane", bubblingMouseEvents: false,
+      icon: L.divIcon({ className: "move-test-feature", html: "•", iconSize: [24, 24] }),
+    }).on("click", () => { window.__moveTestFeatureClicks++; }).addTo(map);
+    window.__moveTestFeatureClicks = 0;
+  }, firstPoint);
+  assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.matches(".move-test-feature"), firstPoint), true);
+  const original = await state(page);
+  const expectedA = await expectedAt(firstPoint);
+  await page.mouse.click(firstPoint.x, firstPoint.y);
+  assert.deepEqual((await state(page)).lensA, { ...expectedA, radiusM: original.lensA.radiusM });
+  assert.deepEqual((await state(page)).lensB, original.lensB);
+  assert.equal(await page.evaluate(() => window.__moveTestFeatureClicks), 0);
+
+  await page.locator("#lensBButton").click();
+  await startCentreDrag(page, "B", 48, 41);
+  await page.mouse.up();
+  const afterDrag = await state(page);
+  const secondPoint = { x: 743, y: 573 };
+  const expectedB = await expectedAt(secondPoint);
+  // A real pointer gesture can carry detail > 1 in a rapid series.
+  await page.mouse.move(secondPoint.x, secondPoint.y);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  assert.deepEqual((await state(page)).lensA, afterDrag.lensA);
+  assert.deepEqual((await state(page)).lensB, { ...expectedB, radiusM: original.lensB.radiusM });
+  assert.equal(await currentTool(page), "move");
+
+  const placed = await state(page);
+  await page.locator("#map .leaflet-control-zoom-in").click();
+  assert.deepEqual(await state(page), placed, "Leaflet controls still act on the camera");
+});
+
 test("Move folds an overlapping pointer panel, stays armed and cancels previews without disturbing Pan", async (t) => {
   const page = await open(t);
   await toggle(page).click();
@@ -508,6 +557,18 @@ test("touch at 320px and Spanish labels keep navigation, lens selection and attr
   const before = await state(page);
   await nav(page).locator('[data-map-fit="both"]').tap();
   assert.deepEqual(await state(page), before);
+
+  await toggle(page).tap();
+  await page.locator("#mapMove").tap();
+  await visibility(nav(page), false);
+  const target = await point(page);
+  assert.ok(target, "a touchable point is available on the map");
+  await page.touchscreen.tap(target.x, target.y);
+  const placed = await state(page);
+  assert.notDeepEqual(placed.lensA, before.lensA);
+  assert.deepEqual(placed.lensB, before.lensB);
+  assert.equal(placed.lensA.radiusM, before.lensA.radiusM);
+  assert.equal(await currentTool(page), "move");
 });
 
 const capture = process.env.MAP_NAV_CAPTURE_DIR;

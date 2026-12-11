@@ -6,7 +6,7 @@ La reproducción con puntero de navegador en producción y en el checkout de `43
 
 - Explorar y Mover permiten arrastrar el centro de la lente circular activa. El objetivo interior tiene 32 px con puntero fino y 44 px con puntero grueso. Solo la lente activa recibe el gesto. Desplazar deja que la cámara responda desde ese mismo punto.
 - Los eventos nativos de Leaflet mueven el marcador y el círculo dibujado durante el arrastre. El centro confirmado sigue alimentando lecturas, halo, URL y exportaciones. Al soltar dentro de la envolvente de Madrid se actualiza una vez. Escape, la pérdida de foco, una cancelación del puntero o un segundo contacto restauran la previsualización. [Eventos de arrastre de Leaflet 1.9.4](https://github.com/Leaflet/Leaflet/blob/v1.9.4/src/layer/marker/Marker.Drag.js)
-- Mover sigue seleccionado después de arrastrar, pulsar en el mapa o usar «Mover al centro del mapa». Si la activación por puntero deja el centro debajo del panel, el panel se pliega y el modo sigue visible en el lanzador. La activación por teclado conserva el acceso a «Mover al centro del mapa». El panel indica cuándo corresponde usar Dibujar / editar para modificar los vértices de un polígono.
+- Mover sigue seleccionado después de arrastrar, pulsar en el mapa o usar «Mover al centro del mapa». Al activar Mover con el puntero, el panel se pliega para dejar libre el mapa y el modo sigue visible en el lanzador. La activación por teclado conserva el acceso a «Mover al centro del mapa». El panel indica cuándo corresponde usar Dibujar / editar para modificar los vértices de un polígono.
 
 ## Evidencia
 
@@ -15,7 +15,7 @@ La reproducción con puntero de navegador en producción y en el checkout de `43
 | Herramientas del mapa | [Antes](before-tools.jpg) | [Después](after-tools.jpg) |
 | Mismo desplazamiento con el botón aún pulsado | [Antes](before-mid-drag.jpg) | [Después](after-mid-drag.jpg) |
 
-Las pruebas del navegador ejercitan arrastre con puntero, radios y centros independientes A/B, previsualización, un recálculo al soltar, URL/exportaciones, bloqueo de clic residual, persistencia de Mover, panel superpuesto, Pan y cancelación. Chromium también ejecuta arrastre y pinza mediante toque emulado. WebKit ejecuta los casos de puntero, teclado y toque emulado a 320 px. La prueba de ámbitos P0-a usa solo los artefactos locales para eliminar la dependencia del arranque de las fuentes POI externas.
+Las pruebas del navegador ejercitan arrastre con puntero, radios y centros independientes A/B, previsualización, un recálculo al soltar, URL/exportaciones, bloqueo de clic residual, persistencia de Mover, panel superpuesto, clics sucesivos sobre el mapa, Pan y cancelación. Chromium también ejecuta arrastre y pinza mediante toque emulado. WebKit ejecuta los casos de puntero, teclado y toque emulado a 320 px. La prueba de ámbitos P0-a usa solo los artefactos locales para eliminar la dependencia del arranque de las fuentes POI externas.
 
 ## Aceptación con equipo físico
 
