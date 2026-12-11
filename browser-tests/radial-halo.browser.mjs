@@ -71,6 +71,11 @@ async function newPage(viewport = { width: 1366, height: 1024 }) {
 // hidden by default so both lenses' bars sit over open map for geometry reads.
 async function openCompare(viewport, { panels = false, zoom = 13 } = {}) {
   const page = await newPage(viewport);
+  // Compare halo controls and map-space clicks are inspected here, so use the
+  // explicit feature-query tool while exercising those interactions.
+  await page.locator("#mapNavigationToggle").click();
+  await page.locator("#mapExplore").click();
+  await page.locator("#mapNavigationToggle").click();
   await page.locator("#lensBButton").click();
   // K4: the full table and the sensitivity check live in COMPARE Detail, one
   // disclosure. Opening it is a locator-level change; no assertion changes.

@@ -86,6 +86,11 @@ async function newPage(viewport = { width: 1366, height: 900 }) {
     const section = document.getElementById("planningAmbito");
     return section && section.dataset.state && section.dataset.state !== "loading";
   });
+  // The suite clicks official map polygons in both scopes. Preserve that
+  // inspection path as an explicit user choice under the new Move default.
+  await page.locator("#mapNavigationToggle").click();
+  await page.locator("#mapExplore").click();
+  await page.locator("#mapNavigationToggle").click();
   await page.evaluate(() => window.__HALO_REGRESSION__.enterMode("COMPARE"));
   page.context_ = context;
   page.offOrigin_ = offOrigin;

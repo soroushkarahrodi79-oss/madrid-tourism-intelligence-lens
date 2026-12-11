@@ -76,6 +76,11 @@ async function openPage({ viewport = { width: 1280, height: 800 }, hist = {}, pn
   });
   await page.goto(`http://127.0.0.1:${port}/?lang=en`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#histToggle", { state: "attached" });
+  // Historical comparison assertions exercise feature/context restoration, so
+  // opt into Explore explicitly now that editable circle placement is default.
+  await page.locator("#mapNavigationToggle").click();
+  await page.locator("#mapExplore").click();
+  await page.locator("#mapNavigationToggle").click();
   return { page, context, histRequests, pnoaRequests, net };
 }
 // The halo placement note ("hidden: overlapped by a panel" vs "at the map edge") legitimately follows

@@ -9618,18 +9618,18 @@ function mapToolKeydown(event) {
     event.stopPropagation();
     return;
   }
-  if (lensDrag || mapNavigationOpen || requestedMapTool === "move") {
-    const focusToggle = mapNavigationOpen || requestedMapTool === "move";
-    resetMapTool({ keepPan: true });
-    renderMapNavigation();
-    if (focusToggle) document.getElementById("mapNavigationToggle").focus();
-  } else if (spatialToolsOpen) {
+  if (spatialToolsOpen) {
     if (polygonSketchActive()) {
       cancelPolygonDrawing();
       cancelPolygonEditing();
     }
     setSpatialToolsOpen(false);
     document.getElementById("spatialToolsToggle").focus();
+  } else if (lensDrag || mapNavigationOpen || currentMapTool() === "move") {
+    const focusToggle = mapNavigationOpen || currentMapTool() === "move";
+    resetMapTool({ keepPan: true });
+    renderMapNavigation();
+    if (focusToggle) document.getElementById("mapNavigationToggle").focus();
   } else return;
   event.preventDefault();
   event.stopPropagation();
