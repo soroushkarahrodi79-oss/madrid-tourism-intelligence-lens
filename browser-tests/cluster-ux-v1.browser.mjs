@@ -63,6 +63,11 @@ async function open(appearance, { reducedMotion = "no-preference", query = "?lan
   await page.waitForFunction(() => typeof map !== "undefined");
   await page.evaluate(() => { map.setView([40.408, -3.70], 14, { animate: false }); return 0; });
   await page.waitForFunction(() => document.querySelectorAll(".cluster-stay").length > 0 && document.querySelectorAll(".cluster-bike").length > 0);
+  // This suite exercises cluster inspection, so choose Explore explicitly now
+  // that Move is the default interaction for an editable circular Lens.
+  await page.locator("#mapNavigationToggle").click();
+  await page.locator("#mapExplore").click();
+  await page.locator("#mapNavigationToggle").click();
   return { page, ctx, errors };
 }
 
