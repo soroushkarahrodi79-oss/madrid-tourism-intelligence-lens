@@ -239,6 +239,9 @@ body:has(#spatialToolsToggle[hidden]) .map-navigation-toggle{transform:none}
 .map-fit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-1)}
 .map-fit-grid p,.map-fit-initial{grid-column:1 / -1}
 .map-move-here{width:100%;margin-bottom:var(--s-1)}
+.map-navigation .geometry-mode-btn{border:1px solid var(--map-zoom-edge);background:var(--map-zoom-surface);color:var(--map-zoom-text)}
+.map-navigation .geometry-mode-btn:not([aria-disabled="true"]):hover{background:var(--map-zoom-hover-surface);border-color:var(--chrome-mobile-control-open-border)}
+.map-navigation .geometry-mode-btn[aria-pressed="true"]{background:var(--chrome-mobile-control-open-surface);border-color:var(--chrome-mobile-control-open-border)}
 .map-navigation .geometry-mode-btn[aria-disabled="true"]{opacity:var(--map-zoom-disabled-opacity);cursor:default}
 .geometry-lens .lensbtn{display:block;padding:var(--s-1);text-align:center}
 .geometry-lens .lensbtn.active{border:1px solid;font-weight:650}
@@ -248,8 +251,11 @@ body:has(#spatialToolsToggle[hidden]) .map-navigation-toggle{transform:none}
 #map[data-map-tool="pan"]{cursor:grab}
 #map[data-map-tool="move"],#map[data-map-tool="sketch"]{cursor:crosshair}
 .leaflet-dragging #map,.leaflet-dragging #map .leaflet-marker-draggable{cursor:grabbing}
-#map .leaflet-lensCentre-pane .leaflet-marker-icon:not(.leaflet-marker-draggable){pointer-events:none}
-#map .leaflet-lensCentre-pane .leaflet-marker-draggable{cursor:move}
+#map .lens-centre-handle{pointer-events:none}
+#map .lens-centre-hit{display:grid;place-items:center;width:100%;height:100%;clip-path:circle()}
+#map:not(.reach-picking) .lens-centre-handle.leaflet-marker-draggable .lens-centre-hit{pointer-events:auto;cursor:grab}
+#map .lens-centre-handle.leaflet-marker-draggable .lens-centre-hit:hover{background:color-mix(in srgb,var(--map-zoom-text) 15%,transparent)}
+body.leaflet-dragging #map .lens-centre-handle.leaflet-marker-draggable .lens-centre-hit{cursor:grabbing}
 #map .polygon-vertex{display:grid;place-items:center;cursor:move}
 #map .polygon-vertex::before{content:"";width:14px;height:14px;border:2px solid #f7fbff;border-radius:var(--r-small);background:var(--vertex-color);box-shadow:0 0 0 1px #132e44}
 #map .polygon-vertex[aria-pressed="true"]::before{border-color:#132e44;box-shadow:0 0 0 2px #f7fbff}

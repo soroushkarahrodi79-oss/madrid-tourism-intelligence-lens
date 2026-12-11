@@ -61,6 +61,10 @@ async function newPage(staged) {
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
+  // The gate uses committed planning data. Live POI fallbacks can take longer
+  // than the readiness budget before the app loads those artifacts.
+  await page.route("**/*", (route) => new URL(route.request().url()).hostname === "127.0.0.1"
+    ? route.continue() : route.abort());
   const query = staged ? "haloRegressionTest=1&p0aStaging=1" : "haloRegressionTest=1";
   await page.goto(`http://127.0.0.1:${port}/?${query}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => Boolean(window.__HALO_REGRESSION__));

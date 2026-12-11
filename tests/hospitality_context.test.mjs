@@ -157,7 +157,7 @@ test("Hospitality selection updates its own reading and the shared map routes le
   assert.match(interaction, /k11ScheduleUrlCommit\(\);/);
   assert.doesNotMatch(interaction, /lenses\[active\]\.marker\.setLatLng/);
   const clicks = appSource.slice(appSource.indexOf('map.on("click"'), appSource.indexOf('map.on("zoomend", rebuildDenseLayers'));
-  assert.match(clicks, /if \(tool === "move"\) placeActiveLens\(event\.latlng\)/);
+  assert.match(appSource, /if \(placing && !suppressMapClick\) placeActiveLens\(map\.mouseEventToLatLng\(event\)\)/);
   assert.doesNotMatch(clicks, /hospitalitySelectedBarrio/);
 });
 
