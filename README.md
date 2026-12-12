@@ -355,8 +355,11 @@ including comparing two places at once.
   (September 2026) and never calls it a reference date
 - **Official planning ámbitos** (724 polygons with their exact official codes) —
   Ayuntamiento de Madrid, DG de Planeamiento, through the Geoportal-catalogued
-  planning WFS, under the municipality's general reuse conditions with
-  attribution. Geometry and identifier only: no quantity is taken from it, and
+  planning WFS, with attribution under the municipality's general reuse conditions
+  recorded at build time. The later institutional response R-1409 (2026-11-24)
+  identifies CC BY 4.0 as the current Geoportal reference; its effective date
+  and applicability to the earlier artifact remain unspecified. See
+  [provenance](docs/DATA_PROVENANCE.md#institutional-clarification-r-1409-2026-11-24). Geometry and identifier only: no quantity is taken from it, and
   the publisher declares no date for it
 - **Published ámbito development state and available buildability** —
   Ayuntamiento de Madrid, DG de Planificación Estratégica, datasets *PGOUM 97.

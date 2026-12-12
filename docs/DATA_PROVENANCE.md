@@ -1001,7 +1001,7 @@ denominations, same 291,407 vertices, per-code vertex sets identical to 1 mm,
 same 20 `-RP` codes, same exact joins) and **fails rather than substituting** if
 they ever diverge.
 
-**Licence and attribution.** Ayuntamiento de Madrid
+**Historical build-time reuse basis and attribution.** Ayuntamiento de Madrid
 [general reuse conditions](https://datos.madrid.es/pages/condiciones-generales-ayuntamiento-de-madrid),
 which authorise reuse for commercial and non-commercial purposes subject to
 citing the source, stating the original's last-update date where it carries one,
@@ -1012,6 +1012,59 @@ Madrid.* Recorded observation: the WFS capabilities document's own
 `ows:AccessConstraints` URL returned **HTTP 404** on 6 October 2026, so the
 catalogue record's link is the authoritative reuse pointer; the dead link is
 recorded, not corrected.
+
+### Institutional clarification R-1409 (2026-11-24)
+
+Source: written response of the Ayuntamiento de Madrid, Subdirección General
+de Innovación e Información Urbana (Geoportal team), reference **R-1409**,
+dated 2026-11-24, answering the technical enquiry of 2026-10-27 concerning
+the catalogue resource and WFS feature type identified above. The original
+correspondence is retained privately; this is a public technical paraphrase,
+not a published municipal licence instrument. Recorded 2026-12-07.
+
+**Confirmed by the publisher**
+
+- CC BY 4.0 is the reference licence for data served through Geoportal; the
+  municipality says this changed recently. See
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- The envelope of Geoportal services is based on the municipal extent,
+  expanded by a margin relative to the northern, southern, eastern and
+  western coordinate extrema.
+
+**Unanswered or partially answered**
+
+- Documentary identity: no confirmation that historical `docuUId`
+  `{9CA9A128-7F18-4E34-B741-B14B344F9930}` and the identifier reported in the
+  enquiry as current, `{D002606C-A1A2-4B45-8730-365AEA200116}`, refer to the
+  same resource, or that the change was a metadata update or republication.
+- The effective date of the licence change and its applicability to the
+  earlier retrieved snapshot were not specified. The reply states a general
+  Geoportal licence reference but does not separately address the requested
+  WFS vector entities, internal research, or publication of specific results
+  and derived geometries.
+- The margin size and whether individual entities lie partly or wholly
+  outside the administrative municipality were not specified.
+
+**Public interpretation and reuse limits**
+
+- Preserve the original retrieval-time reuse conditions, dead-link observation,
+  catalogue identifier, checksums and attribution as historical evidence. Do
+  not retroactively label the earlier artifact CC BY 4.0 on the basis of this
+  later reply alone. The catalogue's CC BY 4.0 reference as reported in the
+  enquiry and the institutional clarification are distinct from the original
+  build-time record; no new catalogue or WFS retrieval was performed here.
+- Attribute the Ayuntamiento de Madrid, identify the source and document
+  modifications (including filtering and reprojection); distinguish source
+  data from project-derived outputs and the project's MIT software licence.
+  The reply is not a product-specific approval or municipal endorsement.
+- A service envelope is not a legal administrative boundary, an exact
+  footprint, or evidence of the presence or absence of extramunicipal
+  features. Establish any such claim by a separate spatial comparison with
+  the explicitly identified administrative boundary and CRS.
+- The reply does not establish a geometry vintage, reference date, publication
+  date, completeness, update cadence or positional accuracy; existing
+  freshness nulls, build-time checks and interpretation ceilings remain
+  unchanged. Do not equate catalogue metadata identifiers on this basis.
 
 **The four dates.** `reference_date: null` and `published_at: null` — the layer
 exposes no `editingInfo` and no `lastEditDate`, and the publisher declares no
@@ -1270,8 +1323,11 @@ retained in `data/planning/madrid_ambito_state.meta.json`. The planning-ámbito
 **geometry** is published by the Ayuntamiento de Madrid (DG de Planeamiento) under
 the municipality's
 [general reuse conditions](https://datos.madrid.es/pages/condiciones-generales-ayuntamiento-de-madrid)
-rather than CC BY 4.0 — a different instrument, recorded as such — with
-attribution retained in `data/planning/madrid_ambitos.meta.json`.
+as recorded at the original build, with attribution retained in
+`data/planning/madrid_ambitos.meta.json`. The subsequent institutional response
+R-1409 (2026-11-24) identifies CC BY 4.0 as the current Geoportal reference;
+its effective date and application to the earlier artifact were not specified.
+See the [institutional clarification above](#institutional-clarification-r-1409-2026-11-24).
 
 
 ### Madrid accommodation taxonomy (Madrid Destino era, historical)
