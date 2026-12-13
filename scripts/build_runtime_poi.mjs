@@ -280,7 +280,8 @@ function verifiedBikeLastKnownGood(edition) {
     }
     ids.add(point.id);
   }
-  if (!edition.recovered_from?.workflow_run || !edition.recovered_from?.artifact_sha256
+  if ((!edition.recovered_from?.workflow_run && edition.recovered_from?.local_build !== true)
+    || !edition.recovered_from?.artifact_sha256
     || !String(edition.dataset_url || "").startsWith("https://datos.emtmadrid.es/")) {
     throw new Error("BiciMAD last-known-good edition has no auditable capture or official source");
   }
