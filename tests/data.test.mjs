@@ -189,6 +189,15 @@ test("parseBiciMadCsv: fails closed on schema, identifier and state drift", () =
   assert.throws(() => parseBiciMadCsv(biciCsv(ok + ";x")), /columns/);
 });
 
+test("parseBiciMadCsv: excludes publisher-inactive legacy identifiers but rejects them on active rows", () => {
+  const retired = "0;Alcalá;-3.70 40.42;508-old - Alcalá;False;508-old;0;0";
+  const { points, report } = parseBiciMadCsv(biciCsv(retired));
+  assert.deepEqual(points, []);
+  assert.deepEqual(report.excluded, [{ row: 2, number: "508-old", reason: "inactive" }]);
+  assert.throws(() => parseBiciMadCsv(biciCsv(retired.replace(/^0;/, "1;"))), /invalid station Number on row 2/);
+  assert.throws(() => parseBiciMadCsv(biciCsv(retired.replace(/^0;/, "unknown;"))), /unknown Activate code on row 2/);
+});
+
 test("parseBiciMadCsv: quoted fields keep delimiters, line breaks and escaped quotes", () => {
   const { points, report } = parseBiciMadCsv(biciCsv(
     '1;"Calle A; 3\r\nbajo";-3.7054 40.4164;"1 - Sol; ""Norte""";False;1;23;0',
