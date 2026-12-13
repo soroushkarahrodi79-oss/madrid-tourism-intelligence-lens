@@ -11,6 +11,7 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const BIKE_LKG = JSON.parse(fs.readFileSync(path.join(ROOT, "data/bicimad_last_known_good.json"), "utf8"));
 
 function runBuilder(mode, { noLkg = false } = {}) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "lens-transport-"));
@@ -48,7 +49,8 @@ test("B · a publisher outage retains the verified dated station edition while r
     const { out } = runBuilder(mode);
     assert.equal(out.status.bike.ok, true, mode);
     assert.equal(out.status.bike.edition_state, "historical_lkg", mode);
-    assert.equal(out.status.bike.count, 683, mode);
+    assert.equal(out.status.bike.count, BIKE_LKG.record_count, mode);
+    assert.equal(out.status.bike.edition_metadata.retrieved_at, BIKE_LKG.retrieved_at, mode);
     assert.equal(out.status.bike.retrieval.source_errors[0].classification, expected, mode);
     assert.match(out.status.bike.fallback_reason, /historical station edition/);
     assert.equal(out.status.rail.ok, true, "BiciMAD failure never disables Metro or Cercanías");

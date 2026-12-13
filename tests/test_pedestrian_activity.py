@@ -19,6 +19,21 @@ SPEC.loader.exec_module(MODULE)
 
 
 class PedestrianActivityBuilderTests(unittest.TestCase):
+    def test_ckan_page_cannot_end_before_its_declared_total(self):
+        first = json.dumps({"success": True, "result": {"total": 2, "records": [{"identificador": "P1"}]}}).encode()
+        second = json.dumps({"success": True, "result": {"total": 2, "records": []}}).encode()
+        with patch.object(MODULE, "fetch_bytes", side_effect=[first, second]):
+            with self.assertRaisesRegex(ValueError, "ended at 1 of 2"):
+                list(MODULE.datastore_rows())
+
+    def test_duplicate_station_date_hour_is_not_counted_as_a_second_observation(self):
+        csv_text = """fecha;hora;identificador;peatones;direccion;latitude;longitude
+01-01-2024;10:00;P1;100;Gran Vía 1;40.416;-3.703
+01-01-2024;10:00;P1;100;Gran Vía 1;40.416;-3.703
+"""
+        with self.assertRaisesRegex(ValueError, "duplicate pedestrian observation"):
+            MODULE.parse_pedestrian_csv(csv_text)
+
     def test_hash_canonicalization_matches_javascript_integer_float_serialization(self):
         expected = hashlib.sha256(b'{"meanObserved":886}').hexdigest()
         self.assertEqual(MODULE.canonical_sha256({"meanObserved": 886.0}), expected)

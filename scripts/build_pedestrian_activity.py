@@ -143,6 +143,7 @@ def parse_pedestrian_rows(rows) -> dict:
     locations: dict[str, dict] = {}
     accepted_rows = 0
     rejected_rows = 0
+    observed_keys: set[tuple[str, str, str]] = set()
 
     for row in rows:
         lat = parse_coordinate(row_value(row, "latitude", "latitud"))
@@ -179,6 +180,12 @@ def parse_pedestrian_rows(rows) -> dict:
         key = (station_id, round(lat, 6), round(lon, 6))
         date_obj = parse_date(row_value(row, "fecha"))
         date_iso = date_obj.date().isoformat() if date_obj else ""
+        hour = row_value(row, "hora") or " ".join(row_value(row, "fecha").split()[1:])
+        if date_iso and hour:
+            observed_key = (station_id, date_iso, hour)
+            if observed_key in observed_keys:
+                raise ValueError(f"duplicate pedestrian observation for {station_id} on {date_iso} at {hour}")
+            observed_keys.add(observed_key)
 
         if key not in groups:
             groups[key] = {
@@ -284,7 +291,12 @@ def datastore_rows(timeout: int = 60):
         records = result.get("records") or []
         if total is None:
             total_value = result.get("total")
-            total = int(total_value) if isinstance(total_value, (int, float)) else None
+            if not isinstance(total_value, int) or total_value < 0:
+                raise ValueError("Madrid CKAN DataStore did not declare a valid total row count")
+            total = total_value
+
+        if not records and offset < total:
+            raise ValueError(f"Madrid CKAN DataStore ended at {offset} of {total} declared rows")
 
         for raw in records:
             yield {
@@ -294,7 +306,7 @@ def datastore_rows(timeout: int = 60):
             }
 
         offset += len(records)
-        if not records or (total is not None and offset >= total):
+        if offset >= total:
             break
 
 

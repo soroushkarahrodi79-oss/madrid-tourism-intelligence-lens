@@ -191,7 +191,7 @@
       "retrieved_at": null,
       "update_frequency": "NONE_DECLARED",
       "source_state": "NOT_DECLARED_BY_PUBLISHER",
-      "freshness_evidence": "For a current feed, retrieved_at is status.bike.edition_metadata.retrieved_at and the exact downloaded bytes carry a SHA-256. If all configured official routes return classified transport failures or HTTP 401/403/404, the builder may publish the verified historical edition at data/bicimad_last_known_good.json; its retrieval date is 2026-12-05, normalized records hash and GitHub Actions artifact/runtime/manifest hashes are retained, and the manifest separately states the current route failures. reference_date and published_at remain null because EMT declares no station-network edition date. This is station inventory evidence, never real-time bike availability.",
+      "freshness_evidence": "For a current feed, retrieved_at is status.bike.edition_metadata.retrieved_at and the exact downloaded bytes carry a SHA-256. If all configured official routes return classified transport failures or HTTP 401/403/404, the builder may publish the verified historical edition at data/bicimad_last_known_good.json; its original retrieval date, normalized records hash, original-byte hash where available and audited build provenance are retained, and the manifest separately states the current route failures. reference_date and published_at remain null because EMT declares no station-network edition date. This is station inventory evidence, never real-time bike availability.",
       "display_name": "BiciMAD stations",
       "authority": "EMT Madrid open data",
       "dataset_url": "https://datos.emtmadrid.es/dataset/5fcc0945-2cbd-46c3-801a-6a83f4167c11",
@@ -205,7 +205,7 @@
       "evidence_type": "OBSERVED",
       "expected_spatial_scope": "madrid_city_area",
       "source_period_exposed_by_source": false,
-      "source_period_semantics": "A current route has no publisher-declared station-network date. The dated historical fallback is explicitly the 2026-12-05 official station edition and is never presented as current. Records represent stations, including publisher-flagged virtual stations and No Available rows where reported; anchors are shown only when published; availability is not inferred. Blank, inactive and end-of-life/planned rows are excluded.",
+      "source_period_semantics": "A current route has no publisher-declared station-network date. The dated historical fallback is explicitly the retrieval date recorded in the committed official station edition and is never presented as current. Records represent stations, including publisher-flagged virtual stations and No Available rows where reported; anchors are shown only when published; availability is not inferred. Blank, inactive and end-of-life/planned rows are excluded.",
       "unique_ids": true,
       "unavailable_under_external_transport_failure_is_allowed": true,
       "external_transport_failure_rationale": "EMT Madrid's open-data portal is a third party this project does not operate, and a classified transport failure means the publisher could not be reached; it is not evidence about the city. This source keeps blocks_deployment true and loses only the power to withhold the other layers when the builder classifies a closed-list transport failure. Under this transport-only rule, if no verified historical edition is usable, BiciMAD may be declared unavailable, never as zero and never from older data presented as current, and aggregates that need it are withheld. HTTP 401/403/404 are publisher-access failures handled separately by official_source_failure_rationale; that rule may retain a verified historical LKG, never as current. Empty responses, malformed CSV, inconsistent ids, coordinates outside scope or a count under the integrity guardrail are source or integrity failures and still block deployment.",
@@ -213,7 +213,7 @@
         "min_count": 250,
         "baseline_count": 683,
         "calibrated_on": "2026-12-05",
-        "rationale": "Minimum 250 retains the existing anti-truncation floor. The latest audited successful deployment artifact contains 683 station records; the 2026-12-05 normalized edition hash and originating Actions artifacts are kept with the committed LKG."
+        "rationale": "Minimum 250 retains the existing anti-truncation floor. The 2026-12-05 calibration artifact contained 683 stations; later promoted editions retain their own normalized and raw-byte hashes and build provenance without changing the 250-station floor."
       },
       "interpretation_ceiling": "Official station presence only; anchor counts, virtual status and a publisher No Available flag are reported only where supplied. Not live bike availability, capacity, service level, physical accessibility or tourism-specific activity.",
       "official_resources": [
