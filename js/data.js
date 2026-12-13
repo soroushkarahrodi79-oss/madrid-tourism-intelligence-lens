@@ -182,7 +182,6 @@ function parseBiciMadRows(header, rows, provenance = "live") {
     if (cells.length !== header.length) throw new Error(`BiciMAD CSV: row ${row} has ${cells.length} columns`);
     const get = (index) => index < 0 ? "" : String(cells[index] ?? "").trim();
     const number = get(fields.number);
-    if (!/^\d+[A-Z]?$/.test(number)) throw new Error(`BiciMAD: invalid station Number on row ${row}`);
     const sourceState = get(fields.state).toUpperCase();
     const stateCodes = new Set(["IN_SERVICE", "MAINTENANCE", "NOT_IN_SERVICE", "END_OF_LIFE", "PLANNED"]);
     if (fields.state >= 0) {
@@ -199,6 +198,9 @@ function parseBiciMadRows(header, rows, provenance = "live") {
       excluded.push({ row, number, reason: "inactive" });
       return;
     }
+    // Retired rows do not become station points. Validate station identity for
+    // every included row, after the publisher's explicit inactive flags.
+    if (!/^\d+[A-Z]?$/.test(number)) throw new Error(`BiciMAD: invalid station Number on row ${row}`);
 
     // PosicionSTR is "longitude latitude" (WGS84); current catalogued CSVs also
     // provide POINT_X/POINT_Y. Both are publisher coordinates, never inferred.
