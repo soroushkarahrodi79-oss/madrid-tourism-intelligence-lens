@@ -146,7 +146,14 @@ test("export: the dossier re-derives to the card's numbers from the same artifac
 
 test("the staging flag survives K11's address-bar rewrite and a reload", async () => {
   const page = await open();
-  await page.waitForFunction(() => /[?&]s=/.test(window.location.search)); // K11 canonical rewrite happened
+  await page.waitForFunction(() => k11.restored);
+  const before = await page.evaluate(() => window.location.search);
+  await page.locator("#radiusSlider").evaluate((slider) => {
+    slider.value = slider.value === slider.max ? slider.min : slider.max;
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    slider.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await page.waitForFunction((previous) => window.location.search !== previous && /[?&]s=/.test(window.location.search), before);
   assert.match(await page.evaluate(() => window.location.search), /networkEvidence=1/);
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => Boolean(window.__NETWORK_EVIDENCE__));
