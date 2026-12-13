@@ -69,6 +69,9 @@ test("a complete official edition advances both LKG files with provenance and a 
   assert.equal(result.report.pedestrian.original_bytes_sha256, "a".repeat(64));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lkg-promotion-"));
   try {
+    for (const file of ["bicimad_last_known_good.json", "pedestrian_activity_last_known_good.json"]) {
+      fs.copyFileSync(new URL(file, root), path.join(dir, file));
+    }
     writePromotion(dir, result);
     assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "bicimad_last_known_good.json"))).record_count, input.existing.bike.record_count);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -86,6 +89,24 @@ test("identical normalized editions do not promote a fresh retrieval clock", () 
   assert.deepEqual(result.files, {});
   assert.equal(result.report.bike.result, "unchanged edition");
   assert.equal(result.report.pedestrian.result, "unchanged edition");
+});
+
+test("a failed second replacement rolls the first LKG back byte for byte", () => {
+  const result = preparePromotion(fixture());
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lkg-write-failure-"));
+  const names = ["bicimad_last_known_good.json", "pedestrian_activity_last_known_good.json"];
+  const before = names.map((file) => fs.readFileSync(new URL(file, root)));
+  names.forEach((file, i) => fs.writeFileSync(path.join(dir, file), before[i]));
+  const io = { ...fs, renameSync(source, target) {
+    if (source.includes(".next-") && target.endsWith("pedestrian_activity_last_known_good.json")) {
+      throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+    }
+    return fs.renameSync(source, target);
+  } };
+  try {
+    assert.throws(() => writePromotion(dir, result, io), /disk full/);
+    names.forEach((file, i) => assert.deepEqual(fs.readFileSync(path.join(dir, file)), before[i]));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("HTTP refusal, outage, empty, malformed, truncated, duplicates and guardrail failure leave both LKG byte-identical", () => {

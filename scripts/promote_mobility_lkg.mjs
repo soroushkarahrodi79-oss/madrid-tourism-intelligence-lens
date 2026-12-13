@@ -168,12 +168,38 @@ export function promote({ dataDir, ...inputs }) {
   return result;
 }
 
-export function writePromotion(dataDir, result) {
-  for (const [name, value] of Object.entries(result.files)) {
+export function writePromotion(dataDir, result, io = fs) {
+  const pending = Object.entries(result.files).map(([name, value], index) => {
     const target = path.join(dataDir, name);
-    const temporary = `${target}.tmp-${process.pid}`;
-    fs.writeFileSync(temporary, json(value));
-    fs.renameSync(temporary, target);
+    const suffix = `${process.pid}-${index}`;
+    return { target, value, temporary: `${target}.next-${suffix}`, backup: `${target}.previous-${suffix}` };
+  });
+  const replaced = [];
+  let rollbackFailed = false;
+  try {
+    // Nothing changes until every new file and every backup is safely staged.
+    for (const item of pending) {
+      io.writeFileSync(item.temporary, json(item.value));
+      io.copyFileSync(item.target, item.backup);
+    }
+    for (const item of pending) {
+      io.renameSync(item.temporary, item.target);
+      replaced.push(item);
+    }
+  } catch (error) {
+    try {
+      // Rename needs no new file space, so rollback also works after ENOSPC.
+      for (const item of replaced.reverse()) io.renameSync(item.backup, item.target);
+    } catch (rollbackError) {
+      rollbackFailed = true;
+      throw new Error(`promotion failed: ${error.message}; rollback failed: ${rollbackError.message}`);
+    }
+    throw error;
+  } finally {
+    for (const item of pending) {
+      if (io.existsSync(item.temporary)) io.unlinkSync(item.temporary);
+      if (!rollbackFailed && io.existsSync(item.backup)) io.unlinkSync(item.backup);
+    }
   }
 }
 
