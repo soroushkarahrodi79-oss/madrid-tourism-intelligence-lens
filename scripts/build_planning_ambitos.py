@@ -67,10 +67,13 @@ fetches the same features with ``outSR=4326`` from the catalogued REST layer and
 fails if any transformed vertex deviates by more than ``MAX_REPROJECTION_DEVIATION_DEG``.
 No CRS is ever guessed.
 
-Coordinates are rounded to 7 decimal places (~1.1 cm at Madrid's latitude), the
-same precision policy as scripts/build_madrid_geography.py. Rounding reduces
-coordinate precision and noisy diffs only: it removes no vertex and performs no
-geometry simplification, so topological containment is unchanged.
+Coordinates are rounded to 8 decimal places (~1.1 mm at Madrid's latitude). No
+vertex is removed and nothing is simplified. Rounding is not assumed to preserve
+topology: every geometry is validated in the source CRS and again after rounding,
+and the build fails on an invalid one instead of repairing it.
+
+The WFS is read as GML. Its GeoJSON output flattens multi-part ámbitos into one
+Polygon, turning detached parts into holes outside their shell.
 
 Runtime
 -------
@@ -100,6 +103,7 @@ import json
 import re
 import sys
 import urllib.parse
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 CONTRACT_VERSION = "1.0.0"
@@ -151,8 +155,10 @@ SOURCE_EPSG = 25830
 TARGET_EPSG = 4326
 REPROJECTION_PIPELINE = "EPSG:25830 -> EPSG:4326 (pyproj Transformer, always_xy=True)"
 
-# ~1.1 cm at Madrid's latitude. Precision only: no vertex is removed.
-COORD_DECIMALS = 7
+# ~1.1 mm at Madrid's latitude. Precision only: no vertex is removed. Seven decimals
+# (~1.1 cm) was not topology-neutral: it made four valid official polygons
+# self-intersect (APE.09.22, APE.12.01, APE.17.04, API.09.14-M).
+COORD_DECIMALS = 8
 
 # The publisher's own server-side 25830 -> 4326 transform and ours must agree to
 # well under a centimetre. 1e-7 degrees is ~1.1 cm; the observed agreement is far
@@ -160,8 +166,9 @@ COORD_DECIMALS = 7
 MAX_REPROJECTION_DEVIATION_DEG = 1e-6
 
 # Two routes are the same authoritative geometry when every code carries the same
-# denomination and the same vertex set to 1 mm. GeoJSON Polygon vs MultiPolygon
-# encoding of a single-part polygon is an encoding difference, not a geometry one.
+# denomination and the same topology to 1 mm: the same polygon parts, each with the
+# same exterior ring and the same holes. GeoJSON Polygon vs MultiPolygon encoding of
+# a single-part polygon is an encoding difference, not a geometry one.
 ROUTE_EQUIVALENCE_TOLERANCE_M = 0.001
 
 USER_AGENT = (
@@ -256,7 +263,8 @@ def round_geometry(geometry, decimals=COORD_DECIMALS):
     """Round coordinates in place-free fashion, preserving structure exactly.
 
     Precision policy only. No vertex is removed, no ring is closed or reopened and
-    no geometry is simplified, so point-in-polygon containment is unchanged.
+    no geometry is simplified. Rounding can still break validity, so the rounded
+    result is validated (``validate_geometries``) before it is written.
     """
 
     def walk(node):
@@ -278,6 +286,114 @@ def vertex_key_set(geometry, decimals=3):
         (round(float(x), decimals), round(float(y), decimals))
         for x, y in iter_coordinates(geometry)
     )
+
+
+def _canonical_ring(ring, decimals):
+    """A ring independent of start vertex and direction, quantised."""
+    points = [(round(float(x), decimals), round(float(y), decimals)) for x, y in ring]
+    if len(points) > 1 and points[0] == points[-1]:
+        points = points[:-1]
+    if not points:
+        return ()
+    lowest = min(points)
+    candidates = []
+    for sequence in (points, points[::-1]):
+        candidates.extend(
+            tuple(sequence[i:] + sequence[:i]) for i, point in enumerate(sequence) if point == lowest
+        )
+    return min(candidates)
+
+
+def topology_key(geometry, decimals=3):
+    """Parts, exterior rings and holes of a Polygon/MultiPolygon, encoding-neutral.
+
+    Unlike ``vertex_key_set`` this distinguishes a detached part from a hole, which
+    share every vertex. Ring roles come from the structure, never from winding.
+    """
+    coordinates = geometry.get("coordinates") or []
+    polygons = [coordinates] if geometry.get("type") == "Polygon" else coordinates
+    return sorted(
+        (
+            _canonical_ring(polygon[0], decimals),
+            tuple(sorted(_canonical_ring(hole, decimals) for hole in polygon[1:])),
+        )
+        for polygon in polygons
+        if polygon
+    )
+
+
+# ============================================================== GML (native WFS)
+
+_GML = "{http://www.opengis.net/gml/3.2}"
+_WFS = "{http://www.opengis.net/wfs/2.0}"
+_SOURCE_SRS_URN = f"urn:ogc:def:crs:EPSG::{SOURCE_EPSG}"
+
+
+def _gml_ring(boundary):
+    ring = boundary.find(f"{_GML}LinearRing")
+    pos_list = None if ring is None else ring.find(f"{_GML}posList")
+    values = (pos_list.text or "").split() if pos_list is not None else []
+    if not values or len(values) % 2 or (pos_list.get("srsDimension") or "2") != "2":
+        raise SystemExit("unsupported or empty GML ring; refusing to guess its coordinates")
+    return [[float(values[i]), float(values[i + 1])] for i in range(0, len(values), 2)]
+
+
+def _gml_multipolygon(surface):
+    """gml:MultiSurface of gml:Polygon -> MultiPolygon, keeping every ring's role."""
+    if surface.tag != f"{_GML}MultiSurface" or surface.get("srsName") != _SOURCE_SRS_URN:
+        raise SystemExit(
+            f"expected a gml:MultiSurface in {_SOURCE_SRS_URN}, got {surface.tag} "
+            f"in {surface.get('srsName')!r}; refusing to guess a coordinate reference system"
+        )
+    polygons = []
+    for member in surface:
+        if member.tag != f"{_GML}surfaceMember" or [c.tag for c in member] != [f"{_GML}Polygon"]:
+            raise SystemExit(f"unexpected GML member inside a MultiSurface: {member.tag}")
+        exterior, interiors = None, []
+        for boundary in member[0]:
+            if boundary.tag == f"{_GML}exterior" and exterior is None:
+                exterior = _gml_ring(boundary)
+            elif boundary.tag == f"{_GML}interior":
+                interiors.append(_gml_ring(boundary))
+            else:
+                raise SystemExit(f"unexpected GML boundary: {boundary.tag}")
+        if exterior is None:
+            raise SystemExit("GML polygon without an exterior ring")
+        polygons.append([exterior, *interiors])
+    if not polygons:
+        raise SystemExit("empty gml:MultiSurface")
+    return {"type": "MultiPolygon", "coordinates": polygons}
+
+
+def parse_gml_features(body):
+    """Read the WFS 2.0.0 GML response into feature dicts, failing closed.
+
+    GML is used because the service's GeoJSON output flattens a multi-part ámbito
+    into one Polygon, turning every detached part into a "hole" outside its shell.
+    """
+    root = ET.fromstring(body)
+    if root.tag != f"{_WFS}FeatureCollection":
+        raise SystemExit(f"the WFS did not return a FeatureCollection: {root.tag}")
+    if root.get("next"):
+        raise SystemExit("the WFS response is paginated; refusing to build from a partial universe")
+    features = []
+    for member in root.findall(f"{_WFS}member"):
+        properties, geometry = {}, None
+        for child in member[0]:
+            name = child.tag.rsplit("}", 1)[-1]
+            if len(child) and child[0].tag.startswith(_GML):
+                if geometry is not None:
+                    raise SystemExit("feature with more than one geometry")
+                geometry = _gml_multipolygon(child[0])
+            else:
+                properties[name] = child.text
+        if geometry is None:
+            raise SystemExit(f"feature without geometry: {properties.get(SOURCE_FIELD_CODE_WFS)!r}")
+        features.append({"type": "Feature", "properties": properties, "geometry": geometry})
+    matched = root.get("numberMatched")
+    if matched and matched.isdigit() and int(matched) != len(features):
+        raise SystemExit(f"the WFS matched {matched} features but returned {len(features)}")
+    return features
 
 
 def canonical_bytes(payload):
@@ -305,6 +421,40 @@ def _require_requests():
             "(pip install -r scripts/requirements-build.txt)"
         ) from error
     return requests
+
+
+def _require_shapely():
+    try:
+        from shapely.geometry import shape  # noqa: PLC0415
+        from shapely.validation import explain_validity  # noqa: PLC0415
+    except ImportError as error:  # pragma: no cover - environment dependent
+        raise SystemExit(
+            "shapely is required to validate the official geometry "
+            "(pip install -r scripts/requirements-build.txt)"
+        ) from error
+    return shape, explain_validity
+
+
+def validate_geometries(features_by_code, stage):
+    """Fail the build on any OGC-invalid geometry. Never repairs one."""
+    shape, explain_validity = _require_shapely()
+    invalid = []
+    for code, geometry in sorted(features_by_code.items()):
+        candidate = shape(geometry)
+        if candidate.is_empty or not candidate.is_valid:
+            invalid.append(f"{code}: {explain_validity(candidate)}")
+    if invalid:
+        raise SystemExit(
+            f"{len(invalid)} invalid ámbito geometr(ies) {stage}; nothing is repaired "
+            f"automatically: {'; '.join(invalid[:10])}"
+        )
+    return {
+        "engine": "shapely is_valid (GEOS)",
+        "stage": stage,
+        "features_checked": len(features_by_code),
+        "invalid": 0,
+        "repairs_applied": "NONE",
+    }
 
 
 def _require_pyproj():
@@ -335,7 +485,6 @@ def wfs_get_feature_url(srs_name="urn:ogc:def:crs:EPSG::25830"):
             "version": WFS_VERSION,
             "request": "GetFeature",
             "typeNames": WFS_TYPENAME,
-            "outputFormat": "GEOJSON",
             "srsName": srs_name,
         },
         encoding="utf-8",
@@ -354,24 +503,16 @@ def fetch_wfs_features():
     retrieved_at = now()
     response = _get(url)
     body = response.content
-    payload = json.loads(body.decode("utf-8"))
-    declared_crs = ((payload.get("crs") or {}).get("properties") or {}).get("name")
-    features = payload.get("features") or []
+    # Every geometry's srsName is checked while parsing: no CRS is ever guessed.
+    features = parse_gml_features(body)
     if not features:
         raise SystemExit("the catalogued WFS download service returned no features")
-    # The response must state the CRS we asked for. A server that silently serves
-    # another CRS would be a projection leak, and guessing is forbidden.
-    if declared_crs and declared_crs.replace("EPSG::", "EPSG:") != f"EPSG:{SOURCE_EPSG}":
-        raise SystemExit(
-            f"the WFS response declares CRS {declared_crs!r}, not EPSG:{SOURCE_EPSG}; "
-            "refusing to guess a coordinate reference system"
-        )
     record = {
         "route": "OGC_WFS_GETFEATURE",
         "service": WFS_SERVER,
         "wfs_version": WFS_VERSION,
         "type_name": WFS_TYPENAME,
-        "output_format": "GEOJSON",
+        "output_format": "GML32",
         "request_url": url,
         "retrieved_at": retrieved_at,
         "http_last_modified": response.headers.get("Last-Modified"),
@@ -379,7 +520,7 @@ def fetch_wfs_features():
         "content_type": response.headers.get("Content-Type"),
         "response_bytes": len(body),
         "response_sha256": hashlib.sha256(body).hexdigest(),
-        "declared_crs": declared_crs,
+        "declared_crs": _SOURCE_SRS_URN,
     }
     return features, record
 
@@ -418,7 +559,7 @@ def compare_routes(wfs_features, audited_features):
     """Prove the catalogued route serves the same authoritative geometry Gate L audited.
 
     Compares, for every official code: presence, verbatim denomination, and the
-    vertex multiset to 1 mm. Returns a frozen report. ``equivalent`` is the gate:
+    topology (parts, exterior rings, holes) to 1 mm. Returns a frozen report. ``equivalent`` is the gate:
     a false value is the issue's STOP condition and the caller must not commit an
     artifact built from a route it could not match.
     """
@@ -430,7 +571,7 @@ def compare_routes(wfs_features, audited_features):
             out.setdefault("" if code is None else str(code), []).append(
                 {
                     "denomination": properties.get(denom_field),
-                    "vertices": vertex_key_set(feature.get("geometry") or {}),
+                    "topology": topology_key(feature.get("geometry") or {}),
                     "geometry_type": (feature.get("geometry") or {}).get("type"),
                 }
             )
@@ -448,15 +589,15 @@ def compare_routes(wfs_features, audited_features):
         if len(left) != len(right):
             geometry_differences.append({"code": code, "reason": "different number of features"})
             continue
-        left_sorted = sorted(left, key=lambda item: item["vertices"])
-        right_sorted = sorted(right, key=lambda item: item["vertices"])
+        left_sorted = sorted(left, key=lambda item: item["topology"])
+        right_sorted = sorted(right, key=lambda item: item["topology"])
         for a, b in zip(left_sorted, right_sorted):
             if a["denomination"] != b["denomination"]:
                 denomination_differences.append(
                     {"code": code, "catalogued": a["denomination"], "audited": b["denomination"]}
                 )
-            if a["vertices"] != b["vertices"]:
-                geometry_differences.append({"code": code, "reason": "vertex sets differ beyond 1 mm"})
+            if a["topology"] != b["topology"]:
+                geometry_differences.append({"code": code, "reason": "topology or vertices differ beyond 1 mm"})
 
     equivalent = not (only_catalogued or only_audited or denomination_differences or geometry_differences)
     rp_catalogued = sorted(code for code in catalogued if code.upper().endswith("-RP"))
@@ -479,6 +620,7 @@ def compare_routes(wfs_features, audited_features):
         "denomination_differences": denomination_differences,
         "geometry_differences": geometry_differences,
         "vertex_tolerance_m": ROUTE_EQUIVALENCE_TOLERANCE_M,
+        "compared": "polygon parts, exterior rings and holes (start vertex and direction ignored)",
         "rp_identity": {
             "rp_codes_in_catalogued_route": len(rp_catalogued),
             "rp_codes_in_audited_route": len(rp_audited),
@@ -497,9 +639,9 @@ def compare_routes(wfs_features, audited_features):
             },
         },
         "encoding_difference": (
-            "The WFS encodes every feature as MultiPolygon; the REST route encodes a "
-            "single-part feature as Polygon. That is a GeoJSON encoding difference, not a "
-            "geometry difference, and the vertex-set comparison is insensitive to it."
+            "The WFS GML encodes every feature as a MultiSurface; the REST route encodes a "
+            "single-part feature as Polygon. That is an encoding difference, not a geometry "
+            "difference, and the topology comparison is insensitive to it."
         ),
         "equivalent": equivalent,
         "verdict": "AUTHORITATIVE_EQUIVALENCE_ESTABLISHED" if equivalent else "NOT_EQUIVALENT",
@@ -634,6 +776,12 @@ def build(out_dir, skip_route_check=False):
             f"{route_report['catalogued_vertices']} vertices on both"
         )
 
+    # ---- independent validity gate on the official geometry, source CRS --------
+    source_validation = validate_geometries(
+        {str(f["properties"].get(SOURCE_FIELD_CODE_WFS)): f["geometry"] for f in ambito_features},
+        f"in the source CRS EPSG:{SOURCE_EPSG}",
+    )
+
     # ---- explicit, deterministic reprojection ----------------------------------
     print(f"[ambitos] reprojecting EPSG:{SOURCE_EPSG} -> EPSG:{TARGET_EPSG} ...")
     Transformer = _require_pyproj()
@@ -683,6 +831,12 @@ def build(out_dir, skip_route_check=False):
             "The production universe keys on the exact official code and cannot carry two "
             "features under one code without a documented basis."
         )
+
+    # ---- the written coordinates must still be valid after reprojection/rounding
+    artifact_validation = validate_geometries(
+        {f["properties"]["ambito_code"]: f["geometry"] for f in out_features},
+        f"after reprojection to EPSG:{TARGET_EPSG} and rounding",
+    )
 
     # ---- verify the transformation against the authority ------------------------
     if skip_route_check:
@@ -829,13 +983,14 @@ def build(out_dir, skip_route_check=False):
             "verification": reprojection_report,
             "coordinate_decimals": COORD_DECIMALS,
             "coordinate_precision_note": (
-                "Rounding to 7 decimal places (~1.1 cm at Madrid's latitude) reduces coordinate "
+                "Rounding to 8 decimal places (~1.1 mm at Madrid's latitude) reduces coordinate "
                 "precision and diff noise only. No vertex is removed and no geometry is "
-                "simplified, so topological containment is unchanged."
+                "simplified; validity is re-checked on the rounded coordinates."
             ),
             "simplification": "NONE",
         },
         "route_equivalence": route_report,
+        "geometry_validation": [source_validation, artifact_validation],
         "universe": {
             "raw_feature_count": raw_count,
             "raw_feature_count_is_not_the_ambito_count": (

@@ -38,5 +38,5 @@ pyproj==3.7.2
 
 # Topological union of the 21 official district polygons into the municipality
 # boundary, and real geometry validity at build time (no silent repair).
-# Used by: build_madrid_geography.py.
+# Used by: build_madrid_geography.py, build_planning_ambitos.py.
 shapely==2.1.2

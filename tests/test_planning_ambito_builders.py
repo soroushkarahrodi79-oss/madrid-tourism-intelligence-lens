@@ -174,7 +174,7 @@ class GeometryTransformation(unittest.TestCase):
         before = GEOMETRY_BUILDER.count_vertices(self.POLYGON)
         rounded = GEOMETRY_BUILDER.round_geometry({"type": "MultiPolygon", "coordinates": [[[[1.123456789, 2.987654321]] * 4]]})
         self.assertEqual(GEOMETRY_BUILDER.count_vertices(rounded), 4)
-        self.assertEqual(rounded["coordinates"][0][0][0], [1.1234568, 2.9876543])
+        self.assertEqual(rounded["coordinates"][0][0][0], [1.12345679, 2.98765432])
         # Structure is preserved exactly: same type, same nesting, same count.
         same = GEOMETRY_BUILDER.round_geometry(self.POLYGON)
         self.assertEqual(same["type"], self.POLYGON["type"])
@@ -186,7 +186,7 @@ class GeometryTransformation(unittest.TestCase):
         self.assertEqual(GEOMETRY_BUILDER.SOURCE_EPSG, 25830)
         self.assertEqual(GEOMETRY_BUILDER.TARGET_EPSG, 4326)
         self.assertIn("always_xy=True", GEOMETRY_BUILDER.REPROJECTION_PIPELINE)
-        self.assertEqual(GEOMETRY_BUILDER.COORD_DECIMALS, 7)
+        self.assertEqual(GEOMETRY_BUILDER.COORD_DECIMALS, 8)
         source = pathlib.Path(GEOMETRY_BUILDER.__file__).read_text(encoding="utf-8")
         # The builder refuses a response that declares another CRS rather than
         # reinterpreting the coordinates.

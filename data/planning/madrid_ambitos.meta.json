@@ -1,7 +1,7 @@
 {
   "contract_version": "1.0.0",
   "artifact": "madrid_ambitos.geojson",
-  "generated_at": "2026-10-06T13:34:25Z",
+  "generated_at": "2026-12-13T20:37:39Z",
   "builder": "scripts/build_planning_ambitos.py",
   "gate": "Gate L (#65) source contract; issue #68 (K6) production increment",
   "what_this_is": "Official planning-ámbito polygon geometry and the exact official ámbito code, for the municipality of Madrid. GEOMETRY AND IDENTIFIER ONLY: no quantity and no development state is taken from this service. Every state and every buildability figure comes from the dated CC BY 4.0 XLS editions through scripts/build_ambito_development_state.py.",
@@ -22,15 +22,15 @@
     "service": "https://sigma.madrid.es/hosted/services/DESARROLLO_URBANO_ACTUALIZADO/PLANEAMIENTO_URBANISTICO/MapServer/WFSServer",
     "wfs_version": "2.0.0",
     "type_name": "PLANEAMIENTO_URBANISTICO:Ámbitos_Ordenación",
-    "output_format": "GEOJSON",
-    "request_url": "https://sigma.madrid.es/hosted/services/DESARROLLO_URBANO_ACTUALIZADO/PLANEAMIENTO_URBANISTICO/MapServer/WFSServer?service=WFS&version=2.0.0&request=GetFeature&typeNames=PLANEAMIENTO_URBANISTICO%3A%C3%81mbitos_Ordenaci%C3%B3n&outputFormat=GEOJSON&srsName=urn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A25830",
-    "retrieved_at": "2026-10-06T13:34:10Z",
+    "output_format": "GML32",
+    "request_url": "https://sigma.madrid.es/hosted/services/DESARROLLO_URBANO_ACTUALIZADO/PLANEAMIENTO_URBANISTICO/MapServer/WFSServer?service=WFS&version=2.0.0&request=GetFeature&typeNames=PLANEAMIENTO_URBANISTICO%3A%C3%81mbitos_Ordenaci%C3%B3n&srsName=urn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A25830",
+    "retrieved_at": "2026-12-13T20:37:24Z",
     "http_last_modified": null,
     "etag": null,
-    "content_type": "application/json; charset=UTF-8",
-    "response_bytes": 10412932,
-    "response_sha256": "9b14c9ad842ad84f72d4b89b9e1a0611a63e319a770b721cf17a4b6cd3e282a7",
-    "declared_crs": "EPSG:25830"
+    "content_type": "application/xml; charset=UTF-8",
+    "response_bytes": 10554658,
+    "response_sha256": "ab2dd3ef8856614f537226033833c16a3f2925f6dce9c577870f0d8f179e7c82",
+    "declared_crs": "urn:ogc:def:crs:EPSG::25830"
   },
   "retrieval_route_rationale": "The catalogued OGC WFS download service is preferred over the raw ArcGIS endpoint Gate L audited because the Geoportal metadata record for this resource explicitly links its public-access limitation field to the Ayuntamiento's general reuse conditions and designates a download service. Gate L returned MODIFY on the raw endpoint's reuse basis precisely because that endpoint carries attribution but no licence or reuse statement, and public reachability is not a reuse grant.",
   "reuse": {
@@ -56,13 +56,13 @@
     "reference_date": null,
     "reference_date_note": "The publisher declares no reference date, no effective date and no edition date for this geometry: the layer exposes no editingInfo and no lastEditDate (Gate L §19). The null is KNOWN ABSENCE and is never back-filled from the catalogue record's creation date, the HTTP headers or the retrieval clock.",
     "published_at": null,
-    "retrieved_at": "2026-10-06T13:34:10Z",
+    "retrieved_at": "2026-12-13T20:37:24Z",
     "update_frequency": "NONE_DECLARED",
     "source_state": "NOT_DECLARED_BY_PUBLISHER",
     "observed_resource_state": {
       "http_last_modified": null,
       "etag": null,
-      "response_sha256": "9b14c9ad842ad84f72d4b89b9e1a0611a63e319a770b721cf17a4b6cd3e282a7",
+      "response_sha256": "ab2dd3ef8856614f537226033833c16a3f2925f6dce9c577870f0d8f179e7c82",
       "note": "An observed state of the resource as served, not a publisher statement about the geometry's currency. It must never be presented as a reference date."
     }
   },
@@ -87,8 +87,8 @@
       "tolerance_deg": 1e-06,
       "within_tolerance": true
     },
-    "coordinate_decimals": 7,
-    "coordinate_precision_note": "Rounding to 7 decimal places (~1.1 cm at Madrid's latitude) reduces coordinate precision and diff noise only. No vertex is removed and no geometry is simplified, so topological containment is unchanged.",
+    "coordinate_decimals": 8,
+    "coordinate_precision_note": "Rounding to 8 decimal places (~1.1 mm at Madrid's latitude) reduces coordinate precision and diff noise only. No vertex is removed and no geometry is simplified; validity is re-checked on the rounded coordinates.",
     "simplification": "NONE"
   },
   "route_equivalence": {
@@ -106,6 +106,7 @@
     "denomination_differences": [],
     "geometry_differences": [],
     "vertex_tolerance_m": 0.001,
+    "compared": "polygon parts, exterior rings and holes (start vertex and direction ignored)",
     "rp_identity": {
       "rp_codes_in_catalogued_route": 20,
       "rp_codes_in_audited_route": 20,
@@ -138,10 +139,26 @@
         "note": "Gate L §21: UZP.3.01 (Valdecarros) is listed by the structure annex as annulled by court sentence, while UZPp.03.01-RP is its active replacement in the geometry. Both routes agree: the annulled code is absent and the Revisión Parcial code is present. -RP is a distinct ámbito and the suffix is never stripped."
       }
     },
-    "encoding_difference": "The WFS encodes every feature as MultiPolygon; the REST route encodes a single-part feature as Polygon. That is a GeoJSON encoding difference, not a geometry difference, and the vertex-set comparison is insensitive to it.",
+    "encoding_difference": "The WFS GML encodes every feature as a MultiSurface; the REST route encodes a single-part feature as Polygon. That is an encoding difference, not a geometry difference, and the topology comparison is insensitive to it.",
     "equivalent": true,
     "verdict": "AUTHORITATIVE_EQUIVALENCE_ESTABLISHED"
   },
+  "geometry_validation": [
+    {
+      "engine": "shapely is_valid (GEOS)",
+      "stage": "in the source CRS EPSG:25830",
+      "features_checked": 724,
+      "invalid": 0,
+      "repairs_applied": "NONE"
+    },
+    {
+      "engine": "shapely is_valid (GEOS)",
+      "stage": "after reprojection to EPSG:4326 and rounding",
+      "features_checked": 724,
+      "invalid": 0,
+      "repairs_applied": "NONE"
+    }
+  ],
   "universe": {
     "raw_feature_count": 765,
     "raw_feature_count_is_not_the_ambito_count": "The official layer is a MIXED universe. The raw feature count is NOT a count of planning ámbitos and the phrase '765 ámbitos' is prohibited wording.",
@@ -239,21 +256,21 @@
     "source_vertices_in_included_features": 140507,
     "artifact_vertices": 140507,
     "vertices_removed": 0,
-    "raw_response_bytes": 10412932,
+    "raw_response_bytes": 10554658,
     "geometry_types": [
       "MultiPolygon"
     ],
     "bounds_4326": {
       "min_lon": -3.8341627,
-      "min_lat": 40.3192213,
+      "min_lat": 40.31922134,
       "max_lon": -3.5180509,
-      "max_lat": 40.5527462
+      "max_lat": 40.55274618
     }
   },
   "fingerprint": {
     "algorithm": "sha256",
     "scope": "canonical JSON (sorted keys, compact separators, UTF-8) of the FeatureCollection",
-    "value": "013fceb203f68ad09d0254ae8c69477f5250904c12074a0e0e68cf53497af785"
+    "value": "e8112d5a6bc5481b73ee27a0238061ed47958e107f44785b2027b72a97da0652"
   },
   "runtime_policy": "BUILD TIME ONLY. The browser never requests geoportal.madrid.es, sigma.madrid.es or datos.madrid.es: it reads this committed, fingerprinted artifact.",
   "interpretation_ceiling": "Official planning-ámbito boundaries and codes as published by the Ayuntamiento de Madrid. The geometry supports orientation, scope recognition and selection; it is NOT evidence of development state, buildability, physical construction, ownership, land value or any quantity, and no figure is ever derived from a polygon's area. The publisher declares no reference date for this geometry, so its currency is unknown and must never be inferred from the retrieval time, the catalogue record date or an HTTP header. The raw service is a mixed universe: the excluded Norma Zonal grade and non-developable land-class records are land-classification records, not ámbitos."

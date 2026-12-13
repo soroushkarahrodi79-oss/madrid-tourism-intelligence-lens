@@ -13,7 +13,7 @@
     },
     "geometry": {
       "artifact": "planning/madrid_ambitos.geojson",
-      "sha256": "0233062c15193d042c8570a495000abf4c38519c11faa41bafeb1b6f79b6efc8"
+      "sha256": "4ad977a1f3f99a804bcf43e3280d6b164702c8a76a03757d31fe3748f00962a9"
     },
     "state": {
       "artifact": "planning/madrid_ambito_state.json",
@@ -33,11 +33,11 @@
   },
   "groups": {
     "resolved_building_licences": 5974,
-    "inside_published_ambito": 967,
-    "inside_not_published_ambito": 354,
-    "outside_all_ambitos": 4653,
+    "inside_published_ambito": 986,
+    "inside_not_published_ambito": 360,
+    "outside_all_ambitos": 4628,
     "unresolved_geolocation": 130,
-    "inside_published_ambito_within_10m_of_boundary": 127
+    "inside_published_ambito_within_10m_of_boundary": 131
   },
   "ambitos": {
     "S1:2026-01:585db074c122:AOE.00.02-RP": {
@@ -55,6 +55,10 @@
     "S1:2026-01:585db074c122:APE.01.08": {
       "building_licences": 2,
       "within_10m_of_boundary": 2
+    },
+    "S1:2026-01:585db074c122:APE.02.05": {
+      "building_licences": 1,
+      "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:APE.02.07": {
       "building_licences": 1,
@@ -97,7 +101,7 @@
       "within_10m_of_boundary": 1
     },
     "S1:2026-01:585db074c122:APE.05.31": {
-      "building_licences": 9,
+      "building_licences": 11,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:APE.08.06-RP": {
@@ -157,8 +161,8 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:APE.09.27": {
-      "building_licences": 2,
-      "within_10m_of_boundary": 2
+      "building_licences": 6,
+      "within_10m_of_boundary": 3
     },
     "S1:2026-01:585db074c122:APE.10.02": {
       "building_licences": 4,
@@ -312,6 +316,10 @@
       "building_licences": 1,
       "within_10m_of_boundary": 0
     },
+    "S1:2026-01:585db074c122:API.02.14": {
+      "building_licences": 7,
+      "within_10m_of_boundary": 2
+    },
     "S1:2026-01:585db074c122:API.02.18": {
       "building_licences": 2,
       "within_10m_of_boundary": 0
@@ -385,8 +393,8 @@
       "within_10m_of_boundary": 3
     },
     "S1:2026-01:585db074c122:API.08.01": {
-      "building_licences": 13,
-      "within_10m_of_boundary": 2
+      "building_licences": 15,
+      "within_10m_of_boundary": 3
     },
     "S1:2026-01:585db074c122:API.08.02": {
       "building_licences": 7,
@@ -453,7 +461,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.09.13": {
-      "building_licences": 3,
+      "building_licences": 4,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.09.14-M": {
@@ -685,7 +693,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.19.01": {
-      "building_licences": 1,
+      "building_licences": 2,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:API.19.02": {
@@ -877,7 +885,7 @@
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:APR.17.03": {
-      "building_licences": 1,
+      "building_licences": 2,
       "within_10m_of_boundary": 0
     },
     "S1:2026-01:585db074c122:APR.17.04": {
