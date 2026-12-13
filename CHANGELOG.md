@@ -40,6 +40,16 @@ remain outside the published scope.
 
 [Release scope, notes and archive procedure](docs/RELEASE_V1_0_0_PROPOSAL.md)
 
+### Fixed: planning-ámbito multi-part geometry
+
+- The WFS GeoJSON output encoded detached parts of 36 ámbitos as holes outside
+  their shell, so points inside them resolved to no ámbito. The builder now reads
+  GML, compares topology across routes and fails on invalid geometry.
+- Coordinate precision moved from 7 to 8 decimals: rounding had made four valid
+  polygons self-intersect.
+- Building-licence co-location counts were rebuilt: 25 more granted licences fall
+  inside an ámbito (19 in ámbitos with a published state).
+
 ### Changed in Core Indicator Coverage & Recovery V1 (#287)
 
 - Place shows separate museum and BiciMAD records when their combined reading

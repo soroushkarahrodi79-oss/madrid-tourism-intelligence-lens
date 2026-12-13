@@ -313,9 +313,9 @@ The raw response is ~10.4 MB / 291,407 vertices. Filtering to the ámbito-like
 universe removes **52 % of all vertices** (the zoning grades are large multi-part
 polygons covering whole zones): the committed artifact is **3.49 MB / 140,507
 vertices**. **No geometry is simplified** — `simplification: NONE`,
-`vertices_removed: 0` — so topological containment is provably unchanged.
-Coordinates are rounded to 7 decimal places (~1.1 cm), a precision policy that
-removes no vertex, identical to `scripts/build_madrid_geography.py`.
+`vertices_removed: 0`. Coordinates are rounded to 8 decimal places (~1.1 mm);
+validity is checked before and after rounding, because 7 decimals made four
+valid official polygons self-intersect.
 
 ## 8. CRS
 

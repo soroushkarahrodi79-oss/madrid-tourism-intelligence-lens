@@ -987,7 +987,8 @@ de Planeamiento.
 
 **Retrieval route.** The catalogued **OGC WFS 2.0.0** download service named by
 that record, feature type `PLANEAMIENTO_URBANISTICO:Ámbitos_Ordenación`,
-`outputFormat=GEOJSON`, `srsName=EPSG::25830`. Build time only: the browser reads
+default GML 3.2 output, `srsName=EPSG::25830` (the service's GeoJSON output
+flattens multi-part ámbitos into invalid polygons). Build time only: the browser reads
 the committed artifact and never requests the service.
 
 **Why this route.** Gate L audited the raw ArcGIS layer
@@ -1031,8 +1032,9 @@ transformed explicitly with `pyproj` (`always_xy=True`) and **verified against t
 publisher's own server-side reprojection**: maximum observed deviation
 1.0 × 10⁻⁹ degrees over 140,507 vertices, against a 1 × 10⁻⁶ tolerance. The build
 fails on a declared CRS other than 25830 and on a transform disagreement.
-Coordinates are rounded to 7 decimal places (~1.1 cm): precision only, no vertex
-removed, `simplification: NONE`.
+Coordinates are rounded to 8 decimal places (~1.1 mm): no vertex removed,
+`simplification: NONE`. Geometry is validated with Shapely before and after
+reprojection and rounding; nothing is repaired.
 
 **The universe.** The service serves 765 features and is **a mixed universe, not
 "765 ámbitos"** — that phrasing is prohibited. Every record is classified by its

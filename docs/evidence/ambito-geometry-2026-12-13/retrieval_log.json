@@ -1,0 +1,62 @@
+{
+ "wfs_25830.geojson": {
+  "url": "https://sigma.madrid.es/hosted/services/DESARROLLO_URBANO_ACTUALIZADO/PLANEAMIENTO_URBANISTICO/MapServer/WFSServer?service=WFS&version=2.0.0&request=GetFeature&typeNames=PLANEAMIENTO_URBANISTICO%3A%C3%81mbitos_Ordenaci%C3%B3n&outputFormat=GEOJSON&srsName=urn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A25830",
+  "retrieved_at": "2026-12-13T20:34:50+00:00",
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "bytes": 10412891,
+  "sha256": "e04a06e4264c0c8b00c446c00a54a4880d27426d6422c9a77d4ce894c450e0eb",
+  "last_modified": null,
+  "etag": null
+ },
+ "wfs_25830.gml": {
+  "url": "https://sigma.madrid.es/hosted/services/DESARROLLO_URBANO_ACTUALIZADO/PLANEAMIENTO_URBANISTICO/MapServer/WFSServer?service=WFS&version=2.0.0&request=GetFeature&typeNames=PLANEAMIENTO_URBANISTICO%3A%C3%81mbitos_Ordenaci%C3%B3n",
+  "retrieved_at": "2026-12-13T20:34:52+00:00",
+  "status": 200,
+  "content_type": "application/xml; charset=UTF-8",
+  "bytes": 10554658,
+  "sha256": "25a2d272d611a3369fde540d1afedbfc6a947c95c95d5ea0bbd340c7d5538ff8",
+  "last_modified": null,
+  "etag": null
+ },
+ "rest_cat_25830.geojson": {
+  "url": "https://sigma.madrid.es/hosted/rest/services/DESARROLLO_URBANO_ACTUALIZADO/PLANEAMIENTO_URBANISTICO/MapServer/2/query?where=1%3D1&outFields=AMB_TX_ETIQ%2CAMB_TX_DENOM&returnGeometry=true&outSR=25830&f=geojson",
+  "retrieved_at": "2026-12-13T20:34:54+00:00",
+  "status": 200,
+  "content_type": "application/geo+json; charset=UTF-8",
+  "bytes": 11227833,
+  "sha256": "e17a160ae0b50990abe56e9b0d64e6bef727d825833da75077cd11712bb5d757",
+  "last_modified": null,
+  "etag": "\"1b5f28ba\""
+ },
+ "rest_cat_25830.esri.json": {
+  "url": "https://sigma.madrid.es/hosted/rest/services/DESARROLLO_URBANO_ACTUALIZADO/PLANEAMIENTO_URBANISTICO/MapServer/2/query?where=1%3D1&outFields=AMB_TX_ETIQ%2CAMB_TX_DENOM&returnGeometry=true&outSR=25830&f=json",
+  "retrieved_at": "2026-12-13T20:34:56+00:00",
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "bytes": 11195522,
+  "sha256": "25dc8ca3d0bfc4f4e991f0b76aadee22892b630c15967df45507783b5bf513d0",
+  "last_modified": null,
+  "etag": "\"e1411f3d\""
+ },
+ "rest_cat_4326.geojson": {
+  "url": "https://sigma.madrid.es/hosted/rest/services/DESARROLLO_URBANO_ACTUALIZADO/PLANEAMIENTO_URBANISTICO/MapServer/2/query?where=1%3D1&outFields=AMB_TX_ETIQ%2CAMB_TX_DENOM&returnGeometry=true&outSR=4326&f=geojson",
+  "retrieved_at": "2026-12-13T20:34:57+00:00",
+  "status": 200,
+  "content_type": "application/geo+json; charset=UTF-8",
+  "bytes": 12000228,
+  "sha256": "3da02ea94d588a79be6103656caf4bd58ab823ba82a486fdfe7d49658732aedb",
+  "last_modified": null,
+  "etag": "\"a112dd13\""
+ },
+ "rest_audit_25830.esri.json": {
+  "url": "https://sigma.madrid.es/hosted/rest/services/DESARROLLO_URBANO_ACTUALIZADO/AMBITOS_PLANEAMIENTO_URBANISTICO/MapServer/0/query?where=1%3D1&outFields=AMB_TX_ETIQ%2CAMB_TX_DENOM&returnGeometry=true&outSR=25830&f=json",
+  "retrieved_at": "2026-12-13T20:35:00+00:00",
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "bytes": 11195522,
+  "sha256": "25dc8ca3d0bfc4f4e991f0b76aadee22892b630c15967df45507783b5bf513d0",
+  "last_modified": null,
+  "etag": "\"e1411f3d\""
+ }
+}
