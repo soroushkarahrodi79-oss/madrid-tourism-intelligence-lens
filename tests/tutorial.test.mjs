@@ -24,7 +24,7 @@ test('scientific claims stay bounded to the public features',()=>{
 
 test('guide is visual and does not invoke analytical changes or export paths',()=>{
   assert.match(html,/id="tutorialHelpButton"/);
-  assert.match(html,/js\/tutorial\.js\?v=20261217-guided-v2/);
+  assert.match(html,/js\/tutorial\.js\?v=20261217-guided-v2-refine/);
   for(const forbidden of ['setMode(','setBasemap(','setLayerVisible(','setLensRadius(','map.setView(','createQuestionDossier(','.ask(','URL.createObjectURL(','history.replaceState('])assert.equal(source.includes(forbidden),false,forbidden);
   assert.match(source,/activeAnalysisGeometry/);
   assert.match(source,/latLngToContainerPoint/);

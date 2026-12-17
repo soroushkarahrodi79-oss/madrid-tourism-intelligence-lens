@@ -48,3 +48,11 @@ The guide does not activate analytical layers, submit commands or questions, mov
 ## Local unit-suite note
 
 The broad local `node --test tests/*.test.mjs` run initially exposed the stylesheet token and shared-version assumptions, both corrected and retested (14 focused checks passed). `tests/dossier_verification.test.mjs` still fails locally before its test body because it decodes `import.meta.url` using `.pathname` and treats the workspace's `Lens%20Madrid` path literally; this is unrelated to the guide. CI uses a checkout path without spaces and is monitored on the Draft PR.
+
+## Final refinement on Draft PR #310
+
+- The existing SVG stays mounted across step changes. Rectangle-to-rectangle focus moves over 220 ms; geographic-to-control changes crossfade without morphing analytical shapes. Map movement updates geometry immediately. Reduced-motion mode skips transitions.
+- The chapter selector now uses the same resize and visual-viewport scheduling as cards. Language changes keep the selector open, its focus behavior and the selected chapter state. The selector's research count updates on late module mount.
+- Each chapter snapshots available step IDs on entry. A late module joins only on re-entry; a disappearing control changes to an honest fallback without changing the current instruction or progress. On mobile with Layers closed, Research Lab highlights the Layers entry and gives a short access hint.
+- Browser evidence: `transition-crossfade.png`, `transition-rectangle.png`, `chapters-landscape.png`, `chapters-spanish.png`, `research-mobile.png`, `polygon-spotlight.png`, `phone-dark.png`, and `phone-large-dark.png` in `after/`.
+- A large-text mobile test exposed a shared CSS class that accidentally made a top sheet a flex row. The placement class is now distinct, and the action row wraps at large text size. The final screenshots show the corrected layout.
