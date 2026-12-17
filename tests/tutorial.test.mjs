@@ -1,72 +1,44 @@
-import assert from "node:assert/strict";
-import fs from "node:fs";
-import test from "node:test";
-import tutorial from "../js/tutorial.js";
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import tutorial from '../js/tutorial.js';
+const read=p=>fs.readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
+const source=read('js/tutorial.js'),css=read('css/app.css'),html=read('index.html');
 
-const read = (path) => fs.readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const html = read("index.html");
-const source = read("js/tutorial.js");
-const css = read("css/app.css");
-
-test("Guided Tour V2 keeps the V1 preference and provides eight complete bilingual steps", () => {
-  assert.equal(tutorial.STORAGE_KEY, "madrid-lens-tutorial-v1");
-  assert.equal(tutorial.VERSION, "1");
-  assert.equal(tutorial.STEP_COUNT, 8);
-  assert.deepEqual(tutorial.STEPS.map(({ id }) => id), ["lens", "search", "controls", "layers", "modes", "questions", "dossier", "verify"]);
-  for (const lang of ["en", "es"]) {
-    const copy = tutorial.COPY[lang];
-    assert.equal(copy.steps.length, 8);
-    assert.ok(copy.steps.every(([title, body]) => title.length > 8 && body.length > 40));
-    assert.match(copy.progress, /8/);
-    assert.ok(copy.doneTitle.length > 10);
-  }
-  assert.match(source, /\$\{VERSION\}:completed/);
-  assert.match(source, /\$\{VERSION\}:dismissed/);
-  assert.doesNotMatch(source, /two-minute|2 minutos|2 minutes/i);
+test('legacy preference and bilingual progressive chapter coverage',()=>{
+  assert.equal(tutorial.STORAGE_KEY,'madrid-lens-tutorial-v1');
+  assert.equal(tutorial.VERSION,'1');
+  assert.equal(tutorial.STEP_COUNT,9);
+  assert.equal(tutorial.STEPS.filter(s=>s.chapter==='intro').length,9);
+  for(const chapter of ['intro','spatial','research','evidence'])assert.ok(tutorial.STEPS.some(s=>s.chapter===chapter));
+  for(const step of tutorial.STEPS){assert.ok(step.id&&step.target&&step.en?.[0]&&step.en?.[1]&&step.es?.[0]&&step.es?.[1],step.id);}
+  for(const lang of ['en','es'])for(const key of ['start','later','choose','back','next','skip','close','progress','unavailable'])assert.ok(tutorial.COPY[lang][key],`${lang}.${key}`);
 });
 
-test("copy teaches the real M1 to M3 and K11/K13 contracts without stronger claims", () => {
-  const en = tutorial.COPY.en.steps.map(([, body]) => body).join(" ");
-  const es = tutorial.COPY.es.steps.map(([, body]) => body).join(" ");
-  for (const term of ["barrios", "districts", "planning ámbitos", "municipality", "View on map", "Analyze with Lens", "K13", "abstention", "HTML", "JSON", "K11", "exactly five workspace files", "including state.url", "future deployments"]) assert.ok(en.includes(term), term);
-  for (const term of ["barrios", "distritos", "ámbitos de planeamiento", "municipio", "Ver en el mapa", "Analizar con Lens", "K13", "abstención", "HTML", "JSON", "K11", "exactamente cinco archivos", "incluido state.url", "despliegue futuro"]) assert.ok(es.includes(term), term);
-  assert.match(en, /not completed construction/);
-  assert.match(en, /do not prove physical construction progress/);
-  assert.match(en, /Missing, unavailable, withheld, OFF and a published zero are different/);
-  assert.match(en, /no chatbot, unrestricted question box or AI-generated answer/i);
-  assert.match(en, /restores neither that question nor its answer/);
+test('scientific claims stay bounded to the public features',()=>{
+  const text=tutorial.STEPS.flatMap(s=>[...s.en,...s.es]).join(' ');
+  for(const term of ['SOLWEIG','UTCI','2023','300','500','800','San Isidro','OpenStreetMap','not residents','no son necesariamente turistas','not live','published zero'])assert.ok(text.includes(term),term);
+  for(const code of ['M1','M2','M3','K11','K13'])assert.doesNotMatch(text,new RegExp(`\\b${code}\\b`));
+  assert.doesNotMatch(text,/Urban What If/);
 });
 
-test("tutorial remains an optional visual guide rather than an analytical-state driver", () => {
-  assert.match(html, /id="tutorialHelpButton"/);
-  assert.match(html, /js\/tutorial\.js\?v=20261205-core-indicators/);
-  assert.match(html, /css\/app\.css\?v=[\w-]+"/);
-  assert.match(source, /const shared = \/\(\?:\\\?\|&\)v=/);
-  for (const forbidden of ["setMode(", "setBasemap(", "setLayerVisible(", "setLensRadius(", "map.setView(", "createQuestionDossier(", ".ask(", "URL.createObjectURL(", "history.replaceState("]) {
-    assert.equal(source.includes(forbidden), false, `guide does not invoke ${forbidden}`);
-  }
-  assert.doesNotMatch(source, /institutional-journey|yeser[ií]as/i);
+test('guide is visual and does not invoke analytical changes or export paths',()=>{
+  assert.match(html,/id="tutorialHelpButton"/);
+  assert.match(html,/js\/tutorial\.js\?v=20261217-guided-v2-refine/);
+  for(const forbidden of ['setMode(','setBasemap(','setLayerVisible(','setLensRadius(','map.setView(','createQuestionDossier(','.ask(','URL.createObjectURL(','history.replaceState('])assert.equal(source.includes(forbidden),false,forbidden);
+  assert.match(source,/activeAnalysisGeometry/);
+  assert.match(source,/latLngToContainerPoint/);
+  assert.match(source,/ResizeObserver/);
+  assert.match(source,/visualViewport/);
+  assert.match(source,/cancelAnimationFrame/);
 });
 
-test("targets and navigation are contextual, visible and limited to safe disclosure", () => {
-  for (const selector of ["geoSearchToggle", "radiusSlider", "mobileLayersButton", "layerRail", "modeNav", "qxTitle", "qx-action-dossier", "scopeRailFreshness"]) assert.ok(source.includes(selector), selector);
-  assert.match(source, /if \(panel\?\.hidden && toggle\) toggle\.click\(\)/);
-  assert.match(source, /scrollIntoView\(\{ block: "nearest", behavior: "auto" \}\)/);
-  assert.match(source, /clippedRect/);
-  assert.match(source, /This control is not visible/);
-  assert.match(source, /function cancelNavigation\(\)/);
-  assert.match(source, /state\.active && state\.step === step && state\.navigationToken === token/);
-  assert.match(source, /cancelAnimationFrame\(state\.navigationFrame\)/);
-  assert.match(source, /clearTimeout\(state\.navigationTimeout\)/);
-});
-
-test("guide styles constrain short screens, expose focus and cover accessibility media", () => {
-  assert.match(css, /max-height:calc\(100dvh/);
-  assert.match(css, /overflow:auto/);
-  assert.match(css, /\.tutorial-guide-bottom/);
-  assert.match(css, /#tutorialHighlight/);
-  assert.match(css, /tutorial-actions button:focus-visible/);
-  assert.match(css, /@media\(prefers-reduced-motion:reduce\)/);
-  assert.match(css, /@media\(forced-colors:active\)/);
-  assert.match(css, /@media\(max-height:620px\)/);
+test('spotlight, compact sheet and accessibility fallbacks use existing tokens',()=>{
+  assert.match(css,/#tutorialSpotlight/);
+  assert.match(css,/tutorial-guide-mobile/);
+  assert.match(css,/forced-colors:active/);
+  assert.match(css,/prefers-reduced-motion:reduce/);
+  assert.match(css,/focus-visible/);
+  assert.match(source,/aria-modal/,'nonmodal dialog semantics');
+  assert.match(source,/aria-live/);
 });

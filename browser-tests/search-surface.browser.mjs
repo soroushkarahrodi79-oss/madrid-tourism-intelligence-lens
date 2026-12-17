@@ -311,17 +311,18 @@ test("the Guided Tour search step always has a visible target", async (t) => {
   }
 });
 
-test("the tour reveals Evidence Questions through the inline field without changing the analytical state", async (t) => {
+test("the evidence chapter teaches registered questions without changing the analytical state", async (t) => {
   const { page, context } = await pageFor({ viewport: { width: 1440, height: 900 } });
   await track(context, t);
   const before = await world(page);
   await page.evaluate(() => window.MadridLensTutorial.start(document.getElementById("tutorialHelpButton")));
-  for (let step = 0; step < 5; step += 1) await page.locator("[data-tutorial-next]").click();
-  await page.locator("[data-tutorial-navigate]").click();
-  await page.waitForFunction(() => document.querySelector("#geoSearchQuestions").open && !document.querySelector("#questionExplorer").hidden);
-  assert.equal(await surfaceVisible(page), true, "the tour opened the real surface");
+  await page.locator("[data-tutorial-chapters]").click();
+  await page.locator('[data-chapter="evidence"]').click();
   await page.locator("[data-tutorial-next]").click();
-  assert.equal(await surfaceVisible(page), true, "advancing the tour does not dismiss the surface it opened");
+  await page.locator("[data-tutorial-next]").click();
+  assert.match(await page.locator("#tutorialGuide").textContent(), /registered question/i);
+  assert.equal(await surfaceVisible(page), false, "the guide does not open or submit the finder");
+  await page.locator("[data-tutorial-next]").click();
   assert.deepEqual(await world(page), before);
 });
 

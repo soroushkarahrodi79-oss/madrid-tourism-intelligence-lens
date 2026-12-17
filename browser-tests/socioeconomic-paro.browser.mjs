@@ -242,6 +242,8 @@ test("actual request URLs: modified resources carry the release version, unmodif
   const RELEASE = index.match(/src="js\/app\.js\?v=([\w-]+)"/)?.[1];
   assert.ok(RELEASE, "the app entry point declares a release version");
   const ASSET = "20261029-m3-dossier-v1";
+  const CSS_RELEASE = index.match(/href="css\/app\.css\?v=([\w-]+)"/)?.[1];
+  assert.match(CSS_RELEASE || "", /^\d{8}-/, "the stylesheet declares its cache release");
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -271,7 +273,8 @@ test("actual request URLs: modified resources carry the release version, unmodif
       "js/data.js", "js/extraction-bounds.js", "js/evidence-url.js", "js/mobility-modes.js",
     ];
     for (const resource of modified) {
-      assert.deepEqual([...(requested.get(resource) || [])], [RELEASE], `${resource} is requested once, under ${RELEASE}`);
+      const expected = resource === "css/app.css" ? CSS_RELEASE : RELEASE;
+      assert.deepEqual([...(requested.get(resource) || [])], [expected], `${resource} is requested once, under ${expected}`);
     }
     const unmodifiedData = [
       "data/geography/madrid_admin.geojson", "data/geography/madrid_admin.meta.json",
