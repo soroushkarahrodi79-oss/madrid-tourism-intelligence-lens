@@ -44,3 +44,7 @@ The guide does not activate analytical layers, submit commands or questions, mov
 - Tutorial unit tests: 4 passed. Search-surface integration: 2 passed. Asset-URL test: 1 passed. Browser shard inventory: 52 files assigned, 0 duplicates.
 - Inspected before/after desktop and phone images plus Research Lab, dark phone and 844×390 landscape. The landscape inspection exposed an overlap, corrected by measuring candidate overlap and using a compact card.
 - Final change after the full shard: City mode uses the visible map rectangle when there is no analytical Lens; Research copy clarifies bounded interpretation; landscape card placement changed. These changes were covered by the final focused Chromium and WebKit tutorial runs.
+
+## Local unit-suite note
+
+The broad local `node --test tests/*.test.mjs` run initially exposed the stylesheet token and shared-version assumptions, both corrected and retested (14 focused checks passed). `tests/dossier_verification.test.mjs` still fails locally before its test body because it decodes `import.meta.url` using `.pathname` and treats the workspace's `Lens%20Madrid` path literally; this is unrelated to the guide. CI uses a checkout path without spaces and is monitored on the Draft PR.

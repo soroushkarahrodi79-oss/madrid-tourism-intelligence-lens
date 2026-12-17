@@ -2883,10 +2883,10 @@ body.hist-compare-mode .hist-entry-actions,body.hist-compare-mode #histEntryNote
 /* Guided Experience V2: one projected mask, with the analytical map untouched. */
 #tutorialSpotlight{position:fixed;inset:0;width:100vw;height:100dvh;z-index:1748;pointer-events:none;overflow:visible}
 .tutorial-guide{z-index:1750;width:min(352px,calc(100vw - 32px));max-width:352px;max-height:calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom));padding:var(--s-3);border:1px solid var(--chrome-drawer-border);box-shadow:0 12px 30px rgba(0,0,0,.24)}
-.tutorial-guide h2{margin-top:var(--s-2);font-size:clamp(1.05rem,1.3vw,1.25rem)}
+.tutorial-guide h2{margin-top:var(--s-2);font-size:var(--t-title)}
 .tutorial-guide p{line-height:1.5}
-.tutorial-chapter-list{display:grid;gap:8px;margin:16px 0}
-.tutorial-chapter-list button{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:8px 12px;text-align:left;border:1px solid var(--chrome-border);border-radius:var(--r-small);background:var(--chrome-control-group-surface);color:var(--text);font:inherit;cursor:pointer}
+.tutorial-chapter-list{display:grid;gap:var(--s-2);margin:var(--s-4) 0}
+.tutorial-chapter-list button{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:var(--s-2) var(--s-3);text-align:left;border:1px solid var(--chrome-border);border-radius:var(--r-small);background:var(--chrome-control-group-surface);color:var(--text);font:inherit;cursor:pointer}
 .tutorial-chapter-list button:hover,.tutorial-chapter-list button:focus-visible{outline:2px solid var(--chrome-focus-ring-color);outline-offset:2px}
 .tutorial-chapter-list small{color:var(--muted)}
 @media(max-width:760px){.tutorial-guide.tutorial-guide-mobile{position:fixed;left:calc(10px + var(--safe-left))!important;right:calc(10px + var(--safe-right))!important;bottom:calc(10px + var(--safe-bottom));top:auto!important;width:auto;max-width:none;max-height:min(46dvh,370px);padding:var(--s-2)}.tutorial-guide.tutorial-guide-mobile.tutorial-guide-top{top:calc(10px + var(--safe-top))!important;bottom:auto}.tutorial-guide-mobile .tutorial-actions{flex-wrap:nowrap;overflow-x:auto}.tutorial-guide-mobile .tutorial-actions button{white-space:nowrap;flex-shrink:0}}

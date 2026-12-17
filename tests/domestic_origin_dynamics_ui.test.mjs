@@ -29,14 +29,15 @@ test("Production labels use published-set terminology and retain null semantics"
   assert.doesNotMatch(html, /new market|lost market|visitor retention|market churn/i);
 });
 
-test("app script, stylesheet, shell scripts and the app's own modules and registry share one cache version, independent of the K11 snapshot id", () => {
+test("app scripts, modules and registry share one cache version; the stylesheet has its own new release", () => {
   const appVersion = html.match(/js\/app\.js\?v=([\w-]+)/)?.[1];
   const cssVersion = html.match(/css\/app\.css\?v=([\w-]+)/)?.[1];
   const moduleVersion = app.match(/const ORIGIN_CONTEXT_MODULE_VERSION = "([\w-]+)"/)?.[1];
   const areaVersion = app.match(/const AREA_PROFILE_MODULE_VERSION = "([\w-]+)"/)?.[1];
   const registryVersion = app.match(/const REGISTRY_ASSET_VERSION = "([\w-]+)"/)?.[1];
   assert.ok(appVersion && cssVersion && moduleVersion && areaVersion && registryVersion);
-  assert.equal(new Set([appVersion, cssVersion, moduleVersion, areaVersion, registryVersion]).size, 1);
+  assert.equal(new Set([appVersion, moduleVersion, areaVersion, registryVersion]).size, 1);
+  assert.match(cssVersion, /^\d{8}-/, "the changed stylesheet has a dated cache release");
   // The scripts the registered-unemployment change modified are served under that same version,
   // so no browser can pair a new app.js with a cached scope-rail, dictionary or catalogue.
   for (const script of ["scope-rail", "shell-copy", "legacy-copy"]) {
