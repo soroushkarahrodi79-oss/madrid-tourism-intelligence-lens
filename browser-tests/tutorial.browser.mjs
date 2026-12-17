@@ -36,14 +36,23 @@ test('spotlight reuses the SVG and animates only between navigation steps',async
   await reviewShot(page,'transition-crossfade');
   await page.waitForFunction(()=>document.querySelectorAll('#tutorialSpotlight [data-tutorial-visual]').length===1);
   const fromX=await page.locator('#tutorialSpotlight [data-tutorial-hole]').getAttribute('x');
+  await page.evaluate(()=>{
+    window.__tutorialMotionSamples=[];
+    window.__tutorialMotionObserver=new MutationObserver(()=>{
+      const x=Number(document.querySelector('#tutorialSpotlight [data-tutorial-hole]')?.getAttribute('x'));
+      if(Number.isFinite(x))window.__tutorialMotionSamples.push(x);
+    });
+    window.__tutorialMotionObserver.observe(document.querySelector('#tutorialSpotlight'),{subtree:true,childList:true,attributes:true,attributeFilter:['x']});
+  });
   await page.locator('[data-tutorial-next]').click();
-  await page.waitForTimeout(100);
-  const midX=await page.locator('#tutorialSpotlight [data-tutorial-hole]').getAttribute('x');
+  await page.waitForFunction(()=>window.__tutorialMotionSamples.length>1);
   assert.equal(await page.evaluate(()=>document.querySelector('#tutorialSpotlight')===window.__tutorialSvg),true);
   await reviewShot(page,'transition-rectangle');
-  await page.waitForTimeout(170);
+  await page.waitForFunction(()=>document.querySelectorAll('#tutorialSpotlight [data-tutorial-visual]').length===1&&document.querySelector('#tutorialSpotlight [data-tutorial-hole]'));
+  await page.waitForTimeout(220);
   const endX=await page.locator('#tutorialSpotlight [data-tutorial-hole]').getAttribute('x');
-  assert.ok(Number(midX)>Math.min(Number(fromX),Number(endX)) && Number(midX)<Math.max(Number(fromX),Number(endX)));
+  const samples=await page.evaluate(()=>{window.__tutorialMotionObserver.disconnect();return window.__tutorialMotionSamples;});
+  assert.ok(samples.some(x=>x>Math.min(Number(fromX),Number(endX))&&x<Math.max(Number(fromX),Number(endX))),JSON.stringify({fromX,endX,samples}));
   assert.equal(await page.locator('#tutorialSpotlight [data-tutorial-visual]').count(),1);
   await context.close();
 });
@@ -163,7 +172,7 @@ test('polygon spotlight follows the authoritative ring',async()=>{
 
 test('City uses an honest map fallback',async()=>{const {page,context}=await open({storage:'1:completed'});await page.locator('#modeCityButton').click();await start(page);assert.equal(await page.evaluate(()=>window.MadridLensTutorial.geographyPath()),null);await page.waitForFunction(()=>!!document.querySelector('#tutorialSpotlight mask rect[fill="black"]'));assert.equal(await page.locator('#tutorialSpotlight mask rect[fill="black"]').count(),1);await context.close();});
 
-test('research reveal uses the pilot control and restores the rail',async()=>{const {page,context}=await open({storage:'1:completed',width:1280,height:800});const before=await page.locator('#layerRail').evaluate(e=>e.scrollTop);await start(page);await page.locator('[data-tutorial-chapters]').click();await page.locator('[data-chapter="research"]').click();await page.waitForTimeout(100);const focused=await page.evaluate(()=>{const r=document.querySelector('#hatiFrameButton').getBoundingClientRect();return {top:r.top,bottom:r.bottom,open:document.querySelector('[data-rail-group="research"]').open,mask:!!document.querySelector('#tutorialSpotlight mask rect[fill="black"]')};});assert.ok(focused.top>=0&&focused.bottom<=800&&focused.open&&focused.mask,JSON.stringify(focused));await page.locator('[data-tutorial-close]').click();assert.equal(await page.locator('#layerRail').evaluate(e=>e.scrollTop),before);await context.close();});
+test('research reveal uses the pilot control and restores the rail',async()=>{const {page,context}=await open({storage:'1:completed',width:1280,height:800});const before=await page.locator('#layerRail').evaluate(e=>e.scrollTop);await start(page);await page.locator('[data-tutorial-chapters]').click();await page.locator('[data-chapter="research"]').click();await page.waitForFunction(()=>!!document.querySelector('#tutorialSpotlight mask rect[fill="black"]'));const focused=await page.evaluate(()=>{const r=document.querySelector('#hatiFrameButton').getBoundingClientRect();return {top:r.top,bottom:r.bottom,open:document.querySelector('[data-rail-group="research"]').open,mask:!!document.querySelector('#tutorialSpotlight mask rect[fill="black"]')};});assert.ok(focused.top>=0&&focused.bottom<=800&&focused.open&&focused.mask,JSON.stringify(focused));await page.locator('[data-tutorial-close]').click();assert.equal(await page.locator('#layerRail').evaluate(e=>e.scrollTop),before);await context.close();});
 
 test('conditional research and bilingual copy',async()=>{const {page,context}=await open({storage:'1:completed',lang:'es'});await start(page);assert.match(await page.locator('#tutorialGuide').textContent(),/¿Qué ocurre alrededor/);await page.locator('[data-tutorial-chapters]').click();await page.locator('[data-chapter="research"]').click();assert.match(await page.locator('#tutorialGuide').textContent(),/21 de agosto de 2023/);const count=await page.evaluate(()=>window.MadridLensTutorial.available('research').length);assert.ok(count>=2&&count<=4);await context.close();});
 

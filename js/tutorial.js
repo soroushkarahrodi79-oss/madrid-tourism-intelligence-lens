@@ -48,7 +48,7 @@
   const safeRead = () => { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } };
   const safeWrite = (v) => { try { localStorage.setItem(STORAGE_KEY,v); } catch {} };
   const available = (chapter) => STEPS.filter((s)=>s.chapter===chapter && (!s.availability || s.availability()));
-  const firstVisible = (...elements) => elements.find(visible) || null;
+  const firstVisible = (...elements) => elements.find((element) => !!clipped(element)) || null;
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g,(x)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
   function geographyPath() {
     try {
