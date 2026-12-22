@@ -71,6 +71,19 @@ The selected editions at the time of writing are both **1 January 2026**:
 
 ## 4. Edition selection
 
+> **The published edition is the one pinned by full SHA-256 in
+> `data/source_registry.json`. A rebuild never moves to another edition because
+> the catalogue lists a newer one.**
+
+The builder reads the pins of `planning_ambito_state` in the registry, which are
+the same pins the deployment gate enforces. It stops if a pinned file is missing,
+has other bytes, or states another reference date or schema era. Any newer or
+unreadable catalogue edition is printed as `NOT ADOPTED` and listed in
+`edition_selection.catalogue_check` of the metadata.
+
+Publishing another edition is a reviewed decision that starts by changing the
+pins. The candidate for that decision is chosen as follows:
+
 > **"Latest" is the newest *stated reference date* within the current schema
 > era — never the highest resource id, never the resource name, never the
 > filename and never the catalogue position.**
@@ -519,6 +532,12 @@ Carried verbatim on every value, in both readings, in both languages:
 Both builders are deterministic: a rebuild produces a **byte-identical** artifact
 (features sorted by exact code; canonical JSON for every fingerprint; integral
 values stored as integers so a fingerprint computed in Python verifies in Node).
+
+`retrieved_at` is the retrieval the published evidence came from. When a rebuild
+downloads identical bytes again, the state builder keeps the committed retrieval
+record and reports the new download as `last_checked_at` in the metadata. Bytes
+with another SHA-256 keep their own new clock, which the deployment gate compares
+with the registry.
 
 **Build dependencies** are pinned in `scripts/requirements-build.txt`
 (`requests`, `xlrd==2.0.2`, `pyproj`, `shapely`) and imported **lazily**, so both

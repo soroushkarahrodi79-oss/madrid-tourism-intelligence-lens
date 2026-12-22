@@ -28,13 +28,17 @@ The contracts these defend:
   * The exact official code, ``-RP`` included, is never normalised.
 """
 
+import datetime
 import importlib.util
 import io
 import json
 import pathlib
 import re
+import sys
 import tokenize
+import types
 import unittest
+import unittest.mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -317,6 +321,164 @@ class EditionSelection(unittest.TestCase):
         self.assertEqual(STATE_BUILDER._resource_id_num("nope"), -1)
         source = pathlib.Path(STATE_BUILDER.__file__).read_text(encoding="utf-8")
         self.assertRegex(source, r"Recorded for the audit, NEVER for ordering")
+
+
+class PublishedEditionPin(unittest.TestCase):
+    """The registry pin names the published edition; the catalogue's newest one does not."""
+
+    JANUARY = {"resource_id": "203200-15-desarrollo-ambitos", "reference_date": "2026-01",
+               "schema_era": "S1_FOUR_PHASE_FLAT", "sha256": "a" * 64}
+    JULY = {"resource_id": "203200-17-desarrollo-ambitos", "reference_date": "2026-07",
+            "schema_era": "S1_FOUR_PHASE_FLAT", "sha256": "b" * 64}
+    OLD = {"resource_id": "203200-12-desarrollo-ambitos-xls", "reference_date": "2024-01",
+           "schema_era": "S1_SINGLE_STATE_PER_DISTRICT", "sha256": "c" * 64}
+    PIN = {"snapshot_identity": "S1:2026-01:" + "a" * 12, "sha256": "a" * 64, "schema_era": "S1_FOUR_PHASE_FLAT"}
+
+    def select(self, inventory, pin=None):
+        return STATE_BUILDER.select_published_edition(inventory, "S1", pin or self.PIN)
+
+    def test_a_newer_edition_in_the_catalogue_does_not_replace_the_published_one(self):
+        for inventory in ([self.OLD, self.JANUARY], [self.JULY, self.JANUARY, self.OLD]):
+            self.assertIs(self.select(inventory), self.JANUARY)
+
+    def test_a_pin_that_the_catalogue_does_not_serve_is_refused_and_never_replaced(self):
+        # Same resource and date with other bytes: the publisher replaced the file.
+        replaced = {**self.JANUARY, "sha256": "d" * 64}
+        for inventory in ([self.JULY], [replaced, self.JULY], [self.JANUARY, {**self.JANUARY, "resource_id": "copy"}]):
+            with self.assertRaises(SystemExit) as caught:
+                self.select(inventory)
+            self.assertIn("never replaced by another edition", str(caught.exception))
+
+    def test_a_pin_that_disagrees_with_the_file_about_its_date_or_era_is_refused(self):
+        for edition in ({**self.JANUARY, "reference_date": "2026-07"}, {**self.JANUARY, "reference_date": None},
+                        {**self.JANUARY, "schema_era": "S1_SINGLE_STATE_PER_DISTRICT"}):
+            with self.assertRaises(SystemExit):
+                self.select([edition])
+
+    def test_the_pins_are_the_registry_ones_that_the_deployment_gate_enforces(self):
+        pins = STATE_BUILDER.published_pins()
+        source = next(s for s in REGISTRY["sources"] if s["id"] == "planning_ambito_state")
+        self.assertEqual(pins, {"S1": source["editions"]["development_state"], "S2": source["editions"]["available_buildability"]})
+        for family, key in (("S1", "development_state"), ("S2", "available_buildability")):
+            self.assertEqual(pins[family]["sha256"], STATE["editions"][key]["sha256"])
+
+    def test_other_editions_are_reported_rather_than_adopted_or_hidden(self):
+        undated = {**self.JULY, "resource_id": "203200-18-desarrollo-ambitos", "reference_date": None}
+        report = STATE_BUILDER.catalogue_check([self.OLD, self.JANUARY, self.JULY, undated], [{"resource_id": "broken"}], self.JANUARY)
+        self.assertEqual(report["editions_in_catalogue"], 5)
+        self.assertEqual([e["resource_id"] for e in report["not_adopted"]], ["203200-17-desarrollo-ambitos", "203200-18-desarrollo-ambitos"])
+        self.assertEqual(report["unreadable"], [{"resource_id": "broken"}])
+
+    def test_the_resource_id_counterexample_only_considers_editions_up_to_the_published_date(self):
+        earlier = {**self.OLD, "resource_id": "203200-16-desarrollo-ambitos", "reference_date": "2025-01",
+                   "schema_era": "S1_FOUR_PHASE_FLAT"}
+        undated = {**self.JULY, "reference_date": None}
+        pool = STATE_BUILDER.editions_up_to([self.JULY, undated, self.JANUARY, earlier, self.OLD], self.JANUARY)
+        self.assertEqual(pool, [self.JANUARY, earlier, self.OLD])
+        newest, _, by_resource_id = STATE_BUILDER.select_current_era_edition(pool, "S1", "S1_FOUR_PHASE_FLAT")
+        self.assertIs(newest, self.JANUARY)
+        self.assertIs(by_resource_id, earlier)
+
+    def test_an_unreadable_new_file_is_reported_and_does_not_hide_the_others(self):
+        class Gate:
+            xls_editions = staticmethod(lambda catalogue: [
+                {"resource_id": name, "description": "", "url": name} for name in ("203200-15-good", "203200-18-broken")])
+            package_show = staticmethod(lambda package: {})
+            fetch = staticmethod(lambda url, resource_id, suffix: {
+                "cache_path": resource_id, "bytes": 1, "sha256": "a" * 64, "http_last_modified": None, "retrieved_at": "2026-12-22T00:00:00Z"})
+            ole2_timestamps = staticmethod(lambda path: {"created": None, "modified": None})
+
+            @staticmethod
+            def open_workbook(path):
+                if "broken" in str(path):
+                    raise ValueError("not a BIFF8 file")
+                return object()
+
+        class Audit:
+            reference_date_of = staticmethod(lambda workbook, description: {"reference_date": "2026-01", "reference_date_method": "x"})
+            schema_signature = staticmethod(lambda workbook: {"schema_fingerprint": "f", "sheet_count": 1})
+            classify_era = staticmethod(lambda family, signature: "S1_FOUR_PHASE_FLAT")
+
+        inventory, unreadable = STATE_BUILDER.read_inventory("S1", Gate, Audit)
+        self.assertEqual([e["resource_id"] for e in inventory], ["203200-15-good"])
+        self.assertEqual(unreadable, [{"resource_id": "203200-18-broken", "error": "ValueError: not a BIFF8 file"}])
+
+
+class LoadsThePublishedEdition(unittest.TestCase):
+    """``load_edition`` itself obeys the registry pin and the recorded retrieval."""
+
+    def load(self, editions):
+        january = STATE["editions"]["development_state"]
+        header = STATE_BUILDER.S1_EXPECTED_COLUMNS
+        row = [float(46023) if name == "Estado del desarrollo a fecha" else "" for name in header]  # 2026-01-01
+
+        class Sheet:
+            nrows, ncols = 2, len(header)
+            row_values = staticmethod(lambda index: list(header))
+            cell_type = staticmethod(lambda index, column: 2 if row[column] != "" else 0)
+            cell_value = staticmethod(lambda index, column: row[column])
+
+        class Workbook:
+            datemode = 0
+            sheet_names = staticmethod(lambda: ["one"])
+            sheet_by_index = staticmethod(lambda index: Sheet)
+
+        class Gate:
+            cell_text = staticmethod(str)
+            package_show = staticmethod(lambda package: {})
+            open_workbook = staticmethod(lambda path: Workbook)
+            ole2_timestamps = staticmethod(lambda path: {"created": None, "modified": None})
+            xls_editions = staticmethod(lambda catalogue: [
+                {"resource_id": name, "description": month, "url": name} for name, month, _sha in editions])
+            fetch = staticmethod(lambda url, resource_id, suffix: {
+                "cache_path": resource_id, "bytes": 1, "sha256": next(sha for name, _month, sha in editions if name == resource_id),
+                "http_last_modified": "later", "retrieved_at": "2026-12-22T00:00:00Z"})
+
+        class Audit:
+            reference_date_of = staticmethod(lambda workbook, description: {"reference_date": description, "reference_date_method": "x"})
+            schema_signature = staticmethod(lambda workbook: {"schema_fingerprint": "f", "sheet_count": 1})
+            classify_era = staticmethod(lambda family, signature: "S1_FOUR_PHASE_FLAT")
+
+        reader = types.SimpleNamespace(
+            XL_CELL_NUMBER=2, XL_CELL_DATE=3,
+            xldate_as_datetime=lambda serial, mode: datetime.datetime(1899, 12, 30) + datetime.timedelta(days=serial))
+        with unittest.mock.patch.dict(sys.modules, {"xlrd": reader}):
+            return january, STATE_BUILDER.load_edition("S1", Gate, Audit)
+
+    def test_january_is_loaded_with_its_recorded_retrieval_while_july_is_only_reported(self):
+        sha = STATE["editions"]["development_state"]["sha256"]
+        january, loaded = self.load([("203200-15-january", "2026-01", sha), ("203200-17-july", "2026-07", "b" * 64)])
+        self.assertEqual(loaded["snapshot_identity"], january["snapshot_identity"])
+        self.assertEqual(loaded["selected"]["retrieved_at"], january["retrieved_at"])
+        self.assertEqual(loaded["selected"]["edition_count_in_catalogue"], january["edition_count_in_catalogue"])
+        self.assertEqual(loaded["catalogue_check"]["checked_at"], "2026-12-22T00:00:00Z")
+        self.assertEqual([e["resource_id"] for e in loaded["catalogue_check"]["not_adopted"]], ["203200-17-july"])
+
+
+class RetrievalProvenance(unittest.TestCase):
+    """Identical bytes keep the retrieval record they were published with."""
+
+    def test_the_recorded_retrieval_is_kept_for_identical_bytes_only(self):
+        recorded = STATE_BUILDER.recorded_retrievals(STATE)
+        january = STATE["editions"]["development_state"]
+        again = {"sha256": january["sha256"], "retrieved_at": "2026-12-22T00:00:00Z", "http_last_modified": "later", "bytes": 5}
+        kept = STATE_BUILDER.with_recorded_retrieval(again, recorded, 17)
+        self.assertEqual(kept["retrieved_at"], january["retrieved_at"])
+        self.assertEqual(kept["http_last_modified"], january["http_last_modified"])
+        self.assertEqual(kept["edition_count_in_catalogue"], january["edition_count_in_catalogue"])
+        self.assertEqual(kept["last_checked_at"], "2026-12-22T00:00:00Z", "the later check is reported, never lost")
+        self.assertEqual(kept["bytes"], 5)
+        # Other bytes are a new retrieval: the new clock stands and the registry gate must review it.
+        new = STATE_BUILDER.with_recorded_retrieval({**again, "sha256": "0" * 64}, recorded, 17)
+        self.assertEqual((new["retrieved_at"], new["http_last_modified"], new["edition_count_in_catalogue"]),
+                         ("2026-12-22T00:00:00Z", "later", 17))
+
+    def test_every_published_edition_has_a_recorded_retrieval(self):
+        recorded = STATE_BUILDER.recorded_retrievals(STATE)
+        published = {edition["sha256"] for edition in STATE["editions"].values()}
+        compared = {edition["sha256"] for side in ("previous", "current") for edition in STATE["change_detection"][side]["families"].values()}
+        self.assertEqual(set(recorded), published | compared)
+        self.assertEqual(STATE_BUILDER.recorded_retrievals(None), {})
 
 
 class CellSemantics(unittest.TestCase):

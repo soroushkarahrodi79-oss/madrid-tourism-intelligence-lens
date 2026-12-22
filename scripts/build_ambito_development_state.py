@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the committed ámbito development-state and buildability artifact (#68 / K6).
 
-    CATALOGUE -> EDITION SELECTION BY STATED REFERENCE DATE -> SCHEMA ASSERTION
+    CATALOGUE -> PUBLISHED EDITION PINNED IN THE REGISTRY -> SCHEMA ASSERTION
     -> VERBATIM PARSE -> JOIN REPORT -> FINGERPRINT -> ARTIFACT
 
 Two official CC BY 4.0 dated-edition families, read with the BIFF8 approach Gate L
@@ -94,6 +94,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 GATE_DIR = REPO / "research" / "urban_planning_gate"
+REGISTRY_PATH = REPO / "data" / "source_registry.json"
+COMMITTED_STATE_PATH = REPO / "data" / "planning" / "madrid_ambito_state.json"
 
 CONTRACT_VERSION = "1.0.0"
 
@@ -443,6 +445,74 @@ def select_current_era_edition(editions, family, current_era):
     return selected, other_era, by_resource_id
 
 
+def published_pins():
+    """The editions Lens publishes, as pinned in the source registry.
+
+    These are the pins the deployment gate already enforces, so there is one
+    decision in one place: publishing another edition starts by reviewing them.
+    """
+    registry = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+    source = next(item for item in registry["sources"] if item["id"] == "planning_ambito_state")
+    return {"S1": source["editions"]["development_state"], "S2": source["editions"]["available_buildability"]}
+
+
+def select_published_edition(editions, family, pin):
+    """The one edition whose bytes are pinned, or raise. Never the newest by default."""
+    matches = [edition for edition in editions if edition["sha256"] == pin["sha256"]]
+    if len(matches) != 1:
+        raise SystemExit(
+            f"{family}: the published edition {pin['snapshot_identity']} resolved to {len(matches)} catalogue "
+            "entries; exactly one is required. A pinned edition is never replaced by another edition: "
+            "review data/source_registry.json."
+        )
+    selected = matches[0]
+    observed = (f"{family}:{selected['reference_date']}:{selected['sha256'][:12]}", selected["schema_era"])
+    if observed != (pin["snapshot_identity"], pin["schema_era"]):
+        raise SystemExit(f"{family}: the pinned file states {observed}, but the registry pins "
+                         f"{(pin['snapshot_identity'], pin['schema_era'])}")
+    return selected
+
+
+def editions_up_to(editions, selected):
+    """The dated editions that are not newer than the published one."""
+    return [edition for edition in editions if edition["reference_date"] and edition["reference_date"] <= selected["reference_date"]]
+
+
+def catalogue_check(editions, unreadable, selected):
+    """What else the catalogue offers. Reported for review, never adopted."""
+    keys = ("resource_id", "description", "reference_date", "schema_era", "sha256")
+    known = {edition["resource_id"] for edition in editions_up_to(editions, selected)}
+    return {
+        "editions_in_catalogue": len(editions) + len(unreadable),
+        "not_adopted": [
+            {key: edition.get(key) for key in keys} for edition in editions if edition["resource_id"] not in known
+        ],
+        "unreadable": unreadable,
+    }
+
+
+def recorded_retrievals(state):
+    """Retrieval records of the committed artifact, keyed by the full file fingerprint."""
+    if not state:
+        return {}
+    pair = state["change_detection"]
+    editions = [*state["editions"].values(), *pair["previous"]["families"].values(), *pair["current"]["families"].values()]
+    keys = ("retrieved_at", "http_last_modified", "edition_count_in_catalogue")
+    return {edition["sha256"]: {key: edition[key] for key in keys} for edition in editions}
+
+
+def with_recorded_retrieval(edition, recorded, catalogue_size):
+    """Keep the retrieval record of bytes that are already published.
+
+    ``retrieved_at`` is the retrieval the published evidence came from. Fetching
+    identical bytes again is a later check, reported as ``last_checked_at``; it does
+    not give the evidence a new origin. Any other bytes keep their own new clock,
+    which the deployment gate then compares with the registry.
+    """
+    return {**edition, "edition_count_in_catalogue": catalogue_size, "last_checked_at": edition["retrieved_at"],
+            **recorded.get(edition["sha256"], {})}
+
+
 def _resource_id_num(resource_id):
     """The EDITION INDEX inside a resource id. Recorded for the audit, NEVER for ordering.
 
@@ -543,23 +613,24 @@ def _column_name(sheet, column):
     return " ".join(str(value or "").split())
 
 
-def load_edition(family, gate_l, l1):
-    """Resolve, select, fingerprint and open the current-era edition for one family.
+def read_inventory(family, gate_l, l1):
+    """Every catalogue edition that can be read, and those that cannot, with the reason.
 
-    Returns a dict with the edition identity, the opened sheet, the header tokens
-    and the parsed rows. Nothing is interpreted here.
+    A file that cannot be read is reported and never selected. It stops the build
+    only when it is a pinned edition, because its pin then resolves to nothing.
     """
-    import xlrd  # noqa: PLC0415 - available via _require_gate_l
-
-    spec = FAMILIES[family]
-    catalogue = gate_l.package_show(spec["package"])
-    inventory = []
+    catalogue = gate_l.package_show(FAMILIES[family]["package"])
+    inventory, unreadable = [], []
     for resource in gate_l.xls_editions(catalogue):
-        fetched = gate_l.fetch(resource["url"], resource["resource_id"], ".xls")
-        path = Path(fetched["cache_path"])
-        workbook = gate_l.open_workbook(path)
-        dates = l1.reference_date_of(workbook, resource["description"])
-        signature = l1.schema_signature(workbook)
+        try:
+            fetched = gate_l.fetch(resource["url"], resource["resource_id"], ".xls")
+            path = Path(fetched["cache_path"])
+            workbook = gate_l.open_workbook(path)
+            dates = l1.reference_date_of(workbook, resource["description"])
+            signature = l1.schema_signature(workbook)
+        except Exception as error:  # noqa: BLE001 - any reader or network failure is reported
+            unreadable.append({"resource_id": resource["resource_id"], "error": f"{type(error).__name__}: {error}"})
+            continue
         inventory.append(
             {
                 "resource_id": resource["resource_id"],
@@ -579,9 +650,28 @@ def load_edition(family, gate_l, l1):
                 "cache_path": str(path),
             }
         )
+    return inventory, unreadable
 
-    selected, other_era, by_resource_id = select_current_era_edition(
-        inventory, family, spec["current_era"]
+
+def load_edition(family, gate_l, l1):
+    """Resolve, fingerprint and open the published edition for one family.
+
+    Returns a dict with the edition identity, the opened sheet, the header tokens
+    and the parsed rows. Nothing is interpreted here.
+    """
+    import xlrd  # noqa: PLC0415 - available via _require_gate_l
+
+    spec = FAMILIES[family]
+    inventory, unreadable = read_inventory(family, gate_l, l1)
+    committed = json.loads(COMMITTED_STATE_PATH.read_text(encoding="utf-8")) if COMMITTED_STATE_PATH.exists() else None
+    recorded = recorded_retrievals(committed)
+    inventory = [with_recorded_retrieval(edition, recorded, len(inventory) + len(unreadable)) for edition in inventory]
+
+    selected = select_published_edition(inventory, family, published_pins()[family])
+    # Only reported: what the discredited resource-id heuristic would have chosen
+    # among the editions up to the published date.
+    _newest, other_era, by_resource_id = select_current_era_edition(
+        editions_up_to(inventory, selected), family, spec["current_era"]
     )
     workbook = gate_l.open_workbook(Path(selected["cache_path"]))
     sheet = workbook.sheet_by_index(0)
@@ -601,6 +691,7 @@ def load_edition(family, gate_l, l1):
         "selected": selected,
         "other_era": other_era,
         "would_be_selected_by_resource_id": by_resource_id,
+        "catalogue_check": {"checked_at": selected["last_checked_at"], **catalogue_check(inventory, unreadable, selected)},
         "reference": reference,
         "snapshot_identity": identity,
         "header": header,
@@ -936,6 +1027,11 @@ def build(out_dir, geometry_path):
         f"(reference {s2['reference']['reference_date']}, resource {s2['selected']['resource_id']})"
     )
 
+    for edition in (s1, s2):
+        for other in (*edition["catalogue_check"]["not_adopted"], *edition["catalogue_check"]["unreadable"]):
+            print(f"[state] {edition['family']} NOT ADOPTED {other['resource_id']}: "
+                  f"{other.get('reference_date') or other.get('error') or 'no stated date'}")
+
     # K7 uses an explicit, pinned two-edition pair. These are parsed into a
     # separate comparison artifact so K6's current-edition records remain intact.
     comparison_editions = {"previous": {}, "current": {}}
@@ -1186,10 +1282,13 @@ def build(out_dir, geometry_path):
         },
         "edition_selection": {
             "rule": (
-                "The newest STATED REFERENCE DATE among the editions whose schema era is the "
-                "current one. The reference date is read from inside the file, from the edition's "
-                "own 'Estado del desarrollo a fecha' column."
+                "The edition pinned by full SHA-256 in data/source_registry.json. A newer edition in the "
+                "catalogue is reported in catalogue_check and never adopted by a rebuild. Moving the pin is a "
+                "reviewed decision, and its candidate is the newest STATED REFERENCE DATE among the editions "
+                "whose schema era is the current one. The reference date is read from inside the file, from "
+                "the edition's own 'Estado del desarrollo a fecha' column."
             ),
+            "catalogue_check": {"S1": s1["catalogue_check"], "S2": s2["catalogue_check"]},
             "never_by": ["resource id", "resource name", "filename", "catalogue position"],
             "why": (
                 "Gate L §6 proved the resource-id order is not chronological: S1 shows 72 and S2 "
@@ -1202,7 +1301,7 @@ def build(out_dir, geometry_path):
             },
             "schema_era_boundary": (
                 "The four-phase flat S1 schema and the split-residential flat S2 schema exist only "
-                "in the three most recent editions (2025-01, 2025-07, 2026-01). The 2013–2024 "
+                "in the three most recent editions at calibration (2025-01, 2025-07, 2026-01). The 2013–2024 "
                 "editions use superseded schemas — S1 a per-district single-state layout, S2 three "
                 "earlier column sets — and are NOT one comparable series with the current era. The "
                 "builder refuses an out-of-era edition rather than parsing it as equivalent."
@@ -1490,7 +1589,7 @@ def _edition_record(edition):
             "period only. Both are recorded and neither is corrected."
         ),
         "source_state": "DEFINITIVE",
-        "edition_count_in_catalogue": len(edition["inventory"]),
+        "edition_count_in_catalogue": selected["edition_count_in_catalogue"],
     }
 
 
