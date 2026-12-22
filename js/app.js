@@ -426,7 +426,7 @@ const HIST_PILOT = { centre: [40.3925, -3.699], zoom: 17 }; // Madrid Río / Mat
 const HIST_SWAP_DELAY = 180;
 let histDrag = null; // active divider drag, if any
 // `pair` is the reader's choice and outlives one comparison session (never persisted).
-const histCompare = { active: false, fraction: 0.5, layers: {}, state: { left: "idle", right: "idle" }, saved: null, returnView: null, pair: { ...HIST_DEFAULT_PAIR }, swapTimers: {} };
+const histCompare = { active: false, fraction: 0.5, layers: {}, state: { left: "idle", right: "idle" }, saved: null, returnView: null, pair: { ...HIST_DEFAULT_PAIR }, swapTimers: {}, entryFocus: null };
 // Gate 3 playback (see "load-aware temporal playback" below). `side` moves through the dates,
 // the other side is the fixed reference. Never persisted and never part of a link.
 const HIST_PLAY_DWELLS = [1000, 2000, 4000, 8000];
@@ -851,6 +851,7 @@ function setHistCompare(enabled, opts = {}) {
     window.removeEventListener("resize", positionHistBar);
     map.off("moveend", renderHistShare);
     histCompare.returnView = null;
+    histCompare.entryFocus = null;
     histNote("");
     histManifestNote("");
     histCompare.active = false;
@@ -1545,9 +1546,10 @@ document.getElementById("histBack").onclick = () => histBackToMyView();
 document.getElementById("histCopy").onclick = () => histCopyLink();
 // Return focus to the entry switch or to a visible control that opens its rail.
 const histExitComparison = () => {
+  const opener = histCompare.entryFocus && document.getElementById(histCompare.entryFocus);
   setHistCompare(false);
-  const target = ["#histToggle", "#mobileLayersButton", "#railToggle", "[data-rail-group=map] > summary"]
-    .map((selector) => document.querySelector(selector))
+  const target = [opener, ...["#histToggle", "#mobileLayersButton", "#railToggle", "[data-rail-group=map] > summary"]
+    .map((selector) => document.querySelector(selector))]
     .find((element) => element?.getClientRects().length);
   target?.focus({ preventScroll: true });
 };
@@ -8604,6 +8606,14 @@ if (planningExplorerClose) planningExplorerClose.addEventListener("click", () =>
 });
 document.getElementById("planningReturnToLens")?.addEventListener("click", returnToTouchedLens);
 if (planningExplorerMap) planningExplorerMap.addEventListener("click", () => showPlanningExplorerOnMap());
+// The ámbito frame is administrative (current edition); the orthophotos are a visual record.
+// The perimeter stays hidden under the imagery, as every contemporary pane does, and the note says so.
+document.getElementById("planningExplorerHistory")?.addEventListener("click", () => {
+  const code = planningExplorer.selectedCode;
+  if (!code || histCompare.active || !showPlanningExplorerOnMap() || !histCompareHere()) return;
+  histCompare.entryFocus = "planningExplorerHistory";
+  histNote(shellT("hist.ambitoFrame").replace("{code}", code));
+});
 if (planningExplorerEvidenceToggle) planningExplorerEvidenceToggle.addEventListener("click", () => {
   if (planningExplorer.selectedCode) openEvidenceDrawer({ opener: planningExplorerEvidenceToggle, scope: "PLANNING_AMBITO", ambitoCode: planningExplorer.selectedCode });
 });

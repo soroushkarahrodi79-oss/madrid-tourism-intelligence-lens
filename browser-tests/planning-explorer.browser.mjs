@@ -203,3 +203,50 @@ test("explorer uses appearance tokens in Light, Dark and System without changing
   await page.locator("#languageSelect").selectOption("es");
   assert.match(await page.locator("#planningExplorerEdition").textContent(), /Edición del estado de desarrollo: 1 ene\. 2026.*Edición de edificabilidad disponible: 1 ene\. 2026/);
 });
+
+test("the inspected ámbito opens the historical orthophoto comparison on its frame and returns to the same card", async (t) => {
+  const reference = await pageFor(); t.after(() => reference.context.close());
+  await reference.page.locator("#planningExplorerQuery").fill("APR.02.09");
+  await reference.page.locator("#planningExplorerResults button").click();
+  await reference.page.locator("#planningExplorerMap").click();
+  const framed = await reference.page.evaluate(() => window.__HALO_REGRESSION__.mapView());
+
+  const { page, context } = await pageFor(); t.after(() => context.close());
+  await page.locator("#planningExplorerQuery").fill("APR.02.09");
+  await page.locator("#planningExplorerResults button").click();
+  const centres = await page.evaluate(() => window.__HALO_REGRESSION__.lensCenters());
+  await page.locator("#planningExplorerHistory").click();
+  const inside = await page.evaluate(() => ({
+    active: document.body.classList.contains("hist-compare-mode"),
+    toggle: document.querySelector("#histToggle").checked,
+    view: window.__HALO_REGRESSION__.mapView(),
+    note: document.querySelector("#histNote").textContent,
+    centres: window.__HALO_REGRESSION__.lensCenters(),
+  }));
+  assert.equal(inside.active, true);
+  assert.equal(inside.toggle, true);
+  assert.deepEqual(inside.view, framed, "the comparison opens on the same frame as Show on map");
+  assert.deepEqual(inside.centres, centres, "no Lens moves");
+  assert.match(inside.note, /APR\.02\.09/);
+  assert.match(inside.note, /administrative/i);
+  assert.match(inside.note, /not drawn/i);
+  assert.match(inside.note, /not verified/i);
+
+  await page.locator("#histMenuBtn").click();
+  await page.locator("#histExit").click();
+  const after = await page.evaluate(() => ({
+    active: document.body.classList.contains("hist-compare-mode"),
+    view: window.__HALO_REGRESSION__.mapView(),
+    explorer: window.__HALO_REGRESSION__.planningExplorerSnapshot(),
+    focus: document.activeElement?.id,
+  }));
+  assert.equal(after.active, false);
+  assert.deepEqual(after.view, framed, "leaving returns to the framed ámbito");
+  assert.equal(after.explorer.selectedCode, "APR.02.09");
+  assert.equal(after.explorer.selectedLayer, true);
+  assert.equal(after.explorer.cardHidden, false);
+  assert.equal(after.focus, "planningExplorerHistory");
+
+  await page.locator("#languageSelect").selectOption("es");
+  assert.equal(await page.locator("#planningExplorerHistory").textContent(), "Comparar ortofotos históricas");
+});
