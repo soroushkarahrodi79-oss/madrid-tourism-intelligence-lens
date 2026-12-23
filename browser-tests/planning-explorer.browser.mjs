@@ -298,7 +298,15 @@ test("an ámbito outside the comparison coverage answers on its own card and mov
   const answer = page.locator("#planningExplorerHistoryNote");
   await answer.waitFor({ state: "visible" });
   assert.equal(await answer.getAttribute("role"), "status");
-  assert.match(await answer.textContent(), /outside the Comunidad de Madrid frame where the comparison is offered/);
+  const entryNote = page.locator("#histEntryNote");
+  const noFalseClaim = async () => {
+    for (const text of [await answer.textContent(), await entryNote.textContent()]) assert.doesNotMatch(text, /was not moved|no se ha movido el mapa/i);
+  };
+  assert.match(await answer.textContent(), /The map now shows ámbito APR\.02\.09/);
+  assert.match(await answer.textContent(), /outside the Comunidad de Madrid frame/);
+  assert.match(await answer.textContent(), /comparison was not opened/);
+  assert.equal((await entryNote.textContent()).trim(), "", "the layers panel keeps no stale sentence");
+  await noFalseClaim();
   const state = await page.evaluate(() => ({
     active: document.body.classList.contains("hist-compare-mode"),
     toggle: document.querySelector("#histToggle").checked,
@@ -311,7 +319,10 @@ test("an ámbito outside the comparison coverage answers on its own card and mov
   assert.equal(state.explorer.selectedCode, "APR.02.09");
   assert.equal(state.explorer.cardHidden, false);
   await page.locator("#languageSelect").selectOption("es");
-  assert.match(await answer.textContent(), /queda fuera del marco de la Comunidad de Madrid/);
+  assert.match(await answer.textContent(), /El mapa muestra ahora el ámbito APR\.02\.09/);
+  assert.match(await answer.textContent(), /fuera del marco de la Comunidad de Madrid/);
+  assert.match(await answer.textContent(), /no se ha abierto la comparación/i);
+  await noFalseClaim();
 });
 
 for (const [label, viewport] of [["desktop 1280x860", { width: 1280, height: 860 }], ["mobile 390x844", { width: 390, height: 844 }]]) {

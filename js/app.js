@@ -8620,6 +8620,8 @@ document.getElementById("planningExplorerHistory")?.addEventListener("click", ()
   if (!histCompareHere()) {
     // The layers panel may be closed or off screen: answer here, on the card that was clicked.
     if (answer) { answer.dataset.code = code; answer.dataset.problem = histCompare.entryProblem; answer.hidden = false; }
+    // The panel's own sentence says the map was not moved, which is false on this route.
+    histEntryNote("");
     renderPlanningHistoryNotes();
     return;
   }
@@ -8631,7 +8633,7 @@ document.getElementById("planningExplorerHistory")?.addEventListener("click", ()
 // Both notes are product copy built from the shell dictionary, so they follow the document language.
 function renderPlanningHistoryNotes() {
   const answer = document.getElementById("planningExplorerHistoryNote");
-  if (answer && !answer.hidden && answer.dataset.problem) answer.textContent = shellT(`hist.limit.${answer.dataset.problem}`);
+  if (answer && !answer.hidden && answer.dataset.problem) answer.textContent = shellT(answer.dataset.problem === "zoom" ? "planning.explorer.historyTooWide" : "planning.explorer.historyOutside").replace("{code}", answer.dataset.code);
   const note = document.getElementById("histNote");
   if (note?.dataset.ambito && histCompare.active && note.dataset.kind !== "invalid") note.textContent = shellT("hist.ambitoFrame").replace("{code}", note.dataset.ambito);
 }
