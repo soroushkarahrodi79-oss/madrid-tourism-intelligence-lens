@@ -71,6 +71,40 @@ The selected editions at the time of writing are both **1 January 2026**:
 
 ## 4. Edition selection
 
+> **The published edition is the one pinned by full SHA-256 in
+> `data/source_registry.json`. A rebuild never moves to another edition because
+> the catalogue lists a newer one.**
+
+The builder reads the pins of `planning_ambito_state` in the registry, which are
+the same pins the deployment gate enforces. It stops, and writes nothing, if a
+pinned file is missing, cannot be read, has other bytes, or states another
+reference date or schema era. It also stops if the published edition and the
+current edition of the K7 pair are pinned to different files. The message names
+the cause, and separates a file that could not be read from one that changed.
+
+Every other catalogue edition that needs a look is printed as `NOT ADOPTED`: a
+newer one, one that states no date, one with the reference date of another file
+but other bytes (a reissue), and one that cannot be read. They are listed in
+`edition_selection.catalogue_check.<family>` of the metadata. Ordinary earlier
+editions are only counted there.
+
+`catalogue_check` keeps three facts apart:
+
+| Field | What it says |
+|---|---|
+| `catalogue_consulted_at` | when the list of resources was requested from the catalogue |
+| `bytes_retrieved_at` | when the copy that this rebuild read was downloaded |
+| `bytes_from` | `DOWNLOADED_IN_THIS_REBUILD`, or `LOCAL_COPY` when an earlier download was reused |
+
+A `LOCAL_COPY` proves that the pinned bytes are at hand. It does **not** prove that
+the publisher still serves them, because the remote file was not requested. To
+check the remote files, run the rebuild with an empty `GATE_L_CACHE` folder. A
+local copy that came from another address than the one in the catalogue is refused.
+
+Publishing another edition is a reviewed decision that starts by changing the
+pins, and it also moves the K7 pair. The candidate for that decision is chosen as
+follows:
+
 > **"Latest" is the newest *stated reference date* within the current schema
 > era — never the highest resource id, never the resource name, never the
 > filename and never the catalogue position.**
@@ -519,6 +553,16 @@ Carried verbatim on every value, in both readings, in both languages:
 Both builders are deterministic: a rebuild produces a **byte-identical** artifact
 (features sorted by exact code; canonical JSON for every fingerprint; integral
 values stored as integers so a fingerprint computed in Python verifies in Node).
+
+`retrieved_at` is the retrieval the published evidence came from. When a rebuild
+reads the same bytes of the same resource and address again, the state builder
+keeps the committed retrieval record: `retrieved_at`, `http_last_modified` and
+`edition_count_in_catalogue`, the number of editions seen on that occasion. The
+date of the copy it has just read is `bytes_retrieved_at` in `catalogue_check`.
+Other bytes, another resource or another address keep their own new clock. The
+deployment gate compares the resource, address and `retrieved_at` of the four K7
+editions with the registry, and so stops such a change until it is reviewed. For
+the K6 editions it compares the snapshot identity and the SHA-256.
 
 **Build dependencies** are pinned in `scripts/requirements-build.txt`
 (`requests`, `xlrd==2.0.2`, `pyproj`, `shapely`) and imported **lazily**, so both

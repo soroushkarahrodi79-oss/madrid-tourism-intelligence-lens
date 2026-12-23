@@ -1071,13 +1071,14 @@ file. Legacy BIFF8 `.xls` OLE2 compound documents, read with `xlrd` 2.0.2 pinned
 in `scripts/requirements-build.txt` (`openpyxl` cannot open them). Build time
 only.
 
-**One edition per family, selected by its own stated date.** The newest stated
-reference date **within the current schema era** — never by resource id, resource
-name, filename or catalogue position. Gate L proved the resource-id order is not
+**One edition per family, pinned by its full SHA-256.** A rebuild never moves to
+another edition; it reports it. The candidate for a new pin is the newest stated
+reference date **within the current schema era** — never chosen by resource id,
+resource name, filename or catalogue position. Gate L proved the resource-id order is not
 chronological (72 S1 inversions, 42 S2; `203200-15` is Enero 2026 while
 `203200-16` is Enero 2025), so the "highest id" heuristic returns the *earliest*
 current-era edition. The builder records what that heuristic would have chosen and
-a regression test asserts it would be wrong. Selected:
+a regression test asserts it would be wrong. Published:
 `S1:2026-01:585db074c122` and `S2:2026-01:326edf48d221`.
 
 **The schema-era boundary.** The four-phase flat S1 schema and the
@@ -1093,7 +1094,8 @@ serial converted with the workbook's own datemode), which the publisher's
 structure document confirms is the *Fecha recogida de los datos*. `published_at:
 2026-03-24` is the file's **own OLE2 root-entry creation timestamp**, a property
 of the file rather than of HTTP or the catalogue (the full timestamp is kept
-separately as `published_at_timestamp`). `retrieved_at` is the builder's clock.
+separately as `published_at_timestamp`). `retrieved_at` is when the published file
+was downloaded; reading the same file again does not change it.
 The HTTP `Last-Modified` header is recorded but is a file-server state and is
 **never** presented as a publication or reference date. `update_frequency:
 SEMESTRAL` is the catalogue's machine-readable `ANNUAL_2`; `observed_cadence:
