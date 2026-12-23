@@ -250,3 +250,115 @@ test("the inspected ámbito opens the historical orthophoto comparison on its fr
   await page.locator("#languageSelect").selectOption("es");
   assert.equal(await page.locator("#planningExplorerHistory").textContent(), "Comparar ortofotos históricas");
 });
+
+test("the historical-orthophoto note states its three limits in English and Spanish and follows the language with the comparison open", async (t) => {
+  const { page, context } = await pageFor(); t.after(() => context.close());
+  await page.locator("#planningExplorerQuery").fill("APR.02.09");
+  await page.locator("#planningExplorerResults button").click();
+  await page.locator("#planningExplorerHistory").click();
+  const note = page.locator("#histNote");
+  assert.match(await note.textContent(), /^Opened on the frame of planning ámbito APR\.02\.09\./);
+  await page.locator("#languageSelect").selectOption("es");
+  const spanish = await note.textContent();
+  assert.match(spanish, /^Abierta en el encuadre del ámbito urbanístico APR\.02\.09\./);
+  assert.match(spanish, /ámbito administrativo de la edición publicada actual/);
+  assert.match(spanish, /no se dibuja sobre las imágenes/);
+  assert.match(spanish, /solo un registro visual/);
+  assert.match(spanish, /ningún cambio físico entre fechas está verificado/);
+  assert.doesNotMatch(spanish, /administrative|not drawn|not verified/);
+  await page.locator("#languageSelect").selectOption("en");
+  assert.match(await note.textContent(), /^Opened on the frame of planning ámbito APR\.02\.09\./);
+});
+
+test("an ámbito outside the comparison coverage answers on its own card and moves nothing", async (t) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname !== "127.0.0.1") return route.abort();
+    if (!url.pathname.endsWith("/data/planning/madrid_ambitos.geojson")) return route.continue();
+    // Same real file with ONE ámbito (APR.02.09) translated ~5 degrees west, outside the Comunidad de Madrid frame.
+    const response = await route.fetch();
+    const collection = JSON.parse(await response.text());
+    const shift = (coordinates) => Array.isArray(coordinates[0]) ? coordinates.map(shift) : [coordinates[0] - 5, ...coordinates.slice(1)];
+    for (const feature of collection.features) {
+      if (JSON.stringify(feature.properties).includes("APR.02.09")) feature.geometry.coordinates = shift(feature.geometry.coordinates);
+    }
+    return route.fulfill({ response, body: JSON.stringify(collection) });
+  });
+  await page.goto(`http://127.0.0.1:${port}/?haloRegressionTest=1`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.querySelector("#planningExplorer")?.dataset.state !== "loading");
+  await page.locator("#planningExplorerQuery").fill("APR.02.09");
+  await page.locator("#planningExplorerResults button").click();
+  assert.equal(await page.locator("#planningExplorerHistoryNote").isHidden(), true, "no answer before the action is used");
+  const centres = await page.evaluate(() => window.__HALO_REGRESSION__.lensCenters());
+  await page.locator("#planningExplorerHistory").click();
+  const answer = page.locator("#planningExplorerHistoryNote");
+  await answer.waitFor({ state: "visible" });
+  assert.equal(await answer.getAttribute("role"), "status");
+  assert.match(await answer.textContent(), /outside the Comunidad de Madrid frame where the comparison is offered/);
+  const state = await page.evaluate(() => ({
+    active: document.body.classList.contains("hist-compare-mode"),
+    toggle: document.querySelector("#histToggle").checked,
+    centres: window.__HALO_REGRESSION__.lensCenters(),
+    explorer: window.__HALO_REGRESSION__.planningExplorerSnapshot(),
+  }));
+  assert.equal(state.active, false);
+  assert.equal(state.toggle, false);
+  assert.deepEqual(state.centres, centres, "no Lens moves");
+  assert.equal(state.explorer.selectedCode, "APR.02.09");
+  assert.equal(state.explorer.cardHidden, false);
+  await page.locator("#languageSelect").selectOption("es");
+  assert.match(await answer.textContent(), /queda fuera del marco de la Comunidad de Madrid/);
+});
+
+for (const [label, viewport] of [["desktop 1280x860", { width: 1280, height: 860 }], ["mobile 390x844", { width: 390, height: 844 }]]) {
+  test(`first visit, with the guided-tour invitation present, the ámbito history button stays reachable and the two do not interfere (${label})`, async (t) => {
+    // The invitation is deliberately suppressed under ?haloRegressionTest=1, so this case loads the plain URL
+    // and drives everything through the visible controls.
+    const context = await browser.newContext({ viewport }); t.after(() => context.close());
+    const page = await context.newPage(); page.setDefaultTimeout(15000);
+    await page.route("**/*", (route) => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
+    await page.goto(`http://127.0.0.1:${port}/?lang=en`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.querySelector("#planningExplorer")?.dataset.state === "ready");
+    await page.locator("#tutorialInvite").waitFor();
+    await page.locator("#planningExplorerQuery").fill("APR.02.09");
+    await page.locator("#planningExplorerResults button").click();
+    const button = page.locator("#planningExplorerHistory");
+    // The invitation is a fixed, dismissible overlay over the bottom of the panel (it can sit over a control that the minimal
+    // scroll leaves low); the reader scrolls the panel, so bring the button to the top of the panel's visible area.
+    await button.evaluate((element) => element.scrollIntoView({ block: "start" }));
+    const hit = await button.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return { reachable: top === element || element.contains(top), covered: top?.closest?.(".tutorial-invite") ? "tutorial-invite" : null, height: box.height };
+    });
+    assert.equal(hit.covered, null, "the tour invitation does not cover the button");
+    assert.equal(hit.reachable, true, "the button receives the pointer");
+    assert.ok(hit.height >= 36, `touch target height ${hit.height}`);
+    await button.click();
+    assert.equal(await page.evaluate(() => document.body.classList.contains("hist-compare-mode")), true);
+    assert.equal(await page.locator("#tutorialInvite").isHidden(), true, "the invitation steps aside in historical mode");
+    await page.locator("#histMenuBtn").click();
+    await page.locator("#histExit").click();
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "planningExplorerHistory");
+    assert.equal(await page.locator("#tutorialGuide").count(), 0, "no tour was started by the comparison");
+    const stored = await page.evaluate(() => localStorage.getItem("madrid-lens-tutorial-v1"));
+    assert.equal(stored, null, "the first-visit state was not consumed by the comparison");
+  });
+}
+
+test("historical mode keeps swallowing map clicks and Move mode does not reroute them to a Lens", async (t) => {
+  const { page, context } = await pageFor(); t.after(() => context.close());
+  await page.locator("#planningExplorerQuery").fill("APR.02.09");
+  await page.locator("#planningExplorerResults button").click();
+  await page.locator("#planningExplorerHistory").click();
+  const before = await page.evaluate(() => ({ centres: window.__HALO_REGRESSION__.lensCenters(), view: window.__HALO_REGRESSION__.mapView(), card: window.__HALO_REGRESSION__.planningExplorerSnapshot().selectedCode }));
+  const box = await page.locator("#map").boundingBox();
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.3);
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.6);
+  const after = await page.evaluate(() => ({ centres: window.__HALO_REGRESSION__.lensCenters(), view: window.__HALO_REGRESSION__.mapView(), card: window.__HALO_REGRESSION__.planningExplorerSnapshot().selectedCode }));
+  assert.deepEqual(after, before, "map clicks in the comparison move no Lens, no view and no selection");
+});
