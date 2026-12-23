@@ -426,7 +426,7 @@ const HIST_PILOT = { centre: [40.3925, -3.699], zoom: 17 }; // Madrid Río / Mat
 const HIST_SWAP_DELAY = 180;
 let histDrag = null; // active divider drag, if any
 // `pair` is the reader's choice and outlives one comparison session (never persisted).
-const histCompare = { active: false, fraction: 0.5, layers: {}, state: { left: "idle", right: "idle" }, saved: null, returnView: null, pair: { ...HIST_DEFAULT_PAIR }, swapTimers: {} };
+const histCompare = { active: false, fraction: 0.5, layers: {}, state: { left: "idle", right: "idle" }, saved: null, returnView: null, pair: { ...HIST_DEFAULT_PAIR }, swapTimers: {}, entryFocus: null, entryProblem: null };
 // Gate 3 playback (see "load-aware temporal playback" below). `side` moves through the dates,
 // the other side is the fixed reference. Never persisted and never part of a link.
 const HIST_PLAY_DWELLS = [1000, 2000, 4000, 8000];
@@ -851,6 +851,7 @@ function setHistCompare(enabled, opts = {}) {
     window.removeEventListener("resize", positionHistBar);
     map.off("moveend", renderHistShare);
     histCompare.returnView = null;
+    histCompare.entryFocus = null;
     histNote("");
     histManifestNote("");
     histCompare.active = false;
@@ -892,7 +893,7 @@ function setHistCompare(enabled, opts = {}) {
 // ---- UX-06 (#199): compare here, guided example, return, share ---------------
 function histNote(text) {
   const el = document.getElementById("histNote");
-  if (el) { el.textContent = text || ""; el.dataset.kind = ""; }
+  if (el) { el.textContent = text || ""; el.dataset.kind = ""; delete el.dataset.ambito; }
 }
 function histEntryNote(text) {
   const el = document.getElementById("histEntryNote");
@@ -923,6 +924,7 @@ function renderHistShare() {
   if (problem) {
     note.textContent = shellT(`hist.share.invalid.${problem === "zoom" ? "zoom" : "centre"}`);
     note.dataset.kind = "invalid";
+    delete note.dataset.ambito;
   } else if (note.dataset.kind === "invalid") {
     note.textContent = "";
     note.dataset.kind = "";
@@ -936,9 +938,11 @@ function histCompareHere() {
   if (problem) {
     document.getElementById("histToggle").checked = false;
     histEntryNote(shellT(problem === "zoom" ? "hist.limit.zoom" : "hist.limit.centre"));
+    histCompare.entryProblem = problem === "zoom" ? "zoom" : "centre";
     return false;
   }
   histEntryNote("");
+  histCompare.entryProblem = null;
   setHistCompare(true);
   return true;
 }
@@ -1545,9 +1549,10 @@ document.getElementById("histBack").onclick = () => histBackToMyView();
 document.getElementById("histCopy").onclick = () => histCopyLink();
 // Return focus to the entry switch or to a visible control that opens its rail.
 const histExitComparison = () => {
+  const opener = histCompare.entryFocus && document.getElementById(histCompare.entryFocus);
   setHistCompare(false);
-  const target = ["#histToggle", "#mobileLayersButton", "#railToggle", "[data-rail-group=map] > summary"]
-    .map((selector) => document.querySelector(selector))
+  const target = [opener, ...["#histToggle", "#mobileLayersButton", "#railToggle", "[data-rail-group=map] > summary"]
+    .map((selector) => document.querySelector(selector))]
     .find((element) => element?.getClientRects().length);
   target?.focus({ preventScroll: true });
 };
@@ -5976,6 +5981,8 @@ function renderPlanningExplorer() {
   const results = document.getElementById("planningExplorerResults");
   const card = document.getElementById("planningExplorerCard");
   if (!host || !input || !status || !results || !card) return;
+  const historyAnswer = document.getElementById("planningExplorerHistoryNote");
+  if (historyAnswer && historyAnswer.dataset.code !== planningExplorer.selectedCode) { historyAnswer.hidden = true; historyAnswer.textContent = ""; delete historyAnswer.dataset.problem; }
   document.getElementById("planningReturnToLens").hidden = !planningReturnView;
   document.getElementById("planningExplorerClose").hidden = Boolean(planningReturnView);
   // Refreshes happen after Lens movement and language changes. If a result was
@@ -8604,6 +8611,32 @@ if (planningExplorerClose) planningExplorerClose.addEventListener("click", () =>
 });
 document.getElementById("planningReturnToLens")?.addEventListener("click", returnToTouchedLens);
 if (planningExplorerMap) planningExplorerMap.addEventListener("click", () => showPlanningExplorerOnMap());
+// The ámbito frame is administrative (current edition); the orthophotos are a visual record.
+// The perimeter stays hidden under the imagery, as every contemporary pane does, and the note says so.
+document.getElementById("planningExplorerHistory")?.addEventListener("click", () => {
+  const code = planningExplorer.selectedCode;
+  const answer = document.getElementById("planningExplorerHistoryNote");
+  if (!code || histCompare.active || !showPlanningExplorerOnMap()) return;
+  if (!histCompareHere()) {
+    // The layers panel may be closed or off screen: answer here, on the card that was clicked.
+    if (answer) { answer.dataset.code = code; answer.dataset.problem = histCompare.entryProblem; answer.hidden = false; }
+    // The panel's own sentence says the map was not moved, which is false on this route.
+    histEntryNote("");
+    renderPlanningHistoryNotes();
+    return;
+  }
+  if (answer) { answer.hidden = true; answer.textContent = ""; delete answer.dataset.problem; }
+  histCompare.entryFocus = "planningExplorerHistory";
+  histNote(shellT("hist.ambitoFrame").replace("{code}", code));
+  document.getElementById("histNote").dataset.ambito = code;
+});
+// Both notes are product copy built from the shell dictionary, so they follow the document language.
+function renderPlanningHistoryNotes() {
+  const answer = document.getElementById("planningExplorerHistoryNote");
+  if (answer && !answer.hidden && answer.dataset.problem) answer.textContent = shellT(answer.dataset.problem === "zoom" ? "planning.explorer.historyTooWide" : "planning.explorer.historyOutside").replace("{code}", answer.dataset.code);
+  const note = document.getElementById("histNote");
+  if (note?.dataset.ambito && histCompare.active && note.dataset.kind !== "invalid") note.textContent = shellT("hist.ambitoFrame").replace("{code}", note.dataset.ambito);
+}
 if (planningExplorerEvidenceToggle) planningExplorerEvidenceToggle.addEventListener("click", () => {
   if (planningExplorer.selectedCode) openEvidenceDrawer({ opener: planningExplorerEvidenceToggle, scope: "PLANNING_AMBITO", ambitoCode: planningExplorer.selectedCode });
 });
@@ -8695,6 +8728,7 @@ document.getElementById("languageSelect").onchange = (event) => {
   renderUrbanLicences();
   restoreCopy();
   applyShellCopy();
+  renderPlanningHistoryNotes();
   // The unemployment block builds its copy and number format at render time.
   renderUnemploymentContext(areaProfiles[active] || areaProfiles.A);
   renderAreaSourceDetails();
