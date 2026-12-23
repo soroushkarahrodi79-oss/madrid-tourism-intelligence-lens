@@ -45,8 +45,10 @@ What this artifact is not allowed to contain
 
 Edition selection
 -----------------
-"Latest" means the newest **stated reference date** among the editions whose schema
-era is the current one. The reference date is read from inside the file (the
+The published edition is the one pinned by full SHA-256 in ``data/source_registry.json``.
+A rebuild never adopts another one: it reports it. Moving the pin is a reviewed
+decision, and its candidate is the newest **stated reference date** among the editions
+whose schema era is the current one. The reference date is read from inside the file (the
 ``Estado del desarrollo a fecha`` column, an Excel serial). It is NEVER selected by
 resource id, resource name, filename or catalogue position: Gate L §6 proved the
 resource-id order is not chronological (``203200-15`` is Enero 2026 while
@@ -85,6 +87,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import errno
 import hashlib
 import json
 import re
@@ -96,6 +99,7 @@ REPO = Path(__file__).resolve().parent.parent
 GATE_DIR = REPO / "research" / "urban_planning_gate"
 REGISTRY_PATH = REPO / "data" / "source_registry.json"
 COMMITTED_STATE_PATH = REPO / "data" / "planning" / "madrid_ambito_state.json"
+COMMITTED_META_PATH = REPO / "data" / "planning" / "madrid_ambito_state.meta.json"
 
 CONTRACT_VERSION = "1.0.0"
 
@@ -445,25 +449,60 @@ def select_current_era_edition(editions, family, current_era):
     return selected, other_era, by_resource_id
 
 
+def registry_source():
+    registry = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+    return next(item for item in registry["sources"] if item["id"] == "planning_ambito_state")
+
+
 def published_pins():
     """The editions Lens publishes, as pinned in the source registry.
 
-    These are the pins the deployment gate already enforces, so there is one
-    decision in one place: publishing another edition starts by reviewing them.
+    The deployment gate enforces the same pins. Publishing another edition starts by
+    reviewing them, and it also moves the K7 pair and the figures that the gate states.
     """
-    registry = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
-    source = next(item for item in registry["sources"] if item["id"] == "planning_ambito_state")
+    source = registry_source()
     return {"S1": source["editions"]["development_state"], "S2": source["editions"]["available_buildability"]}
 
 
-def select_published_edition(editions, family, pin):
+def assert_pins_agree(pins):
+    """The published edition is also the current side of K7. Two pins, one file."""
+    for family, pin in pins.items():
+        if pin["sha256"] != K7_PINNED_PAIR[family]["current"][1]:
+            raise SystemExit(
+                f"{family}: the published edition and the current edition of K7 are pinned to different files "
+                f"({pin['sha256'][:12]} and {K7_PINNED_PAIR[family]['current'][1][:12]}). Review both pins together."
+            )
+
+
+def pinned_file_problem(matches, sha256, resource_id, editions, unreadable):
+    """Why a pinned file is not available exactly once, in words that name the real cause."""
+    if matches:
+        return (f"{len(matches)} catalogue entries have its bytes ({', '.join(item['resource_id'] for item in matches)}); "
+                "exactly one is required.")
+    failed = next((item for item in unreadable if item["resource_id"] == resource_id), None)
+    if failed:
+        return (f"{resource_id} could not be read ({failed['error']}). This is a problem with the retrieval or the "
+                "local copy, so the pins need no change: solve it and run the rebuild again.")
+    served = next((item for item in editions if item["resource_id"] == resource_id), None)
+    if not served:
+        return f"{resource_id} is no longer in the catalogue. Whether to change the pins is a reviewed decision."
+    if served["sha256"] == sha256:
+        return f"{resource_id} has the pinned bytes but states another reference date ({served['reference_date']})."
+    if served["bytes_from"] == LOCAL_COPY:
+        return (f"{resource_id} has other bytes ({served['sha256'][:12]}) in the local copy retrieved "
+                f"{served['bytes_retrieved_at']}. Delete that copy and run the rebuild again to see the remote file.")
+    return (f"{resource_id} has other bytes ({served['sha256'][:12]}): its address now serves another file. "
+            "Whether to change the pins is a reviewed decision.")
+
+
+def select_published_edition(editions, family, pin, unreadable=()):
     """The one edition whose bytes are pinned, or raise. Never the newest by default."""
     matches = [edition for edition in editions if edition["sha256"] == pin["sha256"]]
     if len(matches) != 1:
         raise SystemExit(
-            f"{family}: the published edition {pin['snapshot_identity']} resolved to {len(matches)} catalogue "
-            "entries; exactly one is required. A pinned edition is never replaced by another edition: "
-            "review data/source_registry.json."
+            f"{family}: the published edition {pin['snapshot_identity']} is not available. "
+            f"{pinned_file_problem(matches, pin['sha256'], pin.get('resource_id'), editions, unreadable)} "
+            "A pinned edition is never replaced by another edition."
         )
     selected = matches[0]
     observed = (f"{family}:{selected['reference_date']}:{selected['sha256'][:12]}", selected["schema_era"])
@@ -478,39 +517,56 @@ def editions_up_to(editions, selected):
     return [edition for edition in editions if edition["reference_date"] and edition["reference_date"] <= selected["reference_date"]]
 
 
-def catalogue_check(editions, unreadable, selected):
-    """What else the catalogue offers. Reported for review, never adopted."""
-    keys = ("resource_id", "description", "reference_date", "schema_era", "sha256")
-    known = {edition["resource_id"] for edition in editions_up_to(editions, selected)}
+def why_not_adopted(edition, selected, dates_of_other_files):
+    """Why an edition that nothing pins needs a look, or None for an ordinary earlier one."""
+    if not edition["reference_date"]:
+        return "STATES_NO_REFERENCE_DATE"
+    if dates_of_other_files.get(edition["reference_date"], set()) - {edition["sha256"]}:
+        return "SAME_REFERENCE_DATE_OTHER_BYTES"
+    return "NEWER_THAN_THE_PUBLISHED_EDITION" if edition["reference_date"] > selected["reference_date"] else None
+
+
+def catalogue_check(editions, unreadable, selected, pinned):
+    """What the catalogue offers besides the pinned files. Reported for review, never adopted.
+
+    ``pinned`` holds the full fingerprints of the published edition and of the K7 pair.
+    """
+    keys = ("resource_id", "description", "reference_date", "schema_era", "sha256", "bytes_from", "bytes_retrieved_at")
+    files_by_date = {}
+    for edition in editions:
+        files_by_date.setdefault(edition["reference_date"], set()).add(edition["sha256"])
+    others = [(edition, why_not_adopted(edition, selected, files_by_date)) for edition in editions if edition["sha256"] not in pinned]
     return {
         "editions_in_catalogue": len(editions) + len(unreadable),
-        "not_adopted": [
-            {key: edition.get(key) for key in keys} for edition in editions if edition["resource_id"] not in known
-        ],
+        "pinned_files": [{key: edition.get(key) for key in keys} for edition in editions if edition["sha256"] in pinned],
+        "not_adopted": [{**{key: edition.get(key) for key in keys}, "reason": reason} for edition, reason in others if reason],
+        "earlier_editions_not_used": sum(1 for _edition, reason in others if not reason),
         "unreadable": unreadable,
     }
 
 
 def recorded_retrievals(state):
-    """Retrieval records of the committed artifact, keyed by the full file fingerprint."""
+    """Retrieval records of the committed artifact, keyed by resource, address and full file fingerprint."""
     if not state:
         return {}
     pair = state["change_detection"]
     editions = [*state["editions"].values(), *pair["previous"]["families"].values(), *pair["current"]["families"].values()]
     keys = ("retrieved_at", "http_last_modified", "edition_count_in_catalogue")
-    return {edition["sha256"]: {key: edition[key] for key in keys} for edition in editions}
+    return {(edition["resource_id"], edition["resource_url"], edition["sha256"]): {key: edition[key] for key in keys}
+            for edition in editions}
 
 
 def with_recorded_retrieval(edition, recorded, catalogue_size):
-    """Keep the retrieval record of bytes that are already published.
+    """Keep the retrieval record of a file that is already published.
 
-    ``retrieved_at`` is the retrieval the published evidence came from. Fetching
-    identical bytes again is a later check, reported as ``last_checked_at``; it does
-    not give the evidence a new origin. Any other bytes keep their own new clock,
-    which the deployment gate then compares with the registry.
+    ``retrieved_at`` is the retrieval the published evidence came from. Reading the
+    same bytes of the same resource again does not give the evidence a new origin.
+    Other bytes, another resource or another address are another retrieval: they keep
+    their own clock, so one record never joins two downloads. ``bytes_retrieved_at``
+    always belongs to the copy that this rebuild has read.
     """
-    return {**edition, "edition_count_in_catalogue": catalogue_size, "last_checked_at": edition["retrieved_at"],
-            **recorded.get(edition["sha256"], {})}
+    return {**edition, "edition_count_in_catalogue": catalogue_size,
+            **recorded.get((edition["resource_id"], edition["url"], edition["sha256"]), {})}
 
 
 def _resource_id_num(resource_id):
@@ -613,23 +669,43 @@ def _column_name(sheet, column):
     return " ".join(str(value or "").split())
 
 
+LOCAL_COPY, DOWNLOADED = "LOCAL_COPY", "DOWNLOADED_IN_THIS_REBUILD"
+
+
+class UnrelatedCopy(Exception):
+    """A local copy that was not retrieved from the address the catalogue states now."""
+
+
+def publishable_cause(error):
+    """The kind of a failure, without its text: an error text can carry a local path or a user name."""
+    if isinstance(error, UnrelatedCopy):
+        return str(error)
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    code = errno.errorcode.get(getattr(error, "errno", None))
+    return ", ".join(filter(None, (type(error).__name__, code, f"HTTP {status}" if status else None)))
+
+
 def read_inventory(family, gate_l, l1):
-    """Every catalogue edition that can be read, and those that cannot, with the reason.
+    """Every catalogue edition that can be read, and those that cannot, with the kind of failure.
 
     A file that cannot be read is reported and never selected. It stops the build
-    only when it is a pinned edition, because its pin then resolves to nothing.
+    only when it is a pinned edition, because its pin then resolves to nothing. The
+    whole error is printed for whoever runs the rebuild; only its kind is kept.
     """
     catalogue = gate_l.package_show(FAMILIES[family]["package"])
     inventory, unreadable = [], []
     for resource in gate_l.xls_editions(catalogue):
         try:
             fetched = gate_l.fetch(resource["url"], resource["resource_id"], ".xls")
+            if fetched["url"] != resource["url"]:
+                raise UnrelatedCopy("the local copy came from another address; delete it to download the file again")
             path = Path(fetched["cache_path"])
             workbook = gate_l.open_workbook(path)
             dates = l1.reference_date_of(workbook, resource["description"])
             signature = l1.schema_signature(workbook)
         except Exception as error:  # noqa: BLE001 - any reader or network failure is reported
-            unreadable.append({"resource_id": resource["resource_id"], "error": f"{type(error).__name__}: {error}"})
+            print(f"[state] {family} COULD NOT READ {resource['resource_id']}: {type(error).__name__}: {error}")
+            unreadable.append({"resource_id": resource["resource_id"], "error": publishable_cause(error)})
             continue
         inventory.append(
             {
@@ -647,10 +723,25 @@ def read_inventory(family, gate_l, l1):
                 "ole2": gate_l.ole2_timestamps(path),
                 "http_last_modified": fetched["http_last_modified"],
                 "retrieved_at": fetched["retrieved_at"],
+                "bytes_retrieved_at": fetched["retrieved_at"],
+                "bytes_from": LOCAL_COPY if fetched["from_cache"] else DOWNLOADED,
                 "cache_path": str(path),
             }
         )
     return inventory, unreadable
+
+
+def resource_id_counterexample(family, by_resource_id, unreadable):
+    """What the resource-id heuristic would choose, and whether this rebuild could measure it.
+
+    An unreadable file with a higher id could be its choice. The committed answer is then
+    kept, because the best readable file is not what the heuristic would have chosen.
+    """
+    measured = all(_resource_id_num(item["resource_id"]) <= _resource_id_num(by_resource_id["resource_id"]) for item in unreadable)
+    if not measured and COMMITTED_META_PATH.exists():
+        committed = json.loads(COMMITTED_META_PATH.read_text(encoding="utf-8"))
+        by_resource_id = committed["edition_selection"]["resource_id_heuristic_would_select"][family]
+    return {**by_resource_id, "measured_in_this_rebuild": measured}
 
 
 def load_edition(family, gate_l, l1):
@@ -662,12 +753,15 @@ def load_edition(family, gate_l, l1):
     import xlrd  # noqa: PLC0415 - available via _require_gate_l
 
     spec = FAMILIES[family]
+    consulted_at = now()  # the catalogue list is always requested; the files may be local copies
     inventory, unreadable = read_inventory(family, gate_l, l1)
     committed = json.loads(COMMITTED_STATE_PATH.read_text(encoding="utf-8")) if COMMITTED_STATE_PATH.exists() else None
     recorded = recorded_retrievals(committed)
     inventory = [with_recorded_retrieval(edition, recorded, len(inventory) + len(unreadable)) for edition in inventory]
 
-    selected = select_published_edition(inventory, family, published_pins()[family])
+    pin = published_pins()[family]
+    selected = select_published_edition(inventory, family, pin, unreadable)
+    pinned = {pin["sha256"], *(sha256 for _date, sha256 in K7_PINNED_PAIR[family].values())}
     # Only reported: what the discredited resource-id heuristic would have chosen
     # among the editions up to the published date.
     _newest, other_era, by_resource_id = select_current_era_edition(
@@ -690,8 +784,8 @@ def load_edition(family, gate_l, l1):
         "inventory": inventory,
         "selected": selected,
         "other_era": other_era,
-        "would_be_selected_by_resource_id": by_resource_id,
-        "catalogue_check": {"checked_at": selected["last_checked_at"], **catalogue_check(inventory, unreadable, selected)},
+        "would_be_selected_by_resource_id": resource_id_counterexample(family, by_resource_id, unreadable),
+        "catalogue_check": {"catalogue_consulted_at": consulted_at, **catalogue_check(inventory, unreadable, selected, pinned)},
         "reference": reference,
         "snapshot_identity": identity,
         "header": header,
@@ -724,10 +818,10 @@ def load_pinned_edition(template, reference_date, sha256, gate_l):
         if str(item["reference_date"]).startswith(reference_date[:7]) and item["sha256"] == sha256
     ]
     if len(candidates) != 1:
-        raise SystemExit(
-            f"K7 pin {template['family']} {reference_date} / {sha256} resolved to "
-            f"{len(candidates)} catalogue entries; exactly one is required"
-        )
+        side = next(side for side, pin in K7_PINNED_PAIR[template["family"]].items() if pin == (reference_date, sha256))
+        resource_id = registry_source()["change_detection"]["editions"][side][template["family"]]["resource_id"]
+        problem = pinned_file_problem(candidates, sha256, resource_id, template["inventory"], template["catalogue_check"]["unreadable"])
+        raise SystemExit(f"K7 pin {template['family']} {reference_date} / {sha256} is not available. {problem}")
     selected = candidates[0]
     expected_era = FAMILIES[template["family"]]["current_era"]
     if selected["schema_era"] != expected_era:
@@ -1000,6 +1094,7 @@ def join_report(family, table_codes, geometry_codes):
 
 
 def build(out_dir, geometry_path):
+    assert_pins_agree(published_pins())
     gate_l, l1 = _require_gate_l()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1028,9 +1123,15 @@ def build(out_dir, geometry_path):
     )
 
     for edition in (s1, s2):
-        for other in (*edition["catalogue_check"]["not_adopted"], *edition["catalogue_check"]["unreadable"]):
-            print(f"[state] {edition['family']} NOT ADOPTED {other['resource_id']}: "
-                  f"{other.get('reference_date') or other.get('error') or 'no stated date'}")
+        check = edition["catalogue_check"]
+        for other in check["not_adopted"]:
+            print(f"[state] {edition['family']} NOT ADOPTED {other['resource_id']}: {other['reason']} ({other['reference_date']})")
+        for other in check["unreadable"]:
+            print(f"[state] {edition['family']} NOT ADOPTED {other['resource_id']}: unreadable ({other['error']})")
+        for item in check["pinned_files"]:
+            if item["bytes_from"] == LOCAL_COPY:
+                print(f"[state] {edition['family']} LOCAL COPY {item['resource_id']}: retrieved {item['bytes_retrieved_at']}, "
+                      "the remote file was not requested")
 
     # K7 uses an explicit, pinned two-edition pair. These are parsed into a
     # separate comparison artifact so K6's current-edition records remain intact.
@@ -1282,13 +1383,22 @@ def build(out_dir, geometry_path):
         },
         "edition_selection": {
             "rule": (
-                "The edition pinned by full SHA-256 in data/source_registry.json. A newer edition in the "
-                "catalogue is reported in catalogue_check and never adopted by a rebuild. Moving the pin is a "
+                "The edition pinned by full SHA-256 in data/source_registry.json. A newer, reissued, undated or "
+                "unreadable edition is reported in catalogue_check and never adopted by a rebuild. Moving the pin is a "
                 "reviewed decision, and its candidate is the newest STATED REFERENCE DATE among the editions "
                 "whose schema era is the current one. The reference date is read from inside the file, from "
                 "the edition's own 'Estado del desarrollo a fecha' column."
             ),
-            "catalogue_check": {"S1": s1["catalogue_check"], "S2": s2["catalogue_check"]},
+            "catalogue_check": {
+                "S1": s1["catalogue_check"],
+                "S2": s2["catalogue_check"],
+                "how_to_read": (
+                    "catalogue_consulted_at is when the list of resources was requested. bytes_retrieved_at is when "
+                    "the copy read by this rebuild was downloaded. LOCAL_COPY means that the remote file was not "
+                    "requested, so nothing is known about its present bytes. Neither date replaces the retrieved_at "
+                    "of the published editions."
+                ),
+            },
             "never_by": ["resource id", "resource name", "filename", "catalogue position"],
             "why": (
                 "Gate L §6 proved the resource-id order is not chronological: S1 shows 72 and S2 "
@@ -1315,6 +1425,7 @@ def build(out_dir, geometry_path):
                 ),
                 "S1_count": len(s1["other_era"]),
                 "S2_count": len(s2["other_era"]),
+                "counted_among": "the editions up to the published date that this rebuild could read",
             },
         },
         "schema_assertion": {
@@ -1600,6 +1711,7 @@ def _heuristic_record(edition):
         "reference_date": wrong["reference_date"],
         "description": wrong["description"],
         "is_the_selected_edition": wrong["resource_id"] == edition["selected"]["resource_id"],
+        "measured_in_this_rebuild": wrong["measured_in_this_rebuild"],
         "note": (
             "Recorded to show that the discredited resource-id heuristic does not agree with the "
             "reference-date rule. The builder never uses it; a regression test asserts it would "

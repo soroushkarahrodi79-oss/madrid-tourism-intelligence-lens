@@ -28,6 +28,7 @@ The contracts these defend:
   * The exact official code, ``-RP`` included, is never normalised.
 """
 
+import contextlib
 import datetime
 import importlib.util
 import io
@@ -363,10 +364,18 @@ class PublishedEditionPin(unittest.TestCase):
             self.assertEqual(pins[family]["sha256"], STATE["editions"][key]["sha256"])
 
     def test_other_editions_are_reported_rather_than_adopted_or_hidden(self):
+        copy = {"bytes_from": "LOCAL_COPY", "bytes_retrieved_at": "2026-12-22T00:00:00Z"}
         undated = {**self.JULY, "resource_id": "203200-18-desarrollo-ambitos", "reference_date": None}
-        report = STATE_BUILDER.catalogue_check([self.OLD, self.JANUARY, self.JULY, undated], [{"resource_id": "broken"}], self.JANUARY)
-        self.assertEqual(report["editions_in_catalogue"], 5)
-        self.assertEqual([e["resource_id"] for e in report["not_adopted"]], ["203200-17-desarrollo-ambitos", "203200-18-desarrollo-ambitos"])
+        reissue = {**self.JANUARY, "resource_id": "203200-19-desarrollo-ambitos", "sha256": "e" * 64}
+        editions = [{**edition, **copy} for edition in (self.OLD, self.JANUARY, self.JULY, undated, reissue)]
+        report = STATE_BUILDER.catalogue_check(editions, [{"resource_id": "broken"}], editions[1], {self.JANUARY["sha256"]})
+        self.assertEqual(report["editions_in_catalogue"], 6)
+        self.assertEqual([(e["resource_id"], e["reason"]) for e in report["not_adopted"]], [
+            ("203200-17-desarrollo-ambitos", "NEWER_THAN_THE_PUBLISHED_EDITION"),
+            ("203200-18-desarrollo-ambitos", "STATES_NO_REFERENCE_DATE"),
+            ("203200-19-desarrollo-ambitos", "SAME_REFERENCE_DATE_OTHER_BYTES")])
+        self.assertEqual(report["earlier_editions_not_used"], 1, "an ordinary earlier edition is counted, not listed")
+        self.assertEqual([e["resource_id"] for e in report["pinned_files"]], [self.JANUARY["resource_id"]])
         self.assertEqual(report["unreadable"], [{"resource_id": "broken"}])
 
     def test_the_resource_id_counterexample_only_considers_editions_up_to_the_published_date(self):
@@ -385,7 +394,8 @@ class PublishedEditionPin(unittest.TestCase):
                 {"resource_id": name, "description": "", "url": name} for name in ("203200-15-good", "203200-18-broken")])
             package_show = staticmethod(lambda package: {})
             fetch = staticmethod(lambda url, resource_id, suffix: {
-                "cache_path": resource_id, "bytes": 1, "sha256": "a" * 64, "http_last_modified": None, "retrieved_at": "2026-12-22T00:00:00Z"})
+                "cache_path": resource_id, "url": url, "from_cache": False, "bytes": 1, "sha256": "a" * 64,
+                "http_last_modified": None, "retrieved_at": "2026-12-22T00:00:00Z"})
             ole2_timestamps = staticmethod(lambda path: {"created": None, "modified": None})
 
             @staticmethod
@@ -399,9 +409,11 @@ class PublishedEditionPin(unittest.TestCase):
             schema_signature = staticmethod(lambda workbook: {"schema_fingerprint": "f", "sheet_count": 1})
             classify_era = staticmethod(lambda family, signature: "S1_FOUR_PHASE_FLAT")
 
-        inventory, unreadable = STATE_BUILDER.read_inventory("S1", Gate, Audit)
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            inventory, unreadable = STATE_BUILDER.read_inventory("S1", Gate, Audit)
         self.assertEqual([e["resource_id"] for e in inventory], ["203200-15-good"])
-        self.assertEqual(unreadable, [{"resource_id": "203200-18-broken", "error": "ValueError: not a BIFF8 file"}])
+        self.assertEqual(unreadable, [{"resource_id": "203200-18-broken", "error": "ValueError"}])
+        self.assertIn("203200-18-broken: ValueError: not a BIFF8 file", log.getvalue(), "the whole error is for the terminal only")
 
 
 class LoadsThePublishedEdition(unittest.TestCase):
@@ -429,9 +441,10 @@ class LoadsThePublishedEdition(unittest.TestCase):
             open_workbook = staticmethod(lambda path: Workbook)
             ole2_timestamps = staticmethod(lambda path: {"created": None, "modified": None})
             xls_editions = staticmethod(lambda catalogue: [
-                {"resource_id": name, "description": month, "url": name} for name, month, _sha in editions])
+                {"resource_id": name, "description": month, "url": january["resource_url"] if name == january["resource_id"] else name}
+                for name, month, _sha in editions])
             fetch = staticmethod(lambda url, resource_id, suffix: {
-                "cache_path": resource_id, "bytes": 1, "sha256": next(sha for name, _month, sha in editions if name == resource_id),
+                "cache_path": resource_id, "url": url, "from_cache": True, "bytes": 1, "sha256": next(sha for name, _month, sha in editions if name == resource_id),
                 "http_last_modified": "later", "retrieved_at": "2026-12-22T00:00:00Z"})
 
         class Audit:
@@ -443,40 +456,44 @@ class LoadsThePublishedEdition(unittest.TestCase):
             XL_CELL_NUMBER=2, XL_CELL_DATE=3,
             xldate_as_datetime=lambda serial, mode: datetime.datetime(1899, 12, 30) + datetime.timedelta(days=serial))
         with unittest.mock.patch.dict(sys.modules, {"xlrd": reader}):
-            return january, STATE_BUILDER.load_edition("S1", Gate, Audit)
+            with unittest.mock.patch.object(STATE_BUILDER, "now", lambda: "2027-01-01T00:00:00Z"):
+                return january, STATE_BUILDER.load_edition("S1", Gate, Audit)
 
     def test_january_is_loaded_with_its_recorded_retrieval_while_july_is_only_reported(self):
         sha = STATE["editions"]["development_state"]["sha256"]
-        january, loaded = self.load([("203200-15-january", "2026-01", sha), ("203200-17-july", "2026-07", "b" * 64)])
+        january, loaded = self.load([("203200-15-desarrollo-ambitos", "2026-01", sha), ("203200-17-july", "2026-07", "b" * 64)])
         self.assertEqual(loaded["snapshot_identity"], january["snapshot_identity"])
         self.assertEqual(loaded["selected"]["retrieved_at"], january["retrieved_at"])
         self.assertEqual(loaded["selected"]["edition_count_in_catalogue"], january["edition_count_in_catalogue"])
-        self.assertEqual(loaded["catalogue_check"]["checked_at"], "2026-12-22T00:00:00Z")
+        self.assertEqual(loaded["catalogue_check"]["catalogue_consulted_at"], "2027-01-01T00:00:00Z")
+        self.assertEqual([(e["bytes_from"], e["bytes_retrieved_at"]) for e in loaded["catalogue_check"]["pinned_files"]],
+                         [("LOCAL_COPY", "2026-12-22T00:00:00Z")])
         self.assertEqual([e["resource_id"] for e in loaded["catalogue_check"]["not_adopted"]], ["203200-17-july"])
 
 
 class RetrievalProvenance(unittest.TestCase):
-    """Identical bytes keep the retrieval record they were published with."""
+    """Identical bytes of the same resource keep the retrieval record they were published with."""
 
-    def test_the_recorded_retrieval_is_kept_for_identical_bytes_only(self):
+    def test_the_recorded_retrieval_is_kept_for_the_same_bytes_of_the_same_resource_only(self):
         recorded = STATE_BUILDER.recorded_retrievals(STATE)
         january = STATE["editions"]["development_state"]
-        again = {"sha256": january["sha256"], "retrieved_at": "2026-12-22T00:00:00Z", "http_last_modified": "later", "bytes": 5}
+        again = {"sha256": january["sha256"], "resource_id": january["resource_id"], "url": january["resource_url"],
+                 "retrieved_at": "2026-12-22T00:00:00Z", "http_last_modified": "later", "bytes": 5}
         kept = STATE_BUILDER.with_recorded_retrieval(again, recorded, 17)
         self.assertEqual(kept["retrieved_at"], january["retrieved_at"])
         self.assertEqual(kept["http_last_modified"], january["http_last_modified"])
         self.assertEqual(kept["edition_count_in_catalogue"], january["edition_count_in_catalogue"])
-        self.assertEqual(kept["last_checked_at"], "2026-12-22T00:00:00Z", "the later check is reported, never lost")
         self.assertEqual(kept["bytes"], 5)
-        # Other bytes are a new retrieval: the new clock stands and the registry gate must review it.
-        new = STATE_BUILDER.with_recorded_retrieval({**again, "sha256": "0" * 64}, recorded, 17)
-        self.assertEqual((new["retrieved_at"], new["http_last_modified"], new["edition_count_in_catalogue"]),
-                         ("2026-12-22T00:00:00Z", "later", 17))
+        # Other bytes, or the same bytes from another place, are a new retrieval with its own clock.
+        for change in ({"sha256": "0" * 64}, {"resource_id": "moved"}, {"url": "https://example.invalid/moved"}):
+            new = STATE_BUILDER.with_recorded_retrieval({**again, **change}, recorded, 17)
+            self.assertEqual((new["retrieved_at"], new["http_last_modified"], new["edition_count_in_catalogue"]),
+                             ("2026-12-22T00:00:00Z", "later", 17))
 
     def test_every_published_edition_has_a_recorded_retrieval(self):
         recorded = STATE_BUILDER.recorded_retrievals(STATE)
-        published = {edition["sha256"] for edition in STATE["editions"].values()}
-        compared = {edition["sha256"] for side in ("previous", "current") for edition in STATE["change_detection"][side]["families"].values()}
+        published = {(edition["resource_id"], edition["resource_url"], edition["sha256"]) for edition in STATE["editions"].values()}
+        compared = {(edition["resource_id"], edition["resource_url"], edition["sha256"]) for side in ("previous", "current") for edition in STATE["change_detection"][side]["families"].values()}
         self.assertEqual(set(recorded), published | compared)
         self.assertEqual(STATE_BUILDER.recorded_retrievals(None), {})
 
